@@ -1,0 +1,995 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import ZhIcon from './ZhIcon.vue'
+import { reviewTemplates } from '../services/mock/demoSeedService'
+import { safeClone } from '../services/storageService'
+import { useZhijiStore } from '../store/useZhijiStore'
+import { countRealCharacters, estimateReadMinutes, getIsoWeekLabel } from '../utils/date'
+import type {
+  ActionItem,
+  ReviewEditorDraft,
+  ReviewEntry,
+  ReviewPeriod,
+  ReviewSubItem,
+  ReviewTemplate,
+  ReviewTopic
+} from '../types'
+
+const store = useZhijiStore()
+
+const periods: ReviewPeriod[] = ['日复盘', '周复盘', '月度总结', '年度复盘']
+const topics: ReviewTopic[] = ['项目复盘', '读书笔记', '思维模型', '生活实验', '收集箱']
+
+interface EditableSection {
+  id: string
+  heading: string
+  content: string
+  subitems: ReviewSubItem[]
+}
+
+const title = ref('')
+const date = ref(store.todayStr.value)
+const period = ref<ReviewPeriod>('日复盘')
+const topic = ref<ReviewTopic>('项目复盘')
+const mood = ref(4)
+const energy = ref(4)
+const pinned = ref(false)
+const insight = ref('')
+const sections = ref<EditableSection[]>([])
+const actions = ref<ActionItem[]>([])
+const newActionText = ref('')
+const tagsInput = ref('')
+const preservedLinkedIds = ref<string[]>([])
+
+const isHydrating = ref(false)
+const showCloseConfirm = ref(false)
+const draftSaveNotice = ref('')
+const recoverableDraft = ref<ReviewEditorDraft | null>(null)
+
+const liveWordCount = computed(() => {
+  const parts: string[] = [title.value, insight.value]
+  for (const s of sections.value) {
+    parts.push(s.heading, s.content)
+    for (const sub of s.subitems) {
+      parts.push(sub.title, sub.body)
+    }
+  }
+  return countRealCharacters(parts.join(''))
+})
+
+function buildCurrentDraft(): ReviewEditorDraft {
+  return {
+    editingId: store.editingReviewId.value,
+    title: title.value,
+    date: date.value,
+    period: period.value,
+    topic: topic.value,
+    mood: mood.value,
+    energy: energy.value,
+    pinned: pinned.value,
+    insight: insight.value,
+    sections: safeClone(sections.value),
+    actions: safeClone(actions.value),
+    tagsInput: tagsInput.value,
+    linkedIds: safeClone(preservedLinkedIds.value),
+    savedAt: Date.now()
+  }
+}
+
+function applyDraft(draft: ReviewEditorDraft) {
+  isHydrating.value = true
+  title.value = draft.title
+  date.value = draft.date
+  period.value = draft.period
+  topic.value = draft.topic
+  mood.value = draft.mood
+  energy.value = draft.energy
+  pinned.value = draft.pinned
+  insight.value = draft.insight
+  sections.value = safeClone(draft.sections)
+  actions.value = safeClone(draft.actions)
+  tagsInput.value = draft.tagsInput
+  preservedLinkedIds.value = safeClone(draft.linkedIds)
+  recoverableDraft.value = null
+  store.editorDirty.value = true
+  window.setTimeout(() => {
+    isHydrating.value = false
+  }, 0)
+  store.showToast('已恢复未保存草稿', 'info')
+}
+
+function hydrateForm() {
+  isHydrating.value = true
+  showCloseConfirm.value = false
+  draftSaveNotice.value = ''
+  store.editorDirty.value = false
+
+  const editId = store.editingReviewId.value
+  const existingDraft = store.savedDraftMeta.value
+  recoverableDraft.value =
+    existingDraft && existingDraft.editingId === editId ? safeClone(existingDraft) : null
+
+  if (editId) {
+    const existing = store.reviews.value.find(r => r.id === editId)
+    if (existing) {
+      title.value = existing.title
+      date.value = existing.date
+      period.value = existing.period
+      topic.value = existing.topic
+      mood.value = existing.mood ?? 4
+      energy.value = existing.energy ?? 4
+      pinned.value = Boolean(existing.pinned)
+      insight.value = existing.insight
+      // UI-01 修复：完整保留结构化 subitems 与 linkedIds，不再压扁丢失
+      sections.value = existing.sections.map(sec => ({
+        id: sec.id,
+        heading: sec.heading,
+        content: sec.paragraphs.join('\n\n'),
+        subitems: safeClone(sec.subitems ?? [])
+      }))
+      // UI-01 修复：使用 safeClone，杜绝 structuredClone(Proxy) 崩溃
+      actions.value = safeClone(existing.actions)
+      tagsInput.value = existing.tags.join('，')
+      preservedLinkedIds.value = safeClone(existing.linkedIds ?? [])
+      window.setTimeout(() => {
+        isHydrating.value = false
+      }, 0)
+      return
+    }
+  }
+
+  title.value = ''
+  date.value = store.editorPresetDate.value || store.todayStr.value
+  period.value = '日复盘'
+  topic.value = store.editorPresetTopic.value || '项目复盘'
+  mood.value = 4
+  energy.value = 4
+  pinned.value = false
+  insight.value = ''
+  sections.value = reviewTemplates[0].sections.map((s, idx) => ({
+    id: `sec-${idx + 1}`,
+    heading: s.heading,
+    content: '',
+    subitems: []
+  }))
+  actions.value = []
+  tagsInput.value = ''
+  preservedLinkedIds.value = []
+  window.setTimeout(() => {
+    isHydrating.value = false
+  }, 0)
+}
+
+watch(
+  () => store.editorModalOpen.value,
+  open => {
+    if (open) hydrateForm()
+  }
+)
+
+// 自动追踪脏状态并暂存草稿（即使暂存失败也保留 editorDirty = true）
+watch(
+  [title, date, period, topic, mood, energy, pinned, insight, sections, actions, tagsInput],
+  () => {
+    if (!store.editorModalOpen.value || isHydrating.value) return
+    store.editorDirty.value = true
+    const ok = store.saveEditorDraft(buildCurrentDraft())
+    draftSaveNotice.value = ok ? '草稿已自动暂存' : '草稿本地暂存失败（改动仍保留在当前编辑窗口）'
+  },
+  { deep: true }
+)
+
+function requestClose() {
+  if (store.editorDirty.value) {
+    showCloseConfirm.value = true
+    return
+  }
+  store.editorModalOpen.value = false
+}
+
+function closeKeepDraft() {
+  store.saveEditorDraft(buildCurrentDraft())
+  showCloseConfirm.value = false
+  store.editorDirty.value = false
+  store.editorModalOpen.value = false
+  store.showToast('已保留草稿，下次打开可继续编辑', 'info')
+}
+
+function closeDiscardChanges() {
+  store.clearEditorDraft()
+  showCloseConfirm.value = false
+  store.editorDirty.value = false
+  store.editorModalOpen.value = false
+}
+
+function applyTemplate(tpl: ReviewTemplate) {
+  period.value = tpl.period
+  topic.value = tpl.topic
+  if (!title.value.trim()) {
+    title.value = `${date.value} ${tpl.name}`
+  }
+  sections.value = tpl.sections.map((s, idx) => ({
+    id: `sec-tpl-${idx + 1}`,
+    heading: s.heading,
+    content: '',
+    subitems: []
+  }))
+  tagsInput.value = tpl.defaultTags.join('，')
+  store.showToast(`已套用「${tpl.name}」结构模板`, 'info')
+}
+
+function addAction(event?: KeyboardEvent) {
+  if (event?.isComposing) return
+  const txt = newActionText.value.trim()
+  if (!txt) return
+  actions.value.push({
+    id: 'act-' + Date.now() + Math.random().toString(16).slice(2, 5),
+    text: txt,
+    done: false,
+    dueDate: date.value,
+    completedAt: null
+  })
+  newActionText.value = ''
+}
+
+function removeAction(id: string) {
+  actions.value = actions.value.filter(a => a.id !== id)
+}
+
+function addSection() {
+  sections.value.push({
+    id: 'sec-' + Date.now(),
+    heading: `补充章节 ${sections.value.length + 1}`,
+    content: '',
+    subitems: []
+  })
+}
+
+function addSubitem(section: EditableSection) {
+  section.subitems.push({
+    id: 'sub-' + Date.now() + Math.random().toString(16).slice(2, 5),
+    title: `${section.subitems.length + 1}. 子要点标题`,
+    body: ''
+  })
+}
+
+function removeSubitem(section: EditableSection, subId: string) {
+  section.subitems = section.subitems.filter(s => s.id !== subId)
+}
+
+function handleSubmit() {
+  const cleanTitle = title.value.trim() || `${date.value} ${period.value}`
+  const parsedSections = sections.value
+    .filter(s => s.heading.trim() || s.content.trim() || s.subitems.length > 0)
+    .map((s, idx) => ({
+      id: s.id || `sec-${idx + 1}`,
+      heading: s.heading.trim() || `第 ${idx + 1} 部分`,
+      paragraphs: s.content
+        .split(/\n+/)
+        .map(p => p.trim())
+        .filter(Boolean),
+      subitems: s.subitems
+        .filter(sub => sub.title.trim() || sub.body.trim())
+        .map(sub => ({ id: sub.id, title: sub.title.trim(), body: sub.body.trim() }))
+    }))
+
+  // UI-01 修复：真实字数统计，不再强行保底 120 字
+  const textBag: string[] = [cleanTitle, insight.value]
+  for (const s of parsedSections) {
+    textBag.push(s.heading, ...s.paragraphs)
+    for (const sub of s.subitems) {
+      textBag.push(sub.title, sub.body)
+    }
+  }
+  const wordCount = countRealCharacters(textBag.join(''))
+  const readMinutes = estimateReadMinutes(wordCount)
+
+  const excerpt =
+    parsedSections[0]?.paragraphs[0] ||
+    parsedSections[0]?.subitems[0]?.body ||
+    insight.value.trim() ||
+    '暂无摘要内容'
+
+  const parsedTags = tagsInput.value
+    .split(/[,，、\s#]+/)
+    .map(t => t.trim())
+    .filter(Boolean)
+
+  const editId = store.editingReviewId.value
+  const existing = editId ? store.reviews.value.find(r => r.id === editId) : null
+  const nowIso = new Date().toISOString()
+
+  const entry: ReviewEntry = {
+    id: existing?.id ?? 'rev-' + Date.now(),
+    slug: existing?.slug ?? `${date.value}-${period.value === '周复盘' ? 'weekly' : 'review'}`,
+    title: cleanTitle,
+    period: period.value,
+    topic: topic.value,
+    date: date.value,
+    createdAt: existing?.createdAt ?? nowIso,
+    updatedAt: nowIso,
+    weekLabel: period.value === '周复盘' ? getIsoWeekLabel(date.value) : date.value.slice(0, 7).replace('-', '.'),
+    excerpt: excerpt.slice(0, 140),
+    insight: insight.value.trim(),
+    sections: parsedSections.length
+      ? parsedSections
+      : [{ id: 'sec-1', heading: '复盘记录', paragraphs: [] }],
+    actions: safeClone(actions.value),
+    tags: parsedTags.length ? [...new Set(parsedTags)] : [period.value, topic.value],
+    mood: mood.value,
+    energy: energy.value,
+    depth: wordCount >= 320 ? 'deep' : 'note',
+    pinned: pinned.value,
+    readMinutes,
+    wordCount,
+    linkedIds: safeClone(preservedLinkedIds.value)
+  }
+
+  store.saveReview(entry)
+  store.openReviewDetail(entry.id)
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  if (e.isComposing) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    if (showCloseConfirm.value) {
+      showCloseConfirm.value = false
+    } else {
+      requestClose()
+    }
+  }
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div
+      v-if="store.editorModalOpen.value"
+      class="modal-overlay"
+      @click.self="requestClose"
+      @keydown="handleKeydown"
+    >
+      <div class="zh-card editor-modal" role="dialog" aria-modal="true" aria-label="复盘编辑器">
+        <header class="modal-head">
+          <div>
+            <h2>{{ store.editingReviewId.value ? '编辑复盘文章' : '写一篇新复盘' }}</h2>
+            <p class="tnum">
+              当前真实字数 {{ liveWordCount }} 字
+              <span v-if="draftSaveNotice"> · {{ draftSaveNotice }}</span>
+            </p>
+          </div>
+          <button type="button" class="zh-icon-btn" aria-label="关闭编辑器" @click="requestClose">
+            <ZhIcon name="close" :size="17" />
+          </button>
+        </header>
+
+        <!-- 草稿恢复提示条 -->
+        <div v-if="recoverableDraft" class="draft-banner">
+          <div class="draft-banner-left">
+            <ZhIcon name="alert" :size="15" />
+            <span>检测到上次未保存的编辑草稿（{{ recoverableDraft.title || '未命名草稿' }}），是否恢复？</span>
+          </div>
+          <div class="draft-banner-btns">
+            <button type="button" class="draft-btn primary" @click="applyDraft(recoverableDraft)">恢复草稿</button>
+            <button type="button" class="draft-btn" @click="recoverableDraft = null; store.clearEditorDraft()">忽略</button>
+          </div>
+        </div>
+
+        <!-- 未保存更改拦截确认条 -->
+        <div v-if="showCloseConfirm" class="unsaved-guard" role="alertdialog">
+          <div class="guard-text">
+            <strong>有尚未发布的修改</strong>
+            <span>你可以继续编辑、保留草稿稍后继续，或直接放弃本次未保存更改。</span>
+          </div>
+          <div class="guard-actions">
+            <button type="button" class="zh-btn-soft" @click="showCloseConfirm = false">继续编辑</button>
+            <button type="button" class="zh-btn-primary" @click="closeKeepDraft">保留草稿并关闭</button>
+            <button type="button" class="zh-btn-danger" @click="closeDiscardChanges">放弃更改</button>
+          </div>
+        </div>
+
+        <div class="modal-body">
+          <!-- 快捷模板栏 -->
+          <div v-if="!store.editingReviewId.value" class="template-bar">
+            <span class="field-label">套用复盘模板</span>
+            <div class="template-chips">
+              <button
+                v-for="tpl in reviewTemplates"
+                :key="tpl.id"
+                type="button"
+                class="tpl-chip"
+                @click="applyTemplate(tpl)"
+              >
+                <strong>{{ tpl.name }}</strong>
+                <span>{{ tpl.period }}</span>
+              </button>
+            </div>
+          </div>
+
+          <label class="field-block">
+            <span class="field-label">复盘标题</span>
+            <input
+              v-model="title"
+              type="text"
+              class="title-input"
+              placeholder="例如：本周个人知识体系构建与深度工作复盘…"
+            />
+          </label>
+
+          <div class="meta-row">
+            <label class="field-block">
+              <span class="field-label">归档日期</span>
+              <input v-model="date" type="date" class="std-input tnum" />
+            </label>
+            <label class="field-block">
+              <span class="field-label">复盘周期</span>
+              <select v-model="period" class="std-input">
+                <option v-for="p in periods" :key="p" :value="p">{{ p }}</option>
+              </select>
+            </label>
+            <label class="field-block">
+              <span class="field-label">分类主题</span>
+              <select v-model="topic" class="std-input">
+                <option v-for="t in topics" :key="t" :value="t">{{ t }}</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="score-row">
+            <div class="score-group">
+              <span class="field-label">状态自评（可选，{{ mood }}/5）</span>
+              <div class="score-dots">
+                <button
+                  v-for="n in 5"
+                  :key="n"
+                  type="button"
+                  class="score-pill tnum"
+                  :class="{ active: mood === n }"
+                  @click="mood = n"
+                >
+                  {{ n }}
+                </button>
+              </div>
+            </div>
+            <div class="score-group">
+              <span class="field-label">精力自评（可选，{{ energy }}/5）</span>
+              <div class="score-dots">
+                <button
+                  v-for="n in 5"
+                  :key="n"
+                  type="button"
+                  class="score-pill tnum"
+                  :class="{ active: energy === n }"
+                  @click="energy = n"
+                >
+                  {{ n }}
+                </button>
+              </div>
+            </div>
+            <label class="pin-toggle">
+              <input v-model="pinned" type="checkbox" />
+              <span>置顶显示</span>
+            </label>
+          </div>
+
+          <label class="field-block">
+            <span class="field-label icon-label">
+              <ZhIcon name="lightbulb" :size="14" />
+              <span>核心洞察（将在阅读页高亮展示）</span>
+            </span>
+            <textarea
+              v-model="insight"
+              rows="2"
+              class="std-textarea insight-input"
+              placeholder="用一两句话提炼本次复盘最值得复用的结论或决策原则…"
+            />
+          </label>
+
+          <!-- 分节正文（支持保留并编辑结构化子章节） -->
+          <div class="sections-editor">
+            <div class="sections-head">
+              <span class="field-label">正文章节（自动生成阅读页目录 TOC）</span>
+              <button type="button" class="add-sec-btn" @click="addSection">+ 添加章节</button>
+            </div>
+            <div v-for="(sec, idx) in sections" :key="sec.id" class="section-box">
+              <div class="sec-top-row">
+                <input v-model="sec.heading" type="text" class="sec-heading-input" :placeholder="`章节标题 ${idx + 1}`" />
+                <button type="button" class="add-sub-btn" @click="addSubitem(sec)">+ 子要点</button>
+              </div>
+              <textarea
+                v-model="sec.content"
+                rows="3"
+                class="std-textarea"
+                placeholder="写下你的复盘思考、事实观察与改进措施（回车分段）…"
+              />
+
+              <div v-if="sec.subitems.length" class="subitems-editor">
+                <div v-for="sub in sec.subitems" :key="sub.id" class="subitem-edit-row">
+                  <div class="subitem-edit-head">
+                    <input v-model="sub.title" type="text" class="sub-title-input" placeholder="子要点标题" />
+                    <button type="button" class="sub-remove-btn" title="移除子要点" @click="removeSubitem(sec, sub.id)">
+                      <ZhIcon name="close" :size="12" />
+                    </button>
+                  </div>
+                  <textarea v-model="sub.body" rows="2" class="std-textarea" placeholder="子要点详细说明…" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 行动项清单 -->
+          <div class="field-block">
+            <span class="field-label icon-label">
+              <ZhIcon name="target" :size="14" />
+              <span>下一步行动项（自动同步至首页与待办中心）</span>
+            </span>
+            <div class="action-adder">
+              <input
+                v-model="newActionText"
+                type="text"
+                class="std-input"
+                placeholder="输入具体可执行动作，按回车或点击添加…"
+                @keydown.enter.prevent="addAction($event)"
+              />
+              <button type="button" class="zh-btn-soft" @click="addAction()">添加</button>
+            </div>
+            <div v-if="actions.length" class="editor-action-list">
+              <div v-for="act in actions" :key="act.id" class="editor-action-chip">
+                <span>{{ act.text }}</span>
+                <button type="button" @click="removeAction(act.id)">
+                  <ZhIcon name="close" :size="12" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <label class="field-block">
+            <span class="field-label">标签（用逗号或空格分隔）</span>
+            <input v-model="tagsInput" type="text" class="std-input" placeholder="例如：知识体系，深度工作，认知迭代" />
+          </label>
+        </div>
+
+        <footer class="modal-foot">
+          <button type="button" class="zh-btn-soft" @click="requestClose">取消</button>
+          <button type="button" class="zh-btn-primary" @click="handleSubmit">
+            <ZhIcon name="check" :size="15" />
+            <span>{{ store.editingReviewId.value ? '保存修改' : '保存复盘' }}</span>
+          </button>
+        </footer>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 25, 19, 0.45);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: var(--zh-z-modal);
+}
+
+.editor-modal {
+  width: min(780px, 100%);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--zh-overlay-shadow);
+}
+
+.modal-head {
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid var(--zh-divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--zh-ink);
+}
+
+.modal-head p {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--zh-muted);
+}
+
+.draft-banner {
+  padding: 10px 24px;
+  background: var(--zh-info-soft);
+  border-bottom: 1px solid var(--zh-divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.draft-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--zh-info);
+  font-weight: 500;
+}
+
+.draft-banner-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.draft-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--zh-border-strong);
+  background: var(--zh-panel);
+  color: var(--zh-ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.draft-btn.primary {
+  background: var(--zh-info);
+  border-color: var(--zh-info);
+  color: #ffffff;
+}
+
+.unsaved-guard {
+  padding: 14px 24px;
+  background: var(--zh-warning-soft);
+  border-bottom: 1px solid rgba(200, 126, 34, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.guard-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.guard-text strong {
+  font-size: 13.5px;
+  color: var(--zh-ink);
+}
+
+.guard-text span {
+  font-size: 12px;
+  color: var(--zh-ink-secondary);
+}
+
+.guard-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-body {
+  padding: 18px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--zh-ink-secondary);
+  margin-bottom: 6px;
+}
+
+.icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-label svg {
+  color: var(--zh-accent);
+}
+
+.template-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tpl-chip {
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-field);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tpl-chip:hover {
+  border-color: var(--zh-accent);
+  background: var(--zh-accent-soft);
+}
+
+.tpl-chip strong {
+  font-size: 12.5px;
+  color: var(--zh-ink);
+}
+
+.tpl-chip span {
+  font-size: 11px;
+  color: var(--zh-muted);
+}
+
+.field-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.title-input {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--zh-border-strong);
+  background: var(--zh-panel);
+  color: var(--zh-ink);
+  font-size: 16px;
+  font-weight: 600;
+  outline: none;
+}
+
+.title-input:focus, .std-input:focus, .std-textarea:focus, .sec-heading-input:focus, .sub-title-input:focus {
+  border-color: var(--zh-accent);
+}
+
+.meta-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.std-input {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-field);
+  color: var(--zh-ink);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.std-input option {
+  background: var(--zh-panel);
+  color: var(--zh-ink);
+}
+
+.score-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.score-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.score-pill {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-field);
+  color: var(--zh-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.score-pill.active {
+  background: var(--zh-accent);
+  border-color: var(--zh-accent);
+  color: var(--zh-on-accent);
+}
+
+.pin-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--zh-ink-secondary);
+  cursor: pointer;
+}
+
+.pin-toggle input {
+  accent-color: var(--zh-accent);
+}
+
+.std-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-field);
+  color: var(--zh-ink);
+  font-size: 13.5px;
+  line-height: 1.65;
+  resize: vertical;
+  outline: none;
+}
+
+.insight-input {
+  background: var(--zh-accent-soft);
+  border-color: rgba(82, 163, 102, 0.22);
+}
+
+.sections-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sections-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.add-sec-btn, .add-sub-btn {
+  border: none;
+  background: var(--zh-accent-soft);
+  color: var(--zh-accent-deep);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.section-box {
+  padding: 12px;
+  border-radius: 13px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sec-top-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.sec-heading-input {
+  flex: 1;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-field);
+  font-size: 13.5px;
+  font-weight: 600;
+  outline: none;
+}
+
+.subitems-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--zh-accent-soft);
+}
+
+.subitem-edit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.subitem-edit-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sub-title-input {
+  flex: 1;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-field);
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+
+.sub-remove-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--zh-muted);
+  display: grid;
+  place-items: center;
+}
+
+.sub-remove-btn:hover {
+  background: var(--zh-danger-soft);
+  color: var(--zh-danger);
+}
+
+.action-adder {
+  display: flex;
+  gap: 8px;
+}
+
+.action-adder .std-input {
+  flex: 1;
+}
+
+.editor-action-list {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.editor-action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--zh-accent-soft);
+  color: var(--zh-accent-deep);
+  font-size: 12.5px;
+}
+
+.editor-action-chip button {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  display: inline-flex;
+}
+
+.modal-foot {
+  padding: 14px 24px;
+  border-top: 1px solid var(--zh-divider);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .template-chips {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .meta-row {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
