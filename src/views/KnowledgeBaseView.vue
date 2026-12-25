@@ -1,0 +1,548 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import ZhIcon from '../components/ZhIcon.vue'
+import EmptyState from '../components/EmptyState.vue'
+import { useZhijiStore } from '../store/useZhijiStore'
+import { shiftDateStr } from '../utils/date'
+import type { KnowledgeViewMode } from '../types'
+
+const store = useZhijiStore()
+
+type SliceTab = 'all' | 'inbox' | 'pinned' | 'recent7d' | 'conflicts'
+
+const activeSlice = ref<SliceTab>('all')
+const viewMode = ref<KnowledgeViewMode>('cards')
+const selectedCategory = ref<string>('全部')
+const selectedTag = ref<string>('')
+const keyword = ref<string>('')
+const sortBy = ref<'latest' | 'oldest' | 'updated' | 'title'>('latest')
+const dateFrom = ref<string>('')
+const dateTo = ref<string>('')
+
+// 批量操作
+const batchMode = ref(false)
+const selectedIds = ref<string[]>([])
+const batchTargetCat = ref('')
+const batchTargetDate = ref(store.todayStr.value)
+const batchAppendTag = ref('')
+
+// 分类新建 / 重命名
+const showCategoryMgr = ref(false)
+const newCatName = ref('')
+const renameOldCat = ref('')
+const renameNewCat = ref('')
+
+// 常用筛选保存
+const showSaveFilter = ref(false)
+const newFilterName = ref('')
+
+const recent7dCutoff = computed(() => shiftDateStr(store.todayStr.value, -6))
+
+const knowledgeSavedFilters = computed(() =>
+  [...store.savedFilters.value]
+    .filter(f => f.scope === 'knowledge')
+    .sort((a, b) => (a.pinned === b.pinned ? a.order - b.order : a.pinned ? -1 : 1))
+)
+
+const allTags = computed(() => {
+  const map = new Map<string, number>()
+  for (const n of store.knowledgeNotes.value) {
+    for (const t of n.tags) map.set(t, (map.get(t) ?? 0) + 1)
+  }
+  return [...map.entries()].sort((a, b) => b[1] - a[1])
+})
+
+const filteredNotes = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  const list = store.knowledgeNotes.value.filter(n => {
+    if (activeSlice.value === 'inbox' && n.category !== '收集箱') return false
+    if (activeSlice.value === 'pinned' && !n.pinned) return false
+    if (activeSlice.value === 'recent7d' && n.archiveDate < recent7dCutoff.value) return false
+    if (activeSlice.value === 'conflicts' && !n.conflict) return false
+    if (selectedCategory.value !== '全部' && n.category !== selectedCategory.value) return false
+    if (selectedTag.value && !n.tags.includes(selectedTag.value)) return false
+    if (dateFrom.value && n.archiveDate < dateFrom.value) return false
+    if (dateTo.value && n.archiveDate > dateTo.value) return false
+    if (q) {
+      const hay = `${n.title} ${n.body} ${n.category} ${n.tags.join(' ')}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
+    return true
+  })
+
+  return [...list].sort((a, b) => {
+    if (a.pinned && !b.pinned) return -1
+    if (!a.pinned && b.pinned) return 1
+    if (sortBy.value === 'oldest') return a.archiveDate.localeCompare(b.archiveDate)
+    if (sortBy.value === 'updated') return b.updatedAt.localeCompare(a.updatedAt)
+    if (sortBy.value === 'title') return store.getNoteDisplayTitle(a).localeCompare(store.getNoteDisplayTitle(b), 'zh-CN')
+    return b.archiveDate.localeCompare(a.archiveDate)
+  })
+})
+
+const previewNote = computed(
+  () => filteredNotes.value.find(n => n.id === store.selectedNoteId.value) ?? filteredNotes.value[0] ?? null
+)
+
+function createNewNote() {
+  const created = store.saveKnowledgeNote({
+    title: '',
+    body: '## 思考记录\n在这里开始写作，支持无标题速记、双向关联与自动草稿保护…',
+    category: activeSlice.value === 'inbox' ? '收集箱' : selectedCategory.value === '全部' ? '收集箱' : selectedCategory.value,
+    tags: selectedTag.value ? [selectedTag.value] : [],
+    archiveDate: store.todayStr.value
+  })
+  store.showToast('已创建新知识笔记并进入编辑页', 'success')
+  store.openNoteDetail(created.id, false)
+}
+
+function toggleSelect(id: string) {
+  if (selectedIds.value.includes(id)) {
+    selectedIds.value = selectedIds.value.filter(x => x !== id)
+  } else {
+    selectedIds.value.push(id)
+  }
+}
+
+function applyBatchUpdate() {
+  if (!selectedIds.value.length) return
+  store.batchUpdateNotes(selectedIds.value, {
+    category: batchTargetCat.value || undefined,
+    archiveDate: batchTargetDate.value || undefined,
+    appendTag: batchAppendTag.value.trim() || undefined
+  })
+  store.showToast(`已批量整理 ${selectedIds.value.length} 条知识记录`, 'success')
+  selectedIds.value = []
+  batchAppendTag.value = ''
+}
+
+function batchMoveToTrash() {
+  if (!selectedIds.value.length) return
+  if (!window.confirm(`确定将选中的 ${selectedIds.value.length} 条笔记移入回收站吗？移入后仍可在回收站恢复。`)) return
+  for (const id of [...selectedIds.value]) {
+    store.moveNoteToTrash(id)
+  }
+  store.showToast(`已将 ${selectedIds.value.length} 条笔记移入回收站`, 'info')
+  selectedIds.value = []
+}
+
+function handleCreateCategory() {
+  if (!store.createCategory(newCatName.value)) {
+    store.showToast('分类名称不能为空或已存在', 'warning')
+    return
+  }
+  store.showToast(`已新建分类「${newCatName.value.trim()}」`, 'success')
+  newCatName.value = ''
+}
+
+function handleRenameCategory() {
+  const count = store.renameCategory(renameOldCat.value, renameNewCat.value)
+  if (!renameNewCat.value.trim() || renameOldCat.value === '收集箱') {
+    store.showToast('收集箱为系统默认视图不可改名，请填写有效新名称', 'warning')
+    return
+  }
+  store.showToast(`分类已改名，同步更新 ${count} 条关联笔记`, 'success')
+  renameOldCat.value = ''
+  renameNewCat.value = ''
+}
+
+function saveCurrentFilter() {
+  const name = newFilterName.value.trim()
+  if (!name) return
+  store.saveSearchFilter({
+    name,
+    scope: 'knowledge',
+    keyword: keyword.value,
+    category: selectedCategory.value,
+    tags: selectedTag.value ? [selectedTag.value] : [],
+    datePreset: dateFrom.value || dateTo.value ? 'custom' : 'all',
+    dateFrom: dateFrom.value,
+    dateTo: dateTo.value,
+    sortBy: sortBy.value,
+    pinned: false
+  })
+  newFilterName.value = ''
+  showSaveFilter.value = false
+  store.showToast(`已保存常用搜索「${name}」`, 'success')
+}
+
+function applySavedFilter(id: string) {
+  const f = store.savedFilters.value.find(item => item.id === id)
+  if (!f) return
+  keyword.value = f.keyword
+  selectedCategory.value = f.category || '全部'
+  selectedTag.value = f.tags[0] || ''
+  dateFrom.value = f.dateFrom || ''
+  dateTo.value = f.dateTo || ''
+  if (f.sortBy === 'latest' || f.sortBy === 'oldest' || f.sortBy === 'updated' || f.sortBy === 'title') {
+    sortBy.value = f.sortBy
+  }
+  store.showToast(`已载入常用搜索「${f.name}」`, 'info')
+}
+
+function resetAllFilters() {
+  activeSlice.value = 'all'
+  selectedCategory.value = '全部'
+  selectedTag.value = ''
+  keyword.value = ''
+  dateFrom.value = ''
+  dateTo.value = ''
+}
+</script>
+
+<template>
+  <div class="page-kb">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">我的知识库</h1>
+        <p class="page-subtitle tnum">
+          {{ store.currentWorkspaceInfo.value.label }} · 共 <strong>{{ store.knowledgeNotes.value.length }}</strong> 条记录（收集箱、置顶与近 7 天均为同一知识库的不同视图切片）
+        </p>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="zh-btn-soft" @click="showCategoryMgr = !showCategoryMgr">
+          <ZhIcon name="folder" :size="14" />
+          <span>分类管理</span>
+        </button>
+        <button type="button" class="zh-btn-soft" :class="{ active: batchMode }" @click="batchMode = !batchMode; selectedIds = []">
+          <ZhIcon name="check-square" :size="14" />
+          <span>{{ batchMode ? '退出批量' : '批量整理' }}</span>
+        </button>
+        <button type="button" class="zh-btn-primary" @click="createNewNote">
+          <ZhIcon name="plus" :size="15" />
+          <span>新建笔记</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 一份内容，多种进入方式：视图切片栏 -->
+    <section class="slice-bar">
+      <div class="slice-tabs">
+        <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'all' }" @click="activeSlice = 'all'">
+          全部知识 <span class="chip-count">{{ store.knowledgeNotes.value.length }}</span>
+        </button>
+        <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'inbox' }" @click="activeSlice = 'inbox'">
+          <ZhIcon name="inbox" :size="13" /> 收集箱 <span class="chip-count">{{ store.inboxNotesCount.value }}</span>
+        </button>
+        <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'pinned' }" @click="activeSlice = 'pinned'">
+          <ZhIcon name="pin" :size="13" /> 已置顶 <span class="chip-count">{{ store.pinnedNotesCount.value }}</span>
+        </button>
+        <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'recent7d' }" @click="activeSlice = 'recent7d'">
+          近 7 天
+        </button>
+        <button
+          v-if="store.conflictNotesCount.value > 0"
+          type="button"
+          class="zh-filter-chip warn-chip"
+          :class="{ active: activeSlice === 'conflicts' }"
+          @click="activeSlice = 'conflicts'"
+        >
+          <ZhIcon name="git-merge" :size="13" /> 待裁决冲突 <span class="chip-count">{{ store.conflictNotesCount.value }}</span>
+        </button>
+      </div>
+
+      <div class="view-switcher">
+        <button type="button" :class="{ active: viewMode === 'cards' }" @click="viewMode = 'cards'">
+          <ZhIcon name="grid" :size="14" /> 卡片
+        </button>
+        <button type="button" :class="{ active: viewMode === 'split' }" @click="viewMode = 'split'">
+          <ZhIcon name="panel-left" :size="14" /> 分栏
+        </button>
+        <button type="button" :class="{ active: viewMode === 'table' }" @click="viewMode = 'table'">
+          <ZhIcon name="list" :size="14" /> 列表
+        </button>
+      </div>
+    </section>
+
+    <!-- 检索、分类、标签与日期筛选栏 -->
+    <section class="zh-card filter-panel">
+      <div class="filter-row">
+        <div class="search-wrap">
+          <ZhIcon name="search" :size="15" />
+          <input v-model="keyword" type="search" placeholder="搜索标题、正文全文、分类或标签…" />
+        </div>
+        <select v-model="selectedCategory" class="zh-input f-select" aria-label="按分类筛选">
+          <option value="全部">全部分类</option>
+          <option v-for="c in store.knowledgeCategories.value" :key="c" :value="c">{{ c }}</option>
+        </select>
+        <select v-model="sortBy" class="zh-input f-select" aria-label="排序方式">
+          <option value="latest">最新归档</option>
+          <option value="oldest">最早归档</option>
+          <option value="updated">最近修改</option>
+          <option value="title">标题排序</option>
+        </select>
+        <input v-model="dateFrom" type="date" class="zh-input f-date" title="起始归档日" />
+        <span class="muted">至</span>
+        <input v-model="dateTo" type="date" class="zh-input f-date" title="结束归档日" />
+        <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilter = !showSaveFilter">
+          <ZhIcon name="bookmark" :size="13" /> 保存筛选
+        </button>
+      </div>
+
+      <div v-if="showSaveFilter" class="inline-bar">
+        <input
+          v-model="newFilterName"
+          type="text"
+          class="zh-input sm-input"
+          placeholder="命名常用筛选（如：待整理摄影资料）…"
+          @keydown.enter.prevent="saveCurrentFilter"
+        />
+        <button type="button" class="zh-btn-primary sm-btn" @click="saveCurrentFilter">保存</button>
+        <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilter = false">取消</button>
+      </div>
+
+      <div class="meta-chips-row">
+        <div v-if="knowledgeSavedFilters.length" class="saved-group">
+          <span class="muted">常用搜索：</span>
+          <span v-for="sf in knowledgeSavedFilters" :key="sf.id" class="saved-chip">
+            <button type="button" @click="applySavedFilter(sf.id)">
+              <ZhIcon v-if="sf.pinned" name="pin" :size="11" /> {{ sf.name }}
+            </button>
+            <button type="button" title="置顶/取消" @click="store.togglePinSavedFilter(sf.id)"><ZhIcon name="pin" :size="11" /></button>
+            <button type="button" title="移除常用搜索（不删除笔记）" @click="store.removeSavedFilter(sf.id)">×</button>
+          </span>
+        </div>
+
+        <div v-if="allTags.length" class="tag-group">
+          <span class="muted">标签：</span>
+          <button
+            v-for="[tag, count] in allTags.slice(0, 8)"
+            :key="tag"
+            type="button"
+            class="tag-pill"
+            :class="{ active: selectedTag === tag }"
+            @click="selectedTag = selectedTag === tag ? '' : tag"
+          >
+            #{{ tag }} <em class="tnum">{{ count }}</em>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分类管理面板 -->
+    <section v-if="showCategoryMgr" class="zh-card mgr-panel">
+      <div class="mgr-row">
+        <strong>新建分类：</strong>
+        <input v-model="newCatName" type="text" class="zh-input sm-input" placeholder="输入新分类名…" />
+        <button type="button" class="zh-btn-primary sm-btn" @click="handleCreateCategory">添加</button>
+      </div>
+      <div class="mgr-row">
+        <strong>重命名分类：</strong>
+        <select v-model="renameOldCat" class="zh-input sm-input">
+          <option value="">选择原分类…</option>
+          <option v-for="c in store.knowledgeCategories.value.filter(x => x !== '收集箱')" :key="c" :value="c">{{ c }}</option>
+        </select>
+        <input v-model="renameNewCat" type="text" class="zh-input sm-input" placeholder="输入新名称（同步更新关联记录）…" />
+        <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameCategory">确认改名</button>
+      </div>
+    </section>
+
+    <!-- 批量整理工具条 -->
+    <section v-if="batchMode" class="batch-toolbar">
+      <span class="tnum">已选择 <strong>{{ selectedIds.length }}</strong> 条</span>
+      <button type="button" class="zh-btn-soft sm-btn" @click="selectedIds = filteredNotes.map(n => n.id)">全选结果</button>
+      <button type="button" class="zh-btn-soft sm-btn" @click="selectedIds = []">清空</button>
+      <select v-model="batchTargetCat" class="zh-input sm-input">
+        <option value="">保持原分类</option>
+        <option v-for="c in store.knowledgeCategories.value" :key="c" :value="c">移至 {{ c }}</option>
+      </select>
+      <input v-model="batchTargetDate" type="date" class="zh-input sm-input" title="移动归档日" />
+      <input v-model="batchAppendTag" type="text" class="zh-input sm-input" placeholder="追加标签…" />
+      <button type="button" class="zh-btn-primary sm-btn" :disabled="!selectedIds.length" @click="applyBatchUpdate">应用整理</button>
+      <button type="button" class="zh-btn-danger sm-btn" :disabled="!selectedIds.length" @click="batchMoveToTrash">移入回收站</button>
+    </section>
+
+    <!-- 空状态 -->
+    <EmptyState
+      v-if="filteredNotes.length === 0"
+      icon="library"
+      :title="store.knowledgeNotes.value.length === 0 ? '当前空间还没有知识记录' : '没有符合当前条件的知识记录'"
+      description="保留当前生效筛选，你可以逐项清除或新建一条笔记。"
+    >
+      <template #actions>
+        <button v-if="store.knowledgeNotes.value.length > 0" type="button" class="zh-btn-soft" @click="resetAllFilters">
+          清除全部筛选
+        </button>
+        <button type="button" class="zh-btn-primary" @click="createNewNote">
+          <ZhIcon name="plus" :size="15" /> 新建笔记
+        </button>
+      </template>
+    </EmptyState>
+
+    <!-- 视图 1：卡片网格 -->
+    <section v-else-if="viewMode === 'cards'" class="kb-cards-grid">
+      <article
+        v-for="note in filteredNotes"
+        :key="note.id"
+        class="zh-card zh-card-interactive kb-card"
+        @click="!batchMode ? store.openNoteDetail(note.id, false) : toggleSelect(note.id)"
+      >
+        <div class="kb-card-top">
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <input
+              v-if="batchMode"
+              type="checkbox"
+              :checked="selectedIds.includes(note.id)"
+              @click.stop
+              @change="toggleSelect(note.id)"
+            />
+            <span class="zh-pill zh-pill-green">{{ note.category }}</span>
+            <span v-if="note.pinned" class="zh-pill zh-pill-neutral">已置顶</span>
+            <span v-if="note.conflict" class="zh-pill conflict-pill">有冲突待裁决</span>
+          </div>
+          <button
+            type="button"
+            class="pin-btn"
+            :class="{ active: note.pinned }"
+            title="置顶/取消置顶"
+            @click.stop="store.togglePinNote(note.id)"
+          >
+            <ZhIcon name="pin" :size="14" />
+          </button>
+        </div>
+
+        <h3 class="kb-card-title">{{ store.getNoteDisplayTitle(note) }}</h3>
+        <p class="kb-card-excerpt">{{ note.excerpt }}</p>
+
+        <div class="kb-card-tags">
+          <span v-for="t in note.tags.slice(0, 3)" :key="t" class="mini-tag">#{{ t }}</span>
+        </div>
+
+        <div class="kb-card-foot tnum">
+          <span>{{ note.archiveDate }} · {{ note.wordCount }} 字</span>
+          <span class="kb-rel-badges">
+            <span v-if="note.linkedNoteIds.length"><ZhIcon name="link" :size="12" /> {{ note.linkedNoteIds.length }}</span>
+            <span v-if="note.attachmentIds.length"><ZhIcon name="paperclip" :size="12" /> {{ note.attachmentIds.length }}</span>
+          </span>
+        </div>
+      </article>
+    </section>
+
+    <!-- 视图 2：双栏预览 -->
+    <section v-else-if="viewMode === 'split'" class="kb-split-layout">
+      <div class="zh-card split-list">
+        <button
+          v-for="note in filteredNotes"
+          :key="note.id"
+          type="button"
+          class="split-row"
+          :class="{ active: previewNote?.id === note.id }"
+          @click="store.selectedNoteId.value = note.id"
+        >
+          <div class="split-row-title">{{ store.getNoteDisplayTitle(note) }}</div>
+          <div class="split-row-meta tnum">{{ note.category }} · {{ note.archiveDate }} · {{ note.wordCount }} 字</div>
+        </button>
+      </div>
+      <article v-if="previewNote" class="zh-card split-preview">
+        <div class="split-preview-head">
+          <div>
+            <span class="zh-pill zh-pill-green">{{ previewNote.category }}</span>
+            <h2 class="split-preview-title">{{ store.getNoteDisplayTitle(previewNote) }}</h2>
+          </div>
+          <button type="button" class="zh-btn-primary" @click="store.openNoteDetail(previewNote.id, false)">
+            进入专注阅读 / 编辑
+          </button>
+        </div>
+        <pre class="split-body">{{ previewNote.body }}</pre>
+      </article>
+    </section>
+
+    <!-- 视图 3：紧凑列表 -->
+    <section v-else class="zh-card kb-table">
+      <div
+        v-for="note in filteredNotes"
+        :key="note.id"
+        class="kb-list-row"
+        @click="!batchMode ? store.openNoteDetail(note.id, false) : toggleSelect(note.id)"
+      >
+        <input
+          v-if="batchMode"
+          type="checkbox"
+          :checked="selectedIds.includes(note.id)"
+          @click.stop
+          @change="toggleSelect(note.id)"
+        />
+        <span class="zh-pill zh-pill-green">{{ note.category }}</span>
+        <strong class="kb-list-title">{{ store.getNoteDisplayTitle(note) }}</strong>
+        <span v-if="note.conflict" class="zh-pill conflict-pill">待裁决</span>
+        <span class="kb-list-meta tnum">{{ note.archiveDate }} · {{ note.wordCount }} 字</span>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.page-kb { display: flex; flex-direction: column; gap: 16px; }
+.page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.page-title { font-size: var(--zh-title-xl); font-weight: 700; color: var(--zh-ink); }
+.page-subtitle { margin-top: 4px; font-size: 13px; color: var(--zh-muted); }
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.slice-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.slice-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.warn-chip { border-color: rgba(217, 119, 6, 0.4); color: #b45309; }
+.chip-count { margin-left: 4px; font-size: 11px; opacity: 0.78; }
+
+.view-switcher { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--zh-panel); border: 1px solid var(--zh-border); gap: 2px; }
+.view-switcher button { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; padding: 5px 10px; border-radius: 7px; font-size: 12px; color: var(--zh-ink-secondary); }
+.view-switcher button.active { background: var(--zh-accent-soft); color: var(--zh-accent-deep); font-weight: 600; }
+
+.filter-panel, .mgr-panel { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search-wrap { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 36px; border-radius: 10px; border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-muted); }
+.search-wrap input { flex: 1; border: none; outline: none; background: transparent; font-size: 13px; color: var(--zh-ink); }
+.f-select { height: 36px; width: 126px; font-size: 12.5px; }
+.f-date { height: 36px; width: 134px; font-size: 12px; }
+.muted { font-size: 12px; color: var(--zh-muted); }
+
+.meta-chips-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.saved-group, .tag-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.saved-chip { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); overflow: hidden; }
+.saved-chip button { border: none; background: transparent; padding: 3px 7px; font-size: 12px; color: var(--zh-ink-secondary); display: inline-flex; align-items: center; gap: 3px; }
+.tag-pill { border: 1px solid var(--zh-border); background: var(--zh-panel); border-radius: 999px; padding: 3px 9px; font-size: 12px; color: var(--zh-ink-secondary); }
+.tag-pill.active { background: var(--zh-accent-soft); border-color: var(--zh-accent-border); color: var(--zh-accent-deep); font-weight: 600; }
+.tag-pill em { font-style: normal; opacity: 0.7; margin-left: 2px; }
+
+.inline-bar, .mgr-row, .batch-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.batch-toolbar { padding: 10px 14px; border-radius: 12px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-border); }
+.sm-input { height: 32px; width: 156px; font-size: 12px; padding: 0 9px; }
+.sm-btn { height: 32px; padding: 0 11px; font-size: 12px; }
+
+.kb-cards-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.kb-card { padding: 18px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+.kb-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.conflict-pill { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.pin-btn { border: none; background: transparent; color: var(--zh-muted); padding: 4px; border-radius: 7px; }
+.pin-btn.active { color: var(--zh-accent); background: var(--zh-accent-soft); }
+.kb-card-title { font-size: 15.5px; font-weight: 700; color: var(--zh-ink); line-height: 1.4; }
+.kb-card-excerpt { font-size: 13px; color: var(--zh-ink-secondary); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.kb-card-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.mini-tag { font-size: 11.5px; color: var(--zh-muted); }
+.kb-card-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--zh-border); display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--zh-muted); }
+.kb-rel-badges { display: inline-flex; gap: 8px; align-items: center; }
+.kb-rel-badges span { display: inline-flex; align-items: center; gap: 3px; }
+
+.kb-split-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; }
+.split-list { padding: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 620px; overflow-y: auto; }
+.split-row { text-align: left; border: 1px solid transparent; background: transparent; padding: 10px 12px; border-radius: 10px; }
+.split-row:hover { background: var(--zh-hover); }
+.split-row.active { background: var(--zh-accent-soft); border-color: var(--zh-accent-border); }
+.split-row-title { font-size: 13.5px; font-weight: 600; color: var(--zh-ink); }
+.split-row-meta { font-size: 11.5px; color: var(--zh-muted); margin-top: 4px; }
+.split-preview { padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.split-preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.split-preview-title { margin-top: 6px; font-size: 18px; font-weight: 700; color: var(--zh-ink); }
+.split-body { white-space: pre-wrap; font-family: inherit; font-size: 14px; line-height: 1.75; color: var(--zh-ink-secondary); }
+
+.kb-table { padding: 8px 12px; display: flex; flex-direction: column; }
+.kb-list-row { display: flex; align-items: center; gap: 10px; padding: 11px 8px; border-bottom: 1px solid var(--zh-border); cursor: pointer; }
+.kb-list-row:last-child { border-bottom: none; }
+.kb-list-row:hover { background: var(--zh-hover); border-radius: 8px; }
+.kb-list-title { flex: 1; font-size: 14px; color: var(--zh-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-list-meta { font-size: 12px; color: var(--zh-muted); }
+
+@media (max-width: 1100px) { .kb-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 780px) {
+  .kb-cards-grid, .kb-split-layout { grid-template-columns: 1fr; }
+}
+</style>
