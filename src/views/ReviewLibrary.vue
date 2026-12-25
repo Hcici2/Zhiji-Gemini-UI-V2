@@ -946,7 +946,7 @@ function resetFilters() {
 }
 
 .save-filter-trigger:hover {
-  border-color: var(--zh-accent-border);
+  border-color: var(--zh-accent-ring);
   color: var(--zh-accent-deep);
 }
 
@@ -978,7 +978,7 @@ function resetFilters() {
 
 .date-chip.active {
   background: var(--zh-accent-soft);
-  border-color: var(--zh-accent-border);
+  border-color: var(--zh-accent-ring);
   color: var(--zh-accent-deep);
   font-weight: 600;
 }
@@ -989,7 +989,7 @@ function resetFilters() {
   gap: 6px;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--zh-panel-soft);
+  background: var(--zh-field);
   border: 1px solid var(--zh-border);
   font-size: 11.5px;
   color: var(--zh-ink-secondary);
@@ -998,13 +998,13 @@ function resetFilters() {
 .clear-inline-btn {
   border: none;
   background: transparent;
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
   cursor: pointer;
 }
 
 .saved-label {
   font-size: 12px;
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
 }
 
 .saved-pill {
@@ -1032,7 +1032,7 @@ function resetFilters() {
   border-left: 1px solid var(--zh-border);
   background: transparent;
   padding: 4px 6px;
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
 }
 
 .inline-popover-bar {

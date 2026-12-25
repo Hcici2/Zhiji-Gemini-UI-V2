@@ -11,6 +11,7 @@ const newTaskText = ref('')
 const newTaskPriority = ref<TaskPriority>('普通')
 const newTaskDueDate = ref(store.todayStr.value)
 const newTaskPlannedMin = ref<number | undefined>(25)
+const showQuickPlanOpts = ref(false)
 const taskKeyword = ref('')
 const taskTab = ref<'pending' | 'overdue' | 'today' | 'nodate' | 'done' | 'all'>('pending')
 const presetMinutes = [15, 25, 45, 60]
@@ -253,20 +254,33 @@ function bindTaskToFocus(id: string, text: string) {
           <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('clear-date')">取消日期</button>
         </div>
 
-        <form class="quick-add-form" @submit.prevent="submitTask">
-          <input
-            v-model="newTaskText"
-            type="text"
-            placeholder="快速添加行动项（可设优先级、截止日与预计分钟）…"
-          />
-          <select v-model="newTaskPriority" class="zh-input quick-select" aria-label="优先级">
-            <option value="普通">普通</option>
-            <option value="重要">重要</option>
-            <option value="紧急">紧急</option>
-          </select>
-          <input v-model="newTaskDueDate" type="date" class="zh-input quick-date" aria-label="截止日期" />
-          <input v-model.number="newTaskPlannedMin" type="number" min="5" max="240" class="zh-input quick-min" placeholder="分钟" aria-label="计划耗时" />
-          <button type="submit" class="zh-btn-primary">添加</button>
+        <form class="quick-add-wrap" @submit.prevent="submitTask">
+          <div class="quick-add-form">
+            <input
+              v-model="newTaskText"
+              type="text"
+              placeholder="快速添加一条行动项，按回车保存…"
+            />
+            <button
+              type="button"
+              class="zh-icon-btn"
+              :class="{ active: showQuickPlanOpts }"
+              title="设置优先级、截止日期与计划耗时"
+              @click="showQuickPlanOpts = !showQuickPlanOpts"
+            >
+              <ZhIcon name="sliders" :size="15" />
+            </button>
+            <button type="submit" class="zh-btn-primary">添加</button>
+          </div>
+          <div v-if="showQuickPlanOpts" class="quick-plan-opts">
+            <select v-model="newTaskPriority" class="zh-input quick-select" aria-label="优先级">
+              <option value="普通">优先级：普通</option>
+              <option value="重要">优先级：重要</option>
+              <option value="紧急">优先级：紧急</option>
+            </select>
+            <input v-model="newTaskDueDate" type="date" class="zh-input quick-date" aria-label="截止日期" />
+            <input v-model.number="newTaskPlannedMin" type="number" min="5" max="240" class="zh-input quick-min" placeholder="预计分钟" aria-label="计划耗时" />
+          </div>
         </form>
 
         <div class="task-list">
@@ -555,9 +569,14 @@ function bindTaskToFocus(id: string, text: string) {
             结束本次计时并同时标记任务已完成
           </button>
 
-          <p class="timer-boundary-note">
-            系统边界提示：提醒受系统通知权限与运行状态影响，锁屏或关机期间无法保证准时响铃；返回前台后将按真实时间戳核对有效用时，并区分实际到期与事后补记。
-          </p>
+          <details class="timer-boundary-note">
+            <summary>
+              <ZhIcon name="info" :size="12" /> 提醒与后台计时边界说明
+            </summary>
+            <p>
+              提醒受系统通知权限与运行状态影响，锁屏或关机期间无法保证准时响铃；返回前台后将按真实时间戳核对有效用时，并区分实际到期与事后补记。
+            </p>
+          </details>
         </section>
 
         <!-- 真实执行历史（精确到秒、含暂停/总跨度/计划差异/更正原因） -->
@@ -1088,7 +1107,7 @@ function bindTaskToFocus(id: string, text: string) {
   margin-bottom: 10px;
   border-radius: 10px;
   background: var(--zh-accent-soft);
-  border: 1px solid var(--zh-accent-border);
+  border: 1px solid var(--zh-accent-ring);
   font-size: 12px;
 }
 
@@ -1099,24 +1118,34 @@ function bindTaskToFocus(id: string, text: string) {
   width: 132px;
 }
 
+.quick-add-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quick-plan-opts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .quick-select {
-  width: 78px;
-  height: 38px;
-  padding: 0 8px;
+  width: 126px;
+  height: 34px;
   font-size: 12.5px;
 }
 
 .quick-date {
-  width: 132px;
-  height: 38px;
-  padding: 0 8px;
+  width: 136px;
+  height: 34px;
   font-size: 12px;
 }
 
 .quick-min {
-  width: 68px;
-  height: 38px;
-  padding: 0 8px;
+  width: 96px;
+  height: 34px;
   font-size: 12.5px;
 }
 
@@ -1159,7 +1188,7 @@ function bindTaskToFocus(id: string, text: string) {
   margin-top: 6px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--zh-panel-soft);
+  background: var(--zh-field);
   border: 1px solid var(--zh-border);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1171,7 +1200,7 @@ function bindTaskToFocus(id: string, text: string) {
   flex-direction: column;
   gap: 4px;
   font-size: 11.5px;
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
 }
 
 .sm-field {
@@ -1237,7 +1266,7 @@ function bindTaskToFocus(id: string, text: string) {
 .correct-link-btn {
   border: none;
   background: transparent;
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
   font-size: 11px;
   cursor: pointer;
 }
@@ -1250,7 +1279,7 @@ function bindTaskToFocus(id: string, text: string) {
 .correction-form {
   padding: 10px;
   border-radius: 10px;
-  background: var(--zh-panel-soft);
+  background: var(--zh-field);
   border: 1px solid var(--zh-border);
   display: flex;
   flex-direction: column;
@@ -1268,18 +1297,29 @@ function bindTaskToFocus(id: string, text: string) {
   flex-direction: column;
   gap: 4px;
   font-size: 11.5px;
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
 }
 
 .timer-boundary-note {
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: 11.5px;
-  line-height: 1.55;
   color: var(--zh-muted);
+}
+
+.timer-boundary-note summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.timer-boundary-note p {
+  margin-top: 6px;
+  line-height: 1.55;
   padding: 8px 10px;
   border-radius: 9px;
-  background: var(--zh-panel-soft);
-  border: 1px dashed var(--zh-border);
+  background: var(--zh-field);
 }
 
 @media (max-width: 960px) {

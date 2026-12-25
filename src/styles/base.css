@@ -185,6 +185,121 @@ h1, h2, h3, h4, p {
   border-color: var(--zh-border-strong);
 }
 
+.zh-icon-btn.active {
+  background: var(--zh-accent-soft);
+  color: var(--zh-accent-deep);
+  border-color: var(--zh-accent-ring);
+}
+
+/* 统一表单输入与下拉选择控件（彻底消除浏览器默认黑框） */
+.zh-input {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--zh-border);
+  border-radius: var(--zh-radius-md);
+  background: var(--zh-field);
+  color: var(--zh-ink);
+  font-size: 13px;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.zh-input:hover:not(:disabled) {
+  background: var(--zh-field-hover);
+  border-color: var(--zh-border-strong);
+}
+
+.zh-input:focus {
+  background: var(--zh-panel);
+  border-color: var(--zh-accent);
+  box-shadow: 0 0 0 3px var(--zh-accent-ring);
+}
+
+.zh-input::placeholder {
+  color: var(--zh-muted);
+}
+
+textarea.zh-input {
+  height: auto;
+  padding: 10px 12px;
+  line-height: 1.65;
+}
+
+select.zh-input {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  padding-right: 30px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2375827b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px;
+}
+
+select.zh-input option {
+  background: var(--zh-panel);
+  color: var(--zh-ink);
+}
+
+input[type="date"].zh-input,
+input[type="time"].zh-input,
+input[type="datetime-local"].zh-input {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 统一轻量下拉菜单 */
+.zh-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 196px;
+  padding: 6px;
+  border-radius: var(--zh-radius-md);
+  background: var(--zh-panel-elevated);
+  border: 1px solid var(--zh-border);
+  box-shadow: var(--zh-overlay-shadow);
+  z-index: var(--zh-z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.zh-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--zh-radius-sm);
+  background: transparent;
+  color: var(--zh-ink-secondary);
+  font-size: 13px;
+  text-align: left;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.zh-dropdown-item:hover:not(:disabled) {
+  background: var(--zh-hover);
+  color: var(--zh-ink);
+}
+
+.zh-dropdown-item.danger {
+  color: var(--zh-danger);
+}
+
+.zh-dropdown-item.danger:hover:not(:disabled) {
+  background: var(--zh-danger-soft);
+}
+
+.zh-dropdown-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--zh-divider);
+}
+
 /* 顶部搜索触发框 */
 .zh-search-trigger {
   display: inline-flex;

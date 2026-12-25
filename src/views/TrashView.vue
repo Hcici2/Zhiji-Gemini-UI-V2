@@ -191,7 +191,7 @@ function executePurge() {
 .trash-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .trash-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .trash-title-row h3 { font-size: 15px; font-weight: 700; color: var(--zh-ink); }
-.policy-tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--zh-panel-soft); border: 1px solid var(--zh-border); color: var(--zh-muted); }
+.policy-tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--zh-field); border: 1px solid var(--zh-border); color: var(--zh-muted); }
 .trash-summary { font-size: 13px; color: var(--zh-ink-secondary); }
 .trash-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--zh-muted); }
 .trash-btns { display: flex; gap: 6px; flex-shrink: 0; }

@@ -792,7 +792,7 @@ function handleResetDemo() {
   margin-top: 8px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: var(--zh-panel-soft);
+  background: var(--zh-field);
   border: 1px solid var(--zh-border);
   display: flex;
   flex-direction: column;
@@ -837,7 +837,7 @@ function handleResetDemo() {
 
 .mini-note {
   font-size: 12px;
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
 }
 
 .err-line {

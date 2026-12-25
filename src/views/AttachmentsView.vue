@@ -345,14 +345,16 @@ function handleCleanupOrphans() {
 
         <div class="att-foot">
           <button type="button" class="zh-btn-soft sm-btn" @click="previewItem = att">
-            <ZhIcon name="eye" :size="13" /> 预览
+            <ZhIcon name="eye" :size="13" /> 预览详情
           </button>
-          <button type="button" class="zh-btn-soft sm-btn" @click="downloadAttachment(att)">
-            <ZhIcon name="download" :size="13" /> 获取
-          </button>
-          <button type="button" class="icon-del" title="移入附件回收站" @click="handleMoveToTrash(att)">
-            <ZhIcon name="trash" :size="14" />
-          </button>
+          <div style="margin-left: auto; display: flex; gap: 4px;">
+            <button type="button" class="icon-del" title="获取原件" @click="downloadAttachment(att)">
+              <ZhIcon name="download" :size="14" />
+            </button>
+            <button type="button" class="icon-del" title="移入附件回收站" @click="handleMoveToTrash(att)">
+              <ZhIcon name="trash" :size="14" />
+            </button>
+          </div>
         </div>
       </article>
     </section>
@@ -390,24 +392,24 @@ function handleCleanupOrphans() {
 .search-wrap { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 36px; border-radius: 10px; border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-muted); }
 .search-wrap input { flex: 1; border: none; outline: none; background: transparent; font-size: 13px; color: var(--zh-ink); }
 .f-sel { height: 36px; width: 130px; font-size: 12.5px; }
-.view-switcher { display: inline-flex; padding: 3px; border-radius: 9px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); }
+.view-switcher { display: inline-flex; padding: 3px; border-radius: 9px; border: 1px solid var(--zh-border); background: var(--zh-field); }
 .view-switcher button { border: none; background: transparent; padding: 5px 8px; border-radius: 6px; color: var(--zh-muted); }
 .view-switcher button.active { background: var(--zh-accent-soft); color: var(--zh-accent-deep); }
 
 .preview-panel { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.preview-stage { border-radius: 12px; background: var(--zh-panel-soft); border: 1px solid var(--zh-border); padding: 14px; display: flex; justify-content: center; }
+.preview-stage { border-radius: 12px; background: var(--zh-field); border: 1px solid var(--zh-border); padding: 14px; display: flex; justify-content: center; }
 .preview-img { max-width: 100%; max-height: 280px; border-radius: 8px; }
 .preview-text { width: 100%; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.7; color: var(--zh-ink-secondary); }
 .preview-fallback { padding: 24px; text-align: center; color: var(--zh-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }
 .preview-links { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
 .links-list, .link-add { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.link-chip { display: inline-flex; align-items: center; border-radius: 999px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-border); overflow: hidden; }
+.link-chip { display: inline-flex; align-items: center; border-radius: 999px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-ring); overflow: hidden; }
 .link-chip button { border: none; background: transparent; padding: 3px 8px; font-size: 12px; color: var(--zh-accent-deep); }
 
 .att-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .att-card { overflow: hidden; display: flex; flex-direction: column; }
-.att-thumb { position: relative; height: 148px; background: var(--zh-panel-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
+.att-thumb { position: relative; height: 148px; background: var(--zh-field); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
 .att-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .thumb-icon { color: var(--zh-accent); }
 .status-badge { position: absolute; right: 8px; top: 8px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--zh-panel); border: 1px solid var(--zh-border); }
@@ -432,7 +434,7 @@ function handleCleanupOrphans() {
 .sm-btn { height: 30px; padding: 0 10px; font-size: 12px; }
 .muted { font-size: 12px; color: var(--zh-muted); }
 
-.batch-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-border); font-size: 12.5px; }
+.batch-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-ring); font-size: 12.5px; }
 .att-check { position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; z-index: 2; }
 
 @media (max-width: 1100px) { .att-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

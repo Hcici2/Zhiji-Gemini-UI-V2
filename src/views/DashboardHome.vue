@@ -166,9 +166,19 @@ const focusFormatted = computed(() => {
         </div>
         <p class="page-subtitle tnum">
           今日 {{ store.todayStr.value }} ·
-          已沉淀 <strong>{{ store.reviews.value.length }}</strong> 篇复盘 ·
+          {{ store.currentWorkspaceInfo.value.label }} ·
+          知识库 <strong>{{ store.knowledgeNotes.value.length }}</strong> 条 ·
+          复盘 <strong>{{ store.reviews.value.length }}</strong> 篇 ·
           待办 <strong>{{ store.pendingActionsCount.value }}</strong> 项 ·
-          今日有效专注 <strong>{{ store.todayFocusMinutes.value }}</strong> 分钟
+          今日专注 <strong>{{ store.todayFocusMinutes.value }}</strong> 分钟
+          <button
+            v-if="store.conflictNotesCount.value > 0"
+            type="button"
+            class="inline-conflict-link"
+            @click="store.navigateTo('knowledge')"
+          >
+            · {{ store.conflictNotesCount.value }} 条冲突待裁决
+          </button>
         </p>
       </div>
 
@@ -183,46 +193,6 @@ const focusFormatted = computed(() => {
           @click="homeFilter = period"
         >
           {{ period }}
-        </button>
-      </div>
-    </section>
-
-    <!-- 资料空间真实概况条（明确区分知识库总量与收集箱/置顶视图切片，不重复相加） -->
-    <section class="space-overview-strip" aria-label="当前资料空间概览">
-      <button type="button" class="space-badge-btn" @click="store.navigateTo('account')">
-        <ZhIcon name="layers" :size="14" />
-        <span>{{ store.currentWorkspaceInfo.value.label }}</span>
-      </button>
-      <div class="space-metrics tnum">
-        <button type="button" class="space-metric-chip" @click="store.navigateTo('knowledge')">
-          <ZhIcon name="library" :size="13" />
-          <span>知识库 <strong>{{ store.knowledgeNotes.value.length }}</strong></span>
-        </button>
-        <button type="button" class="space-metric-chip" @click="store.navigateTo('knowledge')">
-          <ZhIcon name="inbox" :size="13" />
-          <span>待整理 <strong>{{ store.inboxNotesCount.value }}</strong></span>
-        </button>
-        <button
-          type="button"
-          class="space-metric-chip"
-          title="置顶属于知识库的视图切片，不与知识库总量重复相加"
-          @click="store.navigateTo('knowledge')"
-        >
-          <ZhIcon name="pin" :size="13" />
-          <span>已置顶 <strong>{{ store.pinnedNotesCount.value }}</strong></span>
-        </button>
-        <button type="button" class="space-metric-chip" @click="store.navigateTo('trash')">
-          <ZhIcon name="trash" :size="13" />
-          <span>回收站 <strong>{{ store.trashItems.value.length }}</strong></span>
-        </button>
-        <button
-          v-if="store.conflictNotesCount.value > 0"
-          type="button"
-          class="space-metric-chip warn"
-          @click="store.navigateTo('knowledge')"
-        >
-          <ZhIcon name="git-merge" :size="13" />
-          <span>待裁决冲突 <strong>{{ store.conflictNotesCount.value }}</strong></span>
         </button>
       </div>
     </section>
@@ -1130,7 +1100,7 @@ const focusFormatted = computed(() => {
   gap: 6px;
   padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid var(--zh-accent-border);
+  border: 1px solid var(--zh-accent-ring);
   background: var(--zh-accent-soft);
   color: var(--zh-accent-deep);
   font-size: 12px;
@@ -1151,14 +1121,14 @@ const focusFormatted = computed(() => {
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--zh-border);
-  background: var(--zh-panel-soft);
+  background: var(--zh-field);
   color: var(--zh-ink-secondary);
   font-size: 12px;
   transition: all 0.16s ease;
 }
 
 .space-metric-chip:hover {
-  border-color: var(--zh-accent-border);
+  border-color: var(--zh-accent-ring);
   color: var(--zh-ink);
 }
 
@@ -1166,6 +1136,20 @@ const focusFormatted = computed(() => {
   border-color: rgba(217, 119, 6, 0.35);
   background: rgba(245, 158, 11, 0.1);
   color: #b45309;
+}
+
+.inline-conflict-link {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  color: var(--zh-warning);
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inline-conflict-link:hover {
+  text-decoration: underline;
 }
 
 .cal-jump-bar {
@@ -1201,7 +1185,7 @@ const focusFormatted = computed(() => {
   margin-top: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: var(--zh-panel-soft);
+  background: var(--zh-field);
   border: 1px solid var(--zh-border);
   display: flex;
   flex-direction: column;
@@ -1241,7 +1225,7 @@ const focusFormatted = computed(() => {
 
 .cal-mini-btn.primary {
   background: var(--zh-accent-soft);
-  border-color: var(--zh-accent-border);
+  border-color: var(--zh-accent-ring);
   color: var(--zh-accent-deep);
 }
 

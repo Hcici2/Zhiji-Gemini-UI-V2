@@ -213,24 +213,30 @@ function handleDelete(bm: WebBookmark) {
         </div>
 
         <div class="bm-actions">
-          <button type="button" class="zh-btn-soft sm-btn" @click="readingBookmark = bm">
-            <ZhIcon name="book" :size="13" /> 阅读说明
-          </button>
           <button
+            v-if="bm.status === 'valid'"
             type="button"
             class="zh-btn-primary sm-btn"
-            :disabled="bm.status !== 'valid'"
             @click="openExternalUrl(bm)"
           >
             <ZhIcon name="external-link" :size="13" /> 访问网站
           </button>
           <button
+            type="button"
+            :class="bm.status === 'valid' ? 'zh-btn-soft sm-btn' : 'zh-btn-primary sm-btn'"
+            @click="readingBookmark = bm"
+          >
+            <ZhIcon name="book" :size="13" /> 阅读说明
+          </button>
+          <button
             v-if="bm.linkedNoteId"
             type="button"
-            class="zh-btn-soft sm-btn"
+            class="icon-mini"
+            style="margin-left: auto;"
+            title="打开关联知识笔记"
             @click="store.openNoteDetail(bm.linkedNoteId, false)"
           >
-            关联笔记
+            <ZhIcon name="link" :size="14" />
           </button>
         </div>
       </article>

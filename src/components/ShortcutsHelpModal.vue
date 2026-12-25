@@ -100,7 +100,7 @@ const shortcuts = [
   gap: 12px;
   padding: 9px 12px;
   border-radius: 10px;
-  background: var(--zh-panel-soft);
+  background: var(--zh-field);
   font-size: 13px;
   color: var(--zh-ink-secondary);
 }

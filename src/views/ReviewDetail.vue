@@ -913,7 +913,7 @@ function confirmDelete() {
   border-radius: 10px;
   border: 1px solid var(--zh-border);
   background: var(--zh-panel);
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
 }
 
 .detail-find-box input {
@@ -949,7 +949,7 @@ function confirmDelete() {
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--zh-border);
-  background: var(--zh-panel-soft);
+  background: var(--zh-field);
   color: var(--zh-ink);
   text-align: left;
 }
@@ -960,7 +960,7 @@ function confirmDelete() {
 }
 
 .pn-btn:hover {
-  border-color: var(--zh-accent-border);
+  border-color: var(--zh-accent-ring);
 }
 
 .pn-text {
@@ -973,7 +973,7 @@ function confirmDelete() {
 .pn-text em {
   font-style: normal;
   font-size: 11px;
-  color: var(--zh-ink-muted);
+  color: var(--zh-muted);
 }
 
 .pn-text strong {

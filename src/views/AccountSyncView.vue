@@ -244,27 +244,31 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
           </span>
         </div>
 
-        <div v-if="!isLocalSpace" class="sim-controls">
-          <span class="muted">原型状态验证：</span>
-          <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('online')">在线</button>
-          <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('offline')">模拟断网</button>
-          <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('auth-expired')">模拟授权失效</button>
-          <button
-            type="button"
-            class="zh-btn-soft sm-btn"
-            @click="store.triggerSimulatedDeleteConflict() ? store.showToast('已模拟“删除对修改”冲突，可前往知识库裁决', 'warning') : store.showToast('当前空间暂无可模拟冲突的笔记', 'info')"
-          >
-            模拟删除对修改冲突
-          </button>
-          <button
-            v-if="store.conflictNotesCount.value > 0"
-            type="button"
-            class="zh-btn-soft sm-btn"
-            @click="store.navigateTo('knowledge')"
-          >
-            前往处理冲突
-          </button>
-        </div>
+        <details v-if="!isLocalSpace" class="proto-drawer">
+          <summary>
+            <ZhIcon name="sliders" :size="13" /> 原型状态演练（验证离线、授权失效与冲突）
+          </summary>
+          <div class="sim-controls" style="margin-top: 8px;">
+            <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('online')">在线</button>
+            <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('offline')">模拟断网</button>
+            <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('auth-expired')">模拟授权失效</button>
+            <button
+              type="button"
+              class="zh-btn-soft sm-btn"
+              @click="store.triggerSimulatedDeleteConflict() ? store.showToast('已模拟“删除对修改”冲突，可前往知识库裁决', 'warning') : store.showToast('当前空间暂无可模拟冲突的笔记', 'info')"
+            >
+              模拟删除对修改冲突
+            </button>
+            <button
+              v-if="store.conflictNotesCount.value > 0"
+              type="button"
+              class="zh-btn-soft sm-btn"
+              @click="store.navigateTo('knowledge')"
+            >
+              前往处理冲突
+            </button>
+          </div>
+        </details>
 
         <!-- 已授权设备列表 -->
         <div class="devices-box">
@@ -399,35 +403,37 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
 .muted { font-size: 12px; color: var(--zh-muted); margin-top: 3px; }
 
 .ws-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.ws-card { text-align: left; padding: 14px 16px; border-radius: 12px; border: 1.5px solid var(--zh-border); background: var(--zh-panel-soft); display: flex; flex-direction: column; gap: 6px; transition: all 0.16s ease; }
-.ws-card:hover { border-color: var(--zh-accent-border); }
+.ws-card { text-align: left; padding: 14px 16px; border-radius: 12px; border: 1.5px solid var(--zh-border); background: var(--zh-field); display: flex; flex-direction: column; gap: 6px; transition: all 0.16s ease; }
+.ws-card:hover { border-color: var(--zh-accent-ring); }
 .ws-card.active { border-color: var(--zh-accent); background: var(--zh-accent-soft); }
 .ws-top { display: flex; align-items: center; justify-content: space-between; color: var(--zh-accent-deep); }
 .ws-card strong { font-size: 14.5px; color: var(--zh-ink); }
 
 .sync-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .facts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.fact-item { padding: 10px 12px; border-radius: 10px; background: var(--zh-panel-soft); border: 1px solid var(--zh-border); display: flex; flex-direction: column; gap: 4px; }
+.fact-item { padding: 10px 12px; border-radius: 10px; background: var(--zh-field); border: 1px solid var(--zh-border); display: flex; flex-direction: column; gap: 4px; }
 .fact-item strong { font-size: 14px; color: var(--zh-ink); }
 
 .fact-checks { display: flex; gap: 6px; flex-wrap: wrap; }
 .check-pill { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--zh-border); color: var(--zh-muted); }
-.check-pill.ok { background: var(--zh-accent-soft); border-color: var(--zh-accent-border); color: var(--zh-accent-deep); font-weight: 600; }
+.check-pill.ok { background: var(--zh-accent-soft); border-color: var(--zh-accent-ring); color: var(--zh-accent-deep); font-weight: 600; }
 
 .sim-controls, .unbind-row, .pair-input-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .devices-box, .lan-history { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--zh-border); }
 .devices-box h3, .lan-history h3 { font-size: 13.5px; font-weight: 700; }
-.device-row, .hist-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--zh-panel-soft); }
+.device-row, .hist-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--zh-field); }
 .dev-info { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .dev-info em { font-style: normal; font-size: 11.5px; color: var(--zh-accent-deep); }
 
-.lan-meta-box { padding: 12px 14px; border-radius: 10px; background: var(--zh-panel-soft); border: 1px solid var(--zh-border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.lan-meta-box { padding: 12px 14px; border-radius: 10px; background: var(--zh-field); border: 1px solid var(--zh-border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .pair-code { padding: 2px 8px; border-radius: 6px; background: var(--zh-panel); border: 1px solid var(--zh-border); font-family: var(--zh-font-mono); font-weight: 700; margin-right: 8px; }
 .link-btn { border: none; background: transparent; color: var(--zh-accent); font-size: 12px; cursor: pointer; }
 .lan-toggles { display: flex; flex-direction: column; gap: 6px; }
 .toggle-line { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--zh-ink-secondary); }
 .hist-row { justify-content: space-between; font-size: 12.5px; }
 
+.proto-drawer { font-size: 12px; color: var(--zh-muted); padding: 8px 10px; border-radius: 10px; background: var(--zh-field); }
+.proto-drawer summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
 .qr-mock { width: 58px; height: 58px; border-radius: 10px; background: var(--zh-panel); border: 1px solid var(--zh-border); display: grid; place-items: center; color: var(--zh-accent-deep); flex-shrink: 0; }
 
 .sm-field { height: 32px; font-size: 12px; padding: 0 10px; flex: 1; min-width: 180px; }

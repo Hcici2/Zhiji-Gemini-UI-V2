@@ -12,6 +12,8 @@ const editing = ref(false)
 const focusWriting = ref(false)
 const showVersions = ref(false)
 const showFindReplace = ref(false)
+const showReadFind = ref(false)
+const moreMenuOpen = ref(false)
 
 // 编辑态字段
 const editTitle = ref('')
@@ -140,6 +142,8 @@ watch(
     editing.value = false
     focusWriting.value = false
     showVersions.value = false
+    showReadFind.value = false
+    moreMenuOpen.value = false
   },
   { immediate: true }
 )
@@ -443,41 +447,82 @@ function downloadNoteMd() {
 
       <div class="top-tools">
         <template v-if="!editing">
-          <button type="button" class="zh-btn-primary" @click="editing = true">
-            <ZhIcon name="pen" :size="14" /> 编辑正文
-          </button>
-          <button type="button" class="zh-btn-soft" @click="editing = true; focusWriting = true">
-            <ZhIcon name="maximize" :size="14" /> 专注写作
-          </button>
-          <button type="button" class="zh-btn-soft" @click="showVersions = !showVersions">
-            <ZhIcon name="history" :size="14" /> 历史版本 ({{ note.versions.length }})
-          </button>
-          <button type="button" class="zh-btn-soft" @click="handleDuplicate">创建副本</button>
-          <button type="button" class="zh-btn-soft" @click="copyNoteText('markdown')">复制 MD</button>
-          <button type="button" class="zh-btn-soft" @click="copyNoteText('plain')">复制纯文本</button>
-          <button type="button" class="zh-btn-soft" @click="downloadNoteMd">
-            <ZhIcon name="download" :size="14" /> .md
-          </button>
-          <button type="button" class="zh-btn-soft" @click="downloadNoteTxt">.txt</button>
-          <button
-            type="button"
-            class="zh-icon-btn"
-            title="减小阅读字号"
-            @click="store.preferences.value.readingFontSize = Math.max(14, store.preferences.value.readingFontSize - 0.5)"
-          >
-            A-
+          <button type="button" class="zh-btn-primary" @click="editing = true; moreMenuOpen = false">
+            <ZhIcon name="pen" :size="14" /> 编辑
           </button>
           <button
             type="button"
             class="zh-icon-btn"
-            title="增大阅读字号"
-            @click="store.preferences.value.readingFontSize = Math.min(20, store.preferences.value.readingFontSize + 0.5)"
+            title="专注写作模式"
+            aria-label="专注写作模式"
+            @click="editing = true; focusWriting = true; moreMenuOpen = false"
           >
-            A+
+            <ZhIcon name="maximize" :size="15" />
           </button>
-          <button type="button" class="zh-icon-btn" title="移入回收站" @click="handleMoveToTrash">
-            <ZhIcon name="trash" :size="15" />
+          <button
+            type="button"
+            class="zh-icon-btn"
+            :class="{ active: showReadFind }"
+            title="在正文查找"
+            aria-label="在正文查找"
+            @click="showReadFind = !showReadFind"
+          >
+            <ZhIcon name="search" :size="15" />
           </button>
+
+          <div class="more-menu-wrap">
+            <button
+              type="button"
+              class="zh-icon-btn"
+              :class="{ active: moreMenuOpen }"
+              title="更多操作（历史版本、导出、字号、副本、删除）"
+              aria-label="更多操作"
+              @click="moreMenuOpen = !moreMenuOpen"
+            >
+              <ZhIcon name="more" :size="16" />
+            </button>
+            <div v-if="moreMenuOpen" class="zh-dropdown-menu" role="menu">
+              <button type="button" class="zh-dropdown-item" @click="showVersions = !showVersions; moreMenuOpen = false">
+                <ZhIcon name="history" :size="14" /> 历史版本 ({{ note.versions.length }})
+              </button>
+              <button type="button" class="zh-dropdown-item" @click="handleDuplicate(); moreMenuOpen = false">
+                <ZhIcon name="copy" :size="14" /> 创建独立副本
+              </button>
+              <div class="zh-dropdown-sep" />
+              <div class="font-size-menu-row">
+                <span>阅读字号</span>
+                <div style="display: flex; gap: 4px;">
+                  <button
+                    type="button"
+                    class="mini-pill-btn"
+                    @click="store.preferences.value.readingFontSize = Math.max(14, store.preferences.value.readingFontSize - 0.5)"
+                  >A-</button>
+                  <button
+                    type="button"
+                    class="mini-pill-btn"
+                    @click="store.preferences.value.readingFontSize = Math.min(20, store.preferences.value.readingFontSize + 0.5)"
+                  >A+</button>
+                </div>
+              </div>
+              <div class="zh-dropdown-sep" />
+              <button type="button" class="zh-dropdown-item" @click="copyNoteText('markdown'); moreMenuOpen = false">
+                <ZhIcon name="copy" :size="14" /> 复制 Markdown
+              </button>
+              <button type="button" class="zh-dropdown-item" @click="copyNoteText('plain'); moreMenuOpen = false">
+                <ZhIcon name="file-text" :size="14" /> 复制纯文本
+              </button>
+              <button type="button" class="zh-dropdown-item" @click="downloadNoteMd(); moreMenuOpen = false">
+                <ZhIcon name="download" :size="14" /> 导出 .md 文件
+              </button>
+              <button type="button" class="zh-dropdown-item" @click="downloadNoteTxt(); moreMenuOpen = false">
+                <ZhIcon name="download" :size="14" /> 导出 .txt 纯文本
+              </button>
+              <div class="zh-dropdown-sep" />
+              <button type="button" class="zh-dropdown-item danger" @click="moreMenuOpen = false; handleMoveToTrash()">
+                <ZhIcon name="trash" :size="14" /> 移入回收站
+              </button>
+            </div>
+          </div>
         </template>
         <template v-else>
           <span class="tnum char-count">{{ liveChars }} 字{{ isDirty ? ' · 草稿已暂存' : '' }}</span>
@@ -541,8 +586,8 @@ function downloadNoteMd() {
             <span v-for="t in note.tags" :key="t" class="zh-pill zh-pill-neutral">#{{ t }}</span>
           </div>
 
-          <!-- 阅读态正文查找与命中切换条 -->
-          <div class="read-find-bar">
+          <!-- 阅读态正文查找与命中切换条（点击顶栏查找图标展开） -->
+          <div v-if="showReadFind" class="read-find-bar">
             <ZhIcon name="search" :size="13" />
             <input
               v-model="readFindQuery"
@@ -815,22 +860,22 @@ function downloadNoteMd() {
 .title-input { font-size: 18px; font-weight: 700; height: 44px; }
 .editor-sub-fields { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; }
 .format-toolbar { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--zh-border); border-bottom: 1px solid var(--zh-border); }
-.fmt-btn { border: 1px solid var(--zh-border); background: var(--zh-panel-soft); color: var(--zh-ink-secondary); border-radius: 7px; padding: 4px 10px; font-size: 12px; }
-.fmt-btn:hover { border-color: var(--zh-accent-border); color: var(--zh-accent-deep); }
+.fmt-btn { border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-ink-secondary); border-radius: 7px; padding: 4px 10px; font-size: 12px; }
+.fmt-btn:hover { border-color: var(--zh-accent-ring); color: var(--zh-accent-deep); }
 .find-replace-bar { display: flex; gap: 8px; flex-wrap: wrap; }
 .body-textarea { width: 100%; min-height: 320px; padding: 14px; font-family: inherit; font-size: var(--zh-body, 15.5px); line-height: 1.78; resize: vertical; }
 
 .versions-box { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--zh-border); display: flex; flex-direction: column; gap: 10px; }
 .versions-box h3 { font-size: 14px; font-weight: 700; }
 .ver-list { display: flex; flex-direction: column; gap: 10px; }
-.ver-item { padding: 12px; border-radius: 10px; background: var(--zh-panel-soft); border: 1px solid var(--zh-border); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ver-item { padding: 12px; border-radius: 10px; background: var(--zh-field); border: 1px solid var(--zh-border); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .ver-preview { margin-top: 6px; white-space: pre-wrap; font-family: inherit; font-size: 12px; color: var(--zh-ink-secondary); }
 
 .detail-side { display: flex; flex-direction: column; gap: 14px; }
 .side-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .side-card h3 { font-size: 14px; font-weight: 700; color: var(--zh-ink); }
 .side-list { display: flex; flex-direction: column; gap: 6px; }
-.rel-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--zh-panel-soft); }
+.rel-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--zh-field); }
 .rel-link { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--zh-ink); font-size: 12.5px; text-align: left; }
 .rel-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unlink-btn { border: none; background: transparent; color: var(--zh-muted); cursor: pointer; }
@@ -843,24 +888,26 @@ function downloadNoteMd() {
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; white-space: nowrap; }
 .muted { font-size: 12px; color: var(--zh-muted); }
 
-.read-find-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--zh-panel-soft); border: 1px solid var(--zh-border); color: var(--zh-muted); }
+.more-menu-wrap { position: relative; }
+.font-size-menu-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: 12.5px; color: var(--zh-ink-secondary); }
+.read-find-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--zh-field); border: 1px solid var(--zh-border); color: var(--zh-muted); }
 .read-find-bar input { flex: 1; border: none; outline: none; background: transparent; font-size: 12.5px; color: var(--zh-ink); }
 .note-prose-blocks { display: flex; flex-direction: column; gap: 6px; font-size: var(--zh-body, 15.5px); line-height: var(--zh-body-lh, 1.82); color: var(--zh-ink); }
 .prose-h2 { font-size: 18px; font-weight: 700; margin-top: 12px; color: var(--zh-ink); }
 .prose-h3 { font-size: 15.5px; font-weight: 700; margin-top: 8px; color: var(--zh-ink-secondary); }
 .prose-line { margin: 0; white-space: pre-wrap; }
 .is-match { background: rgba(245, 158, 11, 0.2); border-radius: 6px; padding: 2px 6px; }
-.suggest-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-border); font-size: 12.5px; color: var(--zh-accent-deep); }
+.suggest-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-ring); font-size: 12.5px; color: var(--zh-accent-deep); }
 .toc-list { display: flex; flex-direction: column; gap: 5px; }
-.toc-item { text-align: left; border: none; background: transparent; font-size: 12.5px; color: var(--zh-ink-secondary); padding: 4px 8px; border-left: 2px solid var(--zh-accent-border); cursor: pointer; }
+.toc-item { text-align: left; border: none; background: transparent; font-size: 12.5px; color: var(--zh-ink-secondary); padding: 4px 8px; border-left: 2px solid var(--zh-accent-ring); cursor: pointer; }
 .toc-item:hover { color: var(--zh-accent-deep); background: var(--zh-accent-soft); border-radius: 0 6px 6px 0; }
 .toc-item.lv-3 { margin-left: 12px; font-size: 12px; color: var(--zh-muted); }
-.mini-pill-btn { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); color: var(--zh-ink-secondary); cursor: pointer; }
-.mini-pill-btn:hover { border-color: var(--zh-accent-border); color: var(--zh-accent-deep); }
+.mini-pill-btn { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-ink-secondary); cursor: pointer; }
+.mini-pill-btn:hover { border-color: var(--zh-accent-ring); color: var(--zh-accent-deep); }
 .note-pn-bar { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--zh-border); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.pn-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); color: var(--zh-ink); font-size: 12.5px; max-width: 48%; }
+.pn-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-ink); font-size: 12.5px; max-width: 48%; }
 .pn-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pn-btn:hover { border-color: var(--zh-accent-border); }
+.pn-btn:hover { border-color: var(--zh-accent-ring); }
 
 @media (max-width: 1020px) {
   .detail-layout, .conflict-compare { grid-template-columns: 1fr; }

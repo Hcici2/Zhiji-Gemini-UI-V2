@@ -47,9 +47,19 @@ const renameOldTag = ref('')
 const renameNewTag = ref('')
 const removeTagTarget = ref('')
 
-// 常用筛选保存
+// 常用筛选与高级筛选抽屉
+const showAdvancedFilter = ref(false)
 const showSaveFilter = ref(false)
 const newFilterName = ref('')
+
+const activeFilterCount = computed(() => {
+  let c = 0
+  if (selectedCategory.value !== '全部') c++
+  if (selectedTag.value) c++
+  if (dateFrom.value || dateTo.value) c++
+  if (sortBy.value !== 'latest') c++
+  return c
+})
 
 const recent7dCutoff = computed(() => shiftDateStr(store.todayStr.value, -6))
 
@@ -242,17 +252,29 @@ function resetAllFilters() {
       <div>
         <h1 class="page-title">我的知识库</h1>
         <p class="page-subtitle tnum">
-          {{ store.currentWorkspaceInfo.value.label }} · 共 <strong>{{ store.knowledgeNotes.value.length }}</strong> 条记录（收集箱、置顶与近 7 天均为同一知识库的不同视图切片）
+          {{ store.currentWorkspaceInfo.value.label }} · 共 <strong>{{ store.knowledgeNotes.value.length }}</strong> 条记录
         </p>
       </div>
       <div class="header-actions">
-        <button type="button" class="zh-btn-soft" @click="showCategoryMgr = !showCategoryMgr">
-          <ZhIcon name="folder" :size="14" />
-          <span>分类与标签</span>
+        <button
+          type="button"
+          class="zh-icon-btn"
+          :class="{ active: showCategoryMgr }"
+          title="分类与标签管理"
+          aria-label="分类与标签管理"
+          @click="showCategoryMgr = !showCategoryMgr"
+        >
+          <ZhIcon name="folder" :size="16" />
         </button>
-        <button type="button" class="zh-btn-soft" :class="{ active: batchMode }" @click="batchMode = !batchMode; selectedIds = []">
-          <ZhIcon name="check-square" :size="14" />
-          <span>{{ batchMode ? '退出批量' : '批量整理' }}</span>
+        <button
+          type="button"
+          class="zh-icon-btn"
+          :class="{ active: batchMode }"
+          :title="batchMode ? '退出批量整理' : '批量整理笔记'"
+          aria-label="批量整理笔记"
+          @click="batchMode = !batchMode; selectedIds = []"
+        >
+          <ZhIcon name="check-square" :size="16" />
         </button>
         <button type="button" class="zh-btn-primary" @click="createNewNote">
           <ZhIcon name="plus" :size="15" />
@@ -271,17 +293,17 @@ function resetAllFilters() {
         <button type="button" class="zh-btn-primary sm-btn" @click="store.openNoteDetail(store.lastReadNote.value.id, false)">
           继续阅读
         </button>
-        <button type="button" class="zh-btn-soft sm-btn" @click="store.markLastReadNote(null)">
-          关闭提示
+        <button type="button" class="zh-icon-btn sm-icon" title="关闭提示" @click="store.markLastReadNote(null)">
+          <ZhIcon name="close" :size="13" />
         </button>
       </div>
     </section>
 
-    <!-- 一份内容，多种进入方式：视图切片栏 -->
+    <!-- 统一单行工具栏：视图切片 + 紧凑搜索 + 折叠筛选 + 纯图标视图切换 -->
     <section class="slice-bar">
       <div class="slice-tabs">
         <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'all' }" @click="activeSlice = 'all'">
-          全部知识 <span class="chip-count">{{ store.knowledgeNotes.value.length }}</span>
+          全部 <span class="chip-count">{{ store.knowledgeNotes.value.length }}</span>
         </button>
         <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'inbox' }" @click="activeSlice = 'inbox'">
           <ZhIcon name="inbox" :size="13" /> 收集箱 <span class="chip-count">{{ store.inboxNotesCount.value }}</span>
@@ -299,30 +321,61 @@ function resetAllFilters() {
           :class="{ active: activeSlice === 'conflicts' }"
           @click="activeSlice = 'conflicts'"
         >
-          <ZhIcon name="git-merge" :size="13" /> 待裁决冲突 <span class="chip-count">{{ store.conflictNotesCount.value }}</span>
+          <ZhIcon name="git-merge" :size="13" /> 冲突 <span class="chip-count">{{ store.conflictNotesCount.value }}</span>
         </button>
       </div>
 
-      <div class="view-switcher">
-        <button type="button" :class="{ active: viewMode === 'cards' }" @click="viewMode = 'cards'">
-          <ZhIcon name="grid" :size="14" /> 卡片
+      <div class="toolbar-right">
+        <div class="search-wrap compact">
+          <ZhIcon name="search" :size="14" />
+          <input v-model="keyword" type="search" placeholder="搜索笔记…" aria-label="搜索知识库" />
+        </div>
+
+        <button
+          type="button"
+          class="zh-btn-soft filter-toggle-btn"
+          :class="{ active: showAdvancedFilter || activeFilterCount > 0 }"
+          @click="showAdvancedFilter = !showAdvancedFilter"
+        >
+          <ZhIcon name="filter" :size="14" />
+          <span>筛选</span>
+          <span v-if="activeFilterCount > 0" class="filter-dot tnum">{{ activeFilterCount }}</span>
         </button>
-        <button type="button" :class="{ active: viewMode === 'split' }" @click="viewMode = 'split'">
-          <ZhIcon name="panel-left" :size="14" /> 分栏
-        </button>
-        <button type="button" :class="{ active: viewMode === 'table' }" @click="viewMode = 'table'">
-          <ZhIcon name="list" :size="14" /> 列表
-        </button>
+
+        <div class="view-switcher" role="group" aria-label="切换视图">
+          <button type="button" :class="{ active: viewMode === 'cards' }" title="卡片视图" @click="viewMode = 'cards'">
+            <ZhIcon name="grid" :size="14" />
+          </button>
+          <button type="button" :class="{ active: viewMode === 'split' }" title="分栏预览" @click="viewMode = 'split'">
+            <ZhIcon name="panel-left" :size="14" />
+          </button>
+          <button type="button" :class="{ active: viewMode === 'table' }" title="紧凑列表" @click="viewMode = 'table'">
+            <ZhIcon name="list" :size="14" />
+          </button>
+        </div>
       </div>
     </section>
 
-    <!-- 检索、分类、标签与日期筛选栏 -->
-    <section class="zh-card filter-panel">
+    <!-- 已激活条件轻量展示条（折叠时也能一眼看清当前筛选） -->
+    <div v-if="!showAdvancedFilter && activeFilterCount > 0" class="active-filters-strip">
+      <span v-if="selectedCategory !== '全部'" class="zh-pill zh-pill-green">
+        分类：{{ selectedCategory }}
+        <button type="button" class="pill-x" @click="selectedCategory = '全部'">×</button>
+      </span>
+      <span v-if="selectedTag" class="zh-pill zh-pill-green">
+        #{{ selectedTag }}
+        <button type="button" class="pill-x" @click="selectedTag = ''">×</button>
+      </span>
+      <span v-if="dateFrom || dateTo" class="zh-pill zh-pill-neutral tnum">
+        {{ dateFrom || '不限' }} ~ {{ dateTo || '不限' }}
+        <button type="button" class="pill-x" @click="dateFrom = ''; dateTo = ''">×</button>
+      </span>
+      <button type="button" class="zh-btn-ghost sm-btn" @click="resetAllFilters">清除全部</button>
+    </div>
+
+    <!-- 可展开的高级筛选与常用搜索抽屉（默认收起，保持页面清爽呼吸感） -->
+    <section v-if="showAdvancedFilter" class="zh-card filter-panel">
       <div class="filter-row">
-        <div class="search-wrap">
-          <ZhIcon name="search" :size="15" />
-          <input v-model="keyword" type="search" placeholder="搜索标题、正文全文、分类或标签…" />
-        </div>
         <select v-model="selectedCategory" class="zh-input f-select" aria-label="按分类筛选">
           <option value="全部">全部分类</option>
           <option v-for="c in store.knowledgeCategories.value" :key="c" :value="c">{{ c }}</option>
@@ -339,6 +392,7 @@ function resetAllFilters() {
         <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilter = !showSaveFilter">
           <ZhIcon name="bookmark" :size="13" /> 保存筛选
         </button>
+        <button v-if="activeFilterCount > 0" type="button" class="zh-btn-ghost sm-btn" @click="resetAllFilters">重置</button>
       </div>
 
       <div v-if="showSaveFilter" class="inline-bar">
@@ -346,7 +400,7 @@ function resetAllFilters() {
           v-model="newFilterName"
           type="text"
           class="zh-input sm-input"
-          placeholder="命名常用筛选（如：待整理摄影资料）…"
+          placeholder="命名常用筛选…"
           @keydown.enter.prevent="saveCurrentFilter"
         />
         <button type="button" class="zh-btn-primary sm-btn" @click="saveCurrentFilter">保存</button>
@@ -355,15 +409,17 @@ function resetAllFilters() {
 
       <div class="meta-chips-row">
         <div v-if="knowledgeSavedFilters.length" class="saved-group">
-          <span class="muted">常用搜索：</span>
+          <span class="muted">常用：</span>
           <span v-for="sf in knowledgeSavedFilters" :key="sf.id" class="saved-chip">
-            <button type="button" @click="applySavedFilter(sf.id)">
+            <button type="button" class="saved-name-btn" @click="applySavedFilter(sf.id)">
               <ZhIcon v-if="sf.pinned" name="pin" :size="11" /> {{ sf.name }}
             </button>
-            <button type="button" title="前移排序" @click="store.moveSavedFilterOrder(sf.id, -1)">‹</button>
-            <button type="button" title="后移排序" @click="store.moveSavedFilterOrder(sf.id, 1)">›</button>
-            <button type="button" title="置顶/取消" @click="store.togglePinSavedFilter(sf.id)"><ZhIcon name="pin" :size="11" /></button>
-            <button type="button" title="移除常用搜索（不删除笔记）" @click="store.removeSavedFilter(sf.id)">×</button>
+            <span class="saved-hover-acts">
+              <button type="button" title="前移" @click="store.moveSavedFilterOrder(sf.id, -1)">‹</button>
+              <button type="button" title="后移" @click="store.moveSavedFilterOrder(sf.id, 1)">›</button>
+              <button type="button" title="置顶" @click="store.togglePinSavedFilter(sf.id)"><ZhIcon name="pin" :size="11" /></button>
+              <button type="button" title="移除" @click="store.removeSavedFilter(sf.id)">×</button>
+            </span>
           </span>
         </div>
 
@@ -583,13 +639,24 @@ function resetAllFilters() {
 .page-subtitle { margin-top: 4px; font-size: 13px; color: var(--zh-muted); }
 .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-.resume-read-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--zh-panel); border: 1px solid var(--zh-accent-border); font-size: 13px; color: var(--zh-ink-secondary); }
+.resume-read-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--zh-panel); border: 1px solid var(--zh-accent-ring); font-size: 13px; color: var(--zh-ink-secondary); }
 .resume-left { display: inline-flex; align-items: center; gap: 7px; color: var(--zh-ink); }
 
 .slice-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .slice-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .warn-chip { border-color: rgba(217, 119, 6, 0.4); color: #b45309; }
 .chip-count { margin-left: 4px; font-size: 11px; opacity: 0.78; }
+
+.toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search-wrap.compact { flex: none; width: 190px; min-width: 150px; height: 34px; border-radius: var(--zh-radius-pill); background: var(--zh-panel); }
+.filter-toggle-btn { height: 34px; padding: 0 12px; font-size: 12.5px; }
+.filter-toggle-btn.active { background: var(--zh-accent-soft); border-color: var(--zh-accent-ring); color: var(--zh-accent-deep); }
+.filter-dot { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; background: var(--zh-accent); color: var(--zh-on-accent); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.active-filters-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill-x { border: none; background: transparent; color: inherit; cursor: pointer; padding: 0 0 0 4px; font-size: 13px; }
+.sm-icon { width: 30px; height: 30px; }
+.saved-hover-acts { display: none; align-items: center; border-left: 1px solid var(--zh-border); }
+.saved-chip:hover .saved-hover-acts { display: inline-flex; }
 
 .view-switcher { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--zh-panel); border: 1px solid var(--zh-border); gap: 2px; }
 .view-switcher button { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; padding: 5px 10px; border-radius: 7px; font-size: 12px; color: var(--zh-ink-secondary); }
@@ -605,14 +672,14 @@ function resetAllFilters() {
 
 .meta-chips-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .saved-group, .tag-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.saved-chip { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); overflow: hidden; }
+.saved-chip { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--zh-border); background: var(--zh-field); overflow: hidden; }
 .saved-chip button { border: none; background: transparent; padding: 3px 7px; font-size: 12px; color: var(--zh-ink-secondary); display: inline-flex; align-items: center; gap: 3px; }
 .tag-pill { border: 1px solid var(--zh-border); background: var(--zh-panel); border-radius: 999px; padding: 3px 9px; font-size: 12px; color: var(--zh-ink-secondary); }
-.tag-pill.active { background: var(--zh-accent-soft); border-color: var(--zh-accent-border); color: var(--zh-accent-deep); font-weight: 600; }
+.tag-pill.active { background: var(--zh-accent-soft); border-color: var(--zh-accent-ring); color: var(--zh-accent-deep); font-weight: 600; }
 .tag-pill em { font-style: normal; opacity: 0.7; margin-left: 2px; }
 
 .inline-bar, .mgr-row, .batch-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
-.batch-toolbar { padding: 10px 14px; border-radius: 12px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-border); }
+.batch-toolbar { padding: 10px 14px; border-radius: 12px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-ring); }
 .sm-input { height: 32px; width: 156px; font-size: 12px; padding: 0 9px; }
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; }
 
@@ -634,7 +701,7 @@ function resetAllFilters() {
 .split-list { padding: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 620px; overflow-y: auto; }
 .split-row { text-align: left; border: 1px solid transparent; background: transparent; padding: 10px 12px; border-radius: 10px; }
 .split-row:hover { background: var(--zh-hover); }
-.split-row.active { background: var(--zh-accent-soft); border-color: var(--zh-accent-border); }
+.split-row.active { background: var(--zh-accent-soft); border-color: var(--zh-accent-ring); }
 .split-row-title { font-size: 13.5px; font-weight: 600; color: var(--zh-ink); }
 .split-row-meta { font-size: 11.5px; color: var(--zh-muted); margin-top: 4px; }
 .split-preview { padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
