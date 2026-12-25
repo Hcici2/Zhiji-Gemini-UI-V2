@@ -59,7 +59,15 @@ function quickGoFocus() {
 
 function quickGoKnowledge() {
   createMenuOpen.value = false
-  store.navigateTo('knowledge')
+  const created = store.saveKnowledgeNote({
+    title: '',
+    body: '## 新笔记\n开始记录你的思考、摘录或观察…',
+    category: '收集箱',
+    tags: [],
+    archiveDate: store.todayStr.value
+  })
+  store.openNoteDetail(created.id, false)
+  store.showToast('已在收集箱新建知识笔记', 'success')
 }
 </script>
 
@@ -127,7 +135,7 @@ function quickGoKnowledge() {
       <!-- 统一全局搜索入口 -->
       <button type="button" class="zh-search-trigger topbar-search" @click="store.commandSearchOpen.value = true">
         <ZhIcon name="search" :size="15" />
-        <span class="search-placeholder">搜索复盘、待办与标签…</span>
+        <span class="search-placeholder">搜索知识库、复盘、待办与附件…</span>
         <kbd class="zh-kbd">Ctrl K</kbd>
       </button>
 
@@ -161,11 +169,11 @@ function quickGoKnowledge() {
               <span>前往待办与专注中心</span>
             </div>
           </button>
-          <button type="button" class="menu-item muted" role="menuitem" @click="quickGoKnowledge">
-            <span class="menu-icon"><ZhIcon name="library" :size="15" /></span>
+          <button type="button" class="menu-item" role="menuitem" @click="quickGoKnowledge">
+            <span class="menu-icon green"><ZhIcon name="library" :size="15" /></span>
             <div class="menu-copy">
               <strong>新建知识笔记</strong>
-              <span>UI-04 知识库阶段接入</span>
+              <span>支持收集箱、双向关联与专注写作</span>
             </div>
           </button>
         </div>

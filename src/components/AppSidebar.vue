@@ -16,9 +16,9 @@ interface NavItemDef {
 }
 
 const knowledgeItems: NavItemDef[] = [
-  { id: 'knowledge', label: '我的知识库', icon: 'library', inDev: true },
-  { id: 'bookmarks', label: '网站与工具', icon: 'globe', inDev: true },
-  { id: 'attachments', label: '附件管理', icon: 'paperclip', inDev: true }
+  { id: 'knowledge', label: '我的知识库', icon: 'library', badge: () => store.knowledgeNotes.value.length, badgePrimary: true },
+  { id: 'bookmarks', label: '网站与工具', icon: 'globe', badge: () => store.bookmarks.value.length },
+  { id: 'attachments', label: '附件管理', icon: 'paperclip', badge: () => store.attachments.value.length }
 ]
 
 const growthItems: NavItemDef[] = [
@@ -28,7 +28,7 @@ const growthItems: NavItemDef[] = [
 ]
 
 const bottomItems: NavItemDef[] = [
-  { id: 'trash', label: '回收站', icon: 'trash', inDev: true },
+  { id: 'trash', label: '回收站', icon: 'trash', badge: () => store.trashItems.value.length },
   { id: 'settings', label: '设置中心', icon: 'settings' }
 ]
 
@@ -38,6 +38,9 @@ const userInitial = computed(() => store.preferences.value.userName.slice(0, 1) 
 function isPageActive(id: NavPage): boolean {
   if (id === 'reviews') {
     return store.activePage.value === 'reviews' || store.activePage.value === 'detail'
+  }
+  if (id === 'knowledge') {
+    return store.activePage.value === 'knowledge' || store.activePage.value === 'note-detail'
   }
   return store.activePage.value === id
 }
