@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhSelect from '../components/ZhSelect.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import type { DateRangePreset, ReviewPeriod, ReviewTopic } from '../types'
@@ -13,6 +14,17 @@ const pageSize = 6
 
 const periodTabs: (ReviewPeriod | '全部')[] = ['全部', '日复盘', '周复盘', '月度总结', '年度复盘']
 const topicOptions: (ReviewTopic | '全部')[] = ['全部', '项目复盘', '读书笔记', '思维模型', '生活实验', '收集箱']
+const sortSelectOptions = [
+  { value: 'latest', label: '最新发布' },
+  { value: 'oldest', label: '最早发布' },
+  { value: 'updated', label: '最近修改' },
+  { value: 'title', label: '标题排序' },
+  { value: 'readMinutes', label: '阅读时长' }
+]
+const topicSelectOptions = topicOptions.map(t => ({
+  value: t,
+  label: t === '全部' ? '全部主题' : t
+}))
 const datePresets: { key: DateRangePreset; label: string }[] = [
   { key: 'all', label: '不限日期' },
   { key: 'today', label: '今天' },
@@ -276,22 +288,8 @@ function resetFilters() {
       </div>
 
       <div class="filter-selects">
-        <label class="select-pill">
-          <span>排序：</span>
-          <select v-model="filters.sortBy">
-            <option value="latest">最新发布</option>
-            <option value="oldest">最早发布</option>
-            <option value="updated">最近修改</option>
-            <option value="title">标题排序</option>
-            <option value="readMinutes">阅读时长</option>
-          </select>
-        </label>
-        <label class="select-pill">
-          <span>主题：</span>
-          <select v-model="filters.topic">
-            <option v-for="t in topicOptions" :key="t" :value="t">{{ t === '全部' ? '全部主题' : t }}</option>
-          </select>
-        </label>
+        <ZhSelect v-model="filters.sortBy" :options="sortSelectOptions" size="sm" aria-label="排序方式" min-width="116px" />
+        <ZhSelect v-model="filters.topic" :options="topicSelectOptions" size="sm" aria-label="按主题筛选" min-width="116px" />
         <button type="button" class="save-filter-trigger" @click="showSaveFilterBox = !showSaveFilterBox">
           <ZhIcon name="bookmark" :size="13" />
           <span>保存筛选</span>
@@ -1066,7 +1064,7 @@ function resetFilters() {
 }
 
 .err-hint {
-  color: #dc2626;
+  color: var(--zh-danger);
   font-size: 12px;
 }
 

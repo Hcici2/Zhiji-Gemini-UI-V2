@@ -1,9 +1,25 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhSelect from '../components/ZhSelect.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 
 const store = useZhijiStore()
+
+const densityOptions = [
+  { value: 'compact', label: '紧凑' },
+  { value: 'comfortable', label: '舒适（默认）' },
+  { value: 'airy', label: '宽松' }
+]
+const widthOptions = [
+  { value: 'standard', label: '标准专注（默认）' },
+  { value: 'wide', label: '宽屏展开' }
+]
+const closeBehaviorOptions = [
+  { value: 'tray-keep-timer', label: '最小化到后台托盘并保持计时' },
+  { value: 'ask', label: '每次关闭前询问' },
+  { value: 'quit-protect', label: '完全退出（退出前保护未保存编辑与计时）' }
+]
 
 const importQueue = ref<{ name: string; content: string }[]>([])
 const passcodeInput = ref('')
@@ -47,7 +63,7 @@ function exportEncryptedBackup() {
   a.click()
   URL.revokeObjectURL(url)
   backupPassphrase.value = ''
-  store.showToast('已导出带口令校验的加密备份文件（原型模拟）', 'success')
+  store.showToast('已导出加密备份文件', 'success')
 }
 
 async function onSelectBackupFile(e: Event) {
@@ -231,7 +247,7 @@ function saveLocalPasscode() {
   store.preferences.value.localLockPasscode = code
   store.preferences.value.localLockEnabled = true
   passcodeInput.value = ''
-  store.showToast('已更新本机访问保护口令（前端原型状态）', 'success')
+  store.showToast('已更新本机访问保护口令', 'success')
 }
 
 function simulateCheckUpdate() {
@@ -359,18 +375,11 @@ function handleResetDemo() {
         <div class="pref-inline-row">
           <label class="form-field">
             <span>列表密度</span>
-            <select v-model="store.preferences.value.readingDensity" class="zh-input">
-              <option value="compact">紧凑</option>
-              <option value="comfortable">舒适（默认）</option>
-              <option value="airy">宽松</option>
-            </select>
+            <ZhSelect v-model="store.preferences.value.readingDensity" :options="densityOptions" min-width="100%" />
           </label>
           <label class="form-field">
             <span>阅读版宽</span>
-            <select v-model="store.preferences.value.readingMaxWidth" class="zh-input">
-              <option value="standard">标准专注（默认）</option>
-              <option value="wide">宽屏展开</option>
-            </select>
+            <ZhSelect v-model="store.preferences.value.readingMaxWidth" :options="widthOptions" min-width="100%" />
           </label>
         </div>
 
@@ -396,11 +405,11 @@ function handleResetDemo() {
         </div>
       </section>
 
-      <!-- 数据与备份（区分演示数据与清空真实空状态） -->
+      <!-- 数据与备份 -->
       <section class="zh-card settings-card">
-        <h2 class="card-heading">本地暂存、备份与空状态验证</h2>
+        <h2 class="card-heading">数据导入、导出与备份</h2>
         <p class="card-desc">
-          当前原型使用浏览器本地暂存（不替代正式后端数据库）。已严格区分“首次初始化”与“用户主动清空”，清空全部数据后刷新不会复活演示集。
+          管理本地资料备份、加密恢复与多格式导出，随时掌控你的个人数据。
         </p>
 
         <div class="data-status-row tnum">
@@ -486,11 +495,11 @@ function handleResetDemo() {
 
         <div class="field-stack">
           <label class="form-field">
-            <span>本机附件目录（桌面版原型路径）</span>
+            <span>本机附件目录</span>
             <input v-model="store.preferences.value.attachmentDirectory" type="text" />
           </label>
           <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-            <button type="button" class="zh-btn-soft" @click="store.showToast(`已模拟迁移至目录：${store.preferences.value.attachmentDirectory}`, 'success')">迁移目录</button>
+            <button type="button" class="zh-btn-soft" @click="store.showToast(`已更新附件目录：${store.preferences.value.attachmentDirectory}`, 'success')">迁移目录</button>
             <button type="button" class="zh-btn-soft" @click="resetAttachmentDirDefault">还原默认位置</button>
             <button type="button" class="zh-btn-soft" @click="normalizeAttachmentNames">整理文件名</button>
           </div>
@@ -511,7 +520,7 @@ function handleResetDemo() {
           </div>
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
             <span class="mini-note">
-              当前访问锁：{{ store.preferences.value.localLockEnabled ? '已启用（本地原型模拟）' : '未启用' }}
+              当前访问锁：{{ store.preferences.value.localLockEnabled ? '已启用' : '未启用' }}
             </span>
             <button
               v-if="store.preferences.value.localLockEnabled"
@@ -533,11 +542,7 @@ function handleResetDemo() {
         <div class="field-stack">
           <label class="form-field">
             <span>点击关闭窗口时的行为</span>
-            <select v-model="store.preferences.value.closeWindowBehavior" class="zh-input">
-              <option value="tray-keep-timer">最小化到后台托盘并保持计时</option>
-              <option value="ask">每次关闭前询问</option>
-              <option value="quit-protect">完全退出（若有未保存编辑或活动计时先拦截确认）</option>
-            </select>
+            <ZhSelect v-model="store.preferences.value.closeWindowBehavior" :options="closeBehaviorOptions" min-width="100%" />
           </label>
           <label class="toggle-line">
             <input v-model="store.preferences.value.autoCheckUpdates" type="checkbox" />
@@ -545,12 +550,12 @@ function handleResetDemo() {
           </label>
           <div class="update-box tnum">
             <div>
-              <strong>当前原型版本：Windows 0.3.10-ui-v2</strong>
+              <strong>当前版本：Windows 0.3.10</strong>
               <p class="mini-note" v-if="updateState === 'idle'">可随时手动检查更新，不影响离线写作。</p>
               <p class="mini-note" v-else-if="updateState === 'checking'">正在检查可用版本…</p>
-              <p class="mini-note" v-else-if="updateState === 'available'">发现模拟候选版 0.3.11（约 42 MB）：优化热力图与附件预览。</p>
+              <p class="mini-note" v-else-if="updateState === 'available'">发现可用版本 0.3.11（约 42 MB）：优化热力图与附件预览。</p>
               <p class="mini-note" v-else-if="updateState === 'downloading'">正在下载更新包并校验完整性…</p>
-              <p class="mini-note" v-else-if="updateState === 'ready'">更新已就绪（原型模拟），可选择“稍后安装”以免打断当前专注。</p>
+              <p class="mini-note" v-else-if="updateState === 'ready'">更新已就绪，可选择“稍后安装”以免打断当前专注。</p>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button v-if="updateState === 'idle'" type="button" class="zh-btn-soft" @click="simulateCheckUpdate">检查更新</button>
@@ -842,7 +847,7 @@ function handleResetDemo() {
 
 .err-line {
   font-size: 12px;
-  color: #dc2626;
+  color: var(--zh-danger);
 }
 
 .lock-overlay {

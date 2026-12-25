@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ZhIcon from './ZhIcon.vue'
+import ZhSelect from './ZhSelect.vue'
 import { reviewTemplates } from '../services/mock/demoSeedService'
 import { safeClone } from '../services/storageService'
 import { useZhijiStore } from '../store/useZhijiStore'
@@ -581,15 +582,11 @@ function handleKeydown(e: KeyboardEvent) {
             </label>
             <label class="field-block">
               <span class="field-label">复盘周期</span>
-              <select v-model="period" class="std-input">
-                <option v-for="p in periods" :key="p" :value="p">{{ p }}</option>
-              </select>
+              <ZhSelect v-model="period" :options="periods" min-width="100%" />
             </label>
             <label class="field-block">
               <span class="field-label">分类主题</span>
-              <select v-model="topic" class="std-input">
-                <option v-for="t in topics" :key="t" :value="t">{{ t }}</option>
-              </select>
+              <ZhSelect v-model="topic" :options="topics" min-width="100%" />
             </label>
           </div>
 

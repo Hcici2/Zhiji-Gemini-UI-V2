@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhSelect from '../components/ZhSelect.vue'
+import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import type { AttachmentFile, AttachmentKind } from '../types'
@@ -57,6 +59,28 @@ function batchMoveToTrash() {
   selectedAttIds.value = []
   store.showToast(`已将 ${ids.length} 个附件移入附件回收站`, 'info')
 }
+
+const kindOptions = [
+  { value: 'all', label: '全部类型' },
+  { value: 'image', label: '图片' },
+  { value: 'pdf', label: 'PDF 文档' },
+  { value: 'doc', label: '文本 / 文档' },
+  { value: 'video', label: '视频' },
+  { value: 'other', label: '其他文件' }
+]
+const linkStatusOptions = [
+  { value: 'all', label: '全部关联状态' },
+  { value: 'linked', label: '已关联笔记' },
+  { value: 'orphan', label: '未关联文件' }
+]
+const sortOptions = [
+  { value: 'time', label: '最新上传' },
+  { value: 'name', label: '按文件名' },
+  { value: 'size', label: '按文件大小' }
+]
+const noteSelectOptions = computed(() =>
+  store.knowledgeNotes.value.map(n => ({ value: n.id, label: store.getNoteDisplayTitle(n) }))
+)
 
 const filteredAttachments = computed(() => {
   const q = keyword.value.trim().toLowerCase()
@@ -189,7 +213,7 @@ function handleCleanupOrphans() {
       <div>
         <h1 class="page-title">附件管理</h1>
         <p class="page-subtitle tnum">
-          共 <strong>{{ store.attachments.value.length }}</strong> 个文件 · 未关联 <strong>{{ store.orphanAttachmentsCount.value }}</strong> 个（严格区分移除引用、移入回收站与永久删除）
+          共 <strong>{{ store.attachments.value.length }}</strong> 个文件 · 未关联 <strong>{{ store.orphanAttachmentsCount.value }}</strong> 个
         </p>
       </div>
       <div class="header-actions">
@@ -225,24 +249,9 @@ function handleCleanupOrphans() {
         <ZhIcon name="search" :size="15" />
         <input v-model="keyword" type="search" placeholder="按文件名、类型或校验标识搜索…" />
       </div>
-      <select v-model="kindFilter" class="zh-input f-sel">
-        <option value="all">全部类型</option>
-        <option value="image">图片</option>
-        <option value="pdf">PDF 文档</option>
-        <option value="doc">文本 / 文档</option>
-        <option value="video">视频</option>
-        <option value="other">其他文件</option>
-      </select>
-      <select v-model="linkFilter" class="zh-input f-sel">
-        <option value="all">全部关联状态</option>
-        <option value="linked">已关联笔记</option>
-        <option value="orphan">未关联文件</option>
-      </select>
-      <select v-model="sortBy" class="zh-input f-sel">
-        <option value="time">最新上传</option>
-        <option value="name">文件名</option>
-        <option value="size">文件大小</option>
-      </select>
+      <ZhSelect v-model="kindFilter" :options="kindOptions" aria-label="按类型筛选" min-width="124px" />
+      <ZhSelect v-model="linkFilter" :options="linkStatusOptions" aria-label="按关联状态筛选" min-width="144px" />
+      <ZhSelect v-model="sortBy" :options="sortOptions" aria-label="排序方式" min-width="124px" />
       <div class="view-switcher">
         <button type="button" :class="{ active: displayMode === 'grid' }" @click="displayMode = 'grid'">
           <ZhIcon name="grid" :size="14" />
@@ -272,7 +281,9 @@ function handleCleanupOrphans() {
 
       <div class="preview-stage">
         <img v-if="previewItem.syncStatus === 'ready' && previewItem.previewDataUrl" :src="previewItem.previewDataUrl" :alt="previewItem.fileName" class="preview-img" />
-        <pre v-else-if="previewItem.syncStatus === 'ready' && previewItem.previewText" class="preview-text">{{ previewItem.previewText }}</pre>
+        <div v-else-if="previewItem.syncStatus === 'ready' && previewItem.previewText" class="preview-text">
+          <ZhMarkdownView :content="previewItem.previewText" compact />
+        </div>
         <div v-else class="preview-fallback">
           <ZhIcon :name="kindIcon(previewItem.fileType)" :size="26" />
           <p v-if="previewItem.syncStatus === 'waiting-wifi'">该原件设置为仅 Wi-Fi 传输，尚未到达本机（不报传输成功）。</p>
@@ -295,10 +306,7 @@ function handleCleanupOrphans() {
           </span>
         </div>
         <div class="link-add">
-          <select v-model="linkTargetNoteId" class="zh-input sm-field">
-            <option value="">关联到已有笔记…</option>
-            <option v-for="n in store.knowledgeNotes.value" :key="n.id" :value="n.id">{{ store.getNoteDisplayTitle(n) }}</option>
-          </select>
+          <ZhSelect v-model="linkTargetNoteId" :options="noteSelectOptions" placeholder="关联到已有笔记…" size="sm" min-width="210px" />
           <button type="button" class="zh-btn-soft sm-btn" :disabled="!linkTargetNoteId" @click="bindPreviewToNote">建立引用</button>
         </div>
       </div>
@@ -413,8 +421,8 @@ function handleCleanupOrphans() {
 .att-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .thumb-icon { color: var(--zh-accent); }
 .status-badge { position: absolute; right: 8px; top: 8px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--zh-panel); border: 1px solid var(--zh-border); }
-.status-badge.waiting-wifi, .status-inline.waiting-wifi { color: #b45309; }
-.status-badge.missing, .status-inline.missing { color: #dc2626; }
+.status-badge.waiting-wifi, .status-inline.waiting-wifi { color: var(--zh-warning); }
+.status-badge.missing, .status-inline.missing { color: var(--zh-danger); }
 .status-badge.ready, .status-inline.ready { color: var(--zh-accent-deep); }
 
 .att-body { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
@@ -422,7 +430,7 @@ function handleCleanupOrphans() {
 .att-meta { font-size: 12px; color: var(--zh-muted); }
 .att-foot { margin-top: auto; padding: 10px 16px 14px; border-top: 1px solid var(--zh-border); display: flex; align-items: center; gap: 6px; }
 .icon-del { margin-left: auto; border: none; background: transparent; color: var(--zh-muted); padding: 6px; border-radius: 7px; }
-.icon-del:hover { color: #dc2626; background: rgba(220, 38, 38, 0.08); }
+.icon-del:hover { color: var(--zh-danger); background: rgba(220, 38, 38, 0.08); }
 
 .att-list { padding: 8px 14px; display: flex; flex-direction: column; }
 .att-list-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--zh-border); font-size: 13px; }

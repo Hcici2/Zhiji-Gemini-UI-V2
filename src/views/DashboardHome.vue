@@ -1135,7 +1135,7 @@ const focusFormatted = computed(() => {
 .space-metric-chip.warn {
   border-color: rgba(217, 119, 6, 0.35);
   background: rgba(245, 158, 11, 0.1);
-  color: #b45309;
+  color: var(--zh-warning);
 }
 
 .inline-conflict-link {

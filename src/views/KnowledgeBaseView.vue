@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhSelect from '../components/ZhSelect.vue'
+import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { shiftDateStr } from '../utils/date'
@@ -76,6 +78,30 @@ const allTags = computed(() => {
   }
   return [...map.entries()].sort((a, b) => b[1] - a[1])
 })
+
+const categoryFilterOptions = computed(() => [
+  { value: '全部', label: '全部分类' },
+  ...store.knowledgeCategories.value.map(c => ({ value: c, label: c }))
+])
+const sortOptions = [
+  { value: 'latest', label: '最新归档' },
+  { value: 'oldest', label: '最早归档' },
+  { value: 'updated', label: '最近修改' },
+  { value: 'title', label: '标题排序' }
+]
+const renameCatOptions = computed(() =>
+  store.knowledgeCategories.value.filter(x => x !== '收集箱').map(c => ({ value: c, label: c }))
+)
+const batchCatOptions = computed(() => [
+  { value: '', label: '保持原分类' },
+  ...store.knowledgeCategories.value.map(c => ({ value: c, label: `移至 ${c}` }))
+])
+const renameTagOptions = computed(() =>
+  allTags.value.map(([t, c]) => ({ value: t, label: `#${t} (${c})` }))
+)
+const removeTagOptions = computed(() =>
+  allTags.value.map(([t, c]) => ({ value: t, label: `#${t}（影响 ${c} 篇）` }))
+)
 
 const filteredNotes = computed(() => {
   const q = keyword.value.trim().toLowerCase()
@@ -376,16 +402,8 @@ function resetAllFilters() {
     <!-- 可展开的高级筛选与常用搜索抽屉（默认收起，保持页面清爽呼吸感） -->
     <section v-if="showAdvancedFilter" class="zh-card filter-panel">
       <div class="filter-row">
-        <select v-model="selectedCategory" class="zh-input f-select" aria-label="按分类筛选">
-          <option value="全部">全部分类</option>
-          <option v-for="c in store.knowledgeCategories.value" :key="c" :value="c">{{ c }}</option>
-        </select>
-        <select v-model="sortBy" class="zh-input f-select" aria-label="排序方式">
-          <option value="latest">最新归档</option>
-          <option value="oldest">最早归档</option>
-          <option value="updated">最近修改</option>
-          <option value="title">标题排序</option>
-        </select>
+        <ZhSelect v-model="selectedCategory" :options="categoryFilterOptions" aria-label="按分类筛选" min-width="128px" />
+        <ZhSelect v-model="sortBy" :options="sortOptions" aria-label="排序方式" min-width="124px" />
         <input v-model="dateFrom" type="date" class="zh-input f-date" title="起始归档日" />
         <span class="muted">至</span>
         <input v-model="dateTo" type="date" class="zh-input f-date" title="结束归档日" />
@@ -448,28 +466,19 @@ function resetAllFilters() {
       </div>
       <div class="mgr-row">
         <strong>重命名分类：</strong>
-        <select v-model="renameOldCat" class="zh-input sm-input">
-          <option value="">选择原分类…</option>
-          <option v-for="c in store.knowledgeCategories.value.filter(x => x !== '收集箱')" :key="c" :value="c">{{ c }}</option>
-        </select>
-        <input v-model="renameNewCat" type="text" class="zh-input sm-input" placeholder="输入新名称（同步更新关联记录）…" />
+        <ZhSelect v-model="renameOldCat" :options="renameCatOptions" placeholder="选择原分类…" size="sm" min-width="150px" />
+        <input v-model="renameNewCat" type="text" class="zh-input sm-input" placeholder="输入新名称…" />
         <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameCategory">确认改名</button>
       </div>
       <div class="mgr-row">
         <strong>标签改名：</strong>
-        <select v-model="renameOldTag" class="zh-input sm-input">
-          <option value="">选择已有标签…</option>
-          <option v-for="[t, c] in allTags" :key="t" :value="t">#{{ t }} ({{ c }})</option>
-        </select>
+        <ZhSelect v-model="renameOldTag" :options="renameTagOptions" placeholder="选择已有标签…" size="sm" min-width="150px" />
         <input v-model="renameNewTag" type="text" class="zh-input sm-input" placeholder="输入新标签名…" />
         <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameTag">批量改名</button>
       </div>
       <div class="mgr-row">
         <strong>移除标签：</strong>
-        <select v-model="removeTagTarget" class="zh-input sm-input">
-          <option value="">选择要批量移除的标签…</option>
-          <option v-for="[t, c] in allTags" :key="t" :value="t">#{{ t }}（影响 {{ c }} 篇）</option>
-        </select>
+        <ZhSelect v-model="removeTagTarget" :options="removeTagOptions" placeholder="选择要移除的标签…" size="sm" min-width="170px" />
         <button type="button" class="zh-btn-danger sm-btn" :disabled="!removeTagTarget" @click="handleRemoveTag">确认移除标签</button>
       </div>
     </section>
@@ -479,10 +488,7 @@ function resetAllFilters() {
       <span class="tnum">已选择 <strong>{{ selectedIds.length }}</strong> 条</span>
       <button type="button" class="zh-btn-soft sm-btn" @click="selectedIds = filteredNotes.map(n => n.id)">全选结果</button>
       <button type="button" class="zh-btn-soft sm-btn" @click="selectedIds = []">清空</button>
-      <select v-model="batchTargetCat" class="zh-input sm-input">
-        <option value="">保持原分类</option>
-        <option v-for="c in store.knowledgeCategories.value" :key="c" :value="c">移至 {{ c }}</option>
-      </select>
+      <ZhSelect v-model="batchTargetCat" :options="batchCatOptions" size="sm" min-width="140px" />
       <input v-model="batchTargetDate" type="date" class="zh-input sm-input" title="移动归档日" />
       <input v-model="batchAppendTag" type="text" class="zh-input sm-input" placeholder="追加标签…" />
       <button type="button" class="zh-btn-primary sm-btn" :disabled="!selectedIds.length" @click="applyBatchUpdate">应用整理</button>
@@ -597,7 +603,7 @@ function resetAllFilters() {
             进入专注阅读 / 编辑
           </button>
         </div>
-        <pre class="split-body">{{ previewNote.body }}</pre>
+        <ZhMarkdownView :content="previewNote.body" compact />
       </article>
     </section>
 
@@ -644,7 +650,7 @@ function resetAllFilters() {
 
 .slice-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .slice-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-.warn-chip { border-color: rgba(217, 119, 6, 0.4); color: #b45309; }
+.warn-chip { border-color: rgba(217, 119, 6, 0.4); color: var(--zh-warning); }
 .chip-count { margin-left: 4px; font-size: 11px; opacity: 0.78; }
 
 .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -686,7 +692,7 @@ function resetAllFilters() {
 .kb-cards-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .kb-card { padding: 18px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
 .kb-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.conflict-pill { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.conflict-pill { background: rgba(245, 158, 11, 0.16); color: var(--zh-warning); }
 .pin-btn { border: none; background: transparent; color: var(--zh-muted); padding: 4px; border-radius: 7px; }
 .pin-btn.active { color: var(--zh-accent); background: var(--zh-accent-soft); }
 .kb-card-title { font-size: 15.5px; font-weight: 700; color: var(--zh-ink); line-height: 1.4; }
@@ -717,7 +723,7 @@ function resetAllFilters() {
 .kb-list-meta { font-size: 12px; color: var(--zh-muted); }
 
 .read-error-card { padding: 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-color: rgba(220, 38, 38, 0.35); background: rgba(220, 38, 38, 0.05); }
-.read-err-icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(220, 38, 38, 0.12); color: #dc2626; display: grid; place-items: center; flex-shrink: 0; }
+.read-err-icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(220, 38, 38, 0.12); color: var(--zh-danger); display: grid; place-items: center; flex-shrink: 0; }
 .load-more-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
 
 @media (max-width: 1100px) { .kb-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

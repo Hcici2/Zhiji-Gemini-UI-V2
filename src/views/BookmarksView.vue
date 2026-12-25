@@ -102,7 +102,7 @@ function handleDelete(bm: WebBookmark) {
       <div>
         <h1 class="page-title">网站与工具</h1>
         <p class="page-subtitle">
-          沉淀常用工具与参考网站 · 明确分离“阅读说明”与“访问外链”，不自动向外部服务发送收藏记录
+          整理常用网站、效率工具与使用笔记
         </p>
       </div>
       <button type="button" class="zh-btn-primary" @click="openCreateForm">
@@ -266,7 +266,7 @@ function handleDelete(bm: WebBookmark) {
 .bm-card { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .bm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .domain-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--zh-ink-secondary); font-family: var(--zh-font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.warn-pill { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.warn-pill { background: rgba(245, 158, 11, 0.14); color: var(--zh-warning); }
 .icon-mini { border: none; background: transparent; color: var(--zh-muted); padding: 4px; border-radius: 6px; }
 .icon-mini.active { color: var(--zh-accent); background: var(--zh-accent-soft); }
 .bm-title { font-size: 15.5px; font-weight: 700; color: var(--zh-ink); }

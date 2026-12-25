@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhSelect from '../components/ZhSelect.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { formatDurationExact, formatTimeHMS } from '../utils/date'
 import type { TaskPriority } from '../types'
@@ -15,6 +16,16 @@ const showQuickPlanOpts = ref(false)
 const taskKeyword = ref('')
 const taskTab = ref<'pending' | 'overdue' | 'today' | 'nodate' | 'done' | 'all'>('pending')
 const presetMinutes = [15, 25, 45, 60]
+const priorityOptions = [
+  { value: '普通', label: '优先级：普通' },
+  { value: '重要', label: '优先级：重要' },
+  { value: '紧急', label: '优先级：紧急' }
+]
+const priorityShortOptions = ['普通', '重要', '紧急']
+const linkedNoteOptions = computed(() => [
+  { value: '', label: '无关联笔记' },
+  ...store.knowledgeNotes.value.map(n => ({ value: n.id, label: store.getNoteDisplayTitle(n) }))
+])
 const customMinutesInput = ref(30)
 
 // 批量选择与任务详情编辑
@@ -190,7 +201,7 @@ function bindTaskToFocus(id: string, text: string) {
       <div>
         <h1 class="page-title">待办与专注</h1>
         <p class="page-subtitle">
-          聚合复盘行动项与日常待办，严格区分“结束本次计时”与“完成整个任务”，切页或刷新不丢失状态
+          规划日常待办与复盘行动项，记录真实专注用时
         </p>
       </div>
     </header>
@@ -273,11 +284,7 @@ function bindTaskToFocus(id: string, text: string) {
             <button type="submit" class="zh-btn-primary">添加</button>
           </div>
           <div v-if="showQuickPlanOpts" class="quick-plan-opts">
-            <select v-model="newTaskPriority" class="zh-input quick-select" aria-label="优先级">
-              <option value="普通">优先级：普通</option>
-              <option value="重要">优先级：重要</option>
-              <option value="紧急">优先级：紧急</option>
-            </select>
+            <ZhSelect v-model="newTaskPriority" :options="priorityOptions" size="sm" aria-label="优先级" min-width="128px" />
             <input v-model="newTaskDueDate" type="date" class="zh-input quick-date" aria-label="截止日期" />
             <input v-model.number="newTaskPlannedMin" type="number" min="5" max="240" class="zh-input quick-min" placeholder="预计分钟" aria-label="计划耗时" />
           </div>
@@ -380,15 +387,13 @@ function bindTaskToFocus(id: string, text: string) {
             <div v-if="expandedTaskId === task.id" class="task-detail-drawer">
               <label>
                 <span>优先级</span>
-                <select
-                  :value="task.priority ?? '普通'"
-                  class="zh-input sm-field"
-                  @change="store.updateTask(task.id, task.sourceReviewId, { priority: ($event.target as HTMLSelectElement).value as TaskPriority })"
-                >
-                  <option value="普通">普通</option>
-                  <option value="重要">重要</option>
-                  <option value="紧急">紧急</option>
-                </select>
+                <ZhSelect
+                  :model-value="task.priority ?? '普通'"
+                  :options="priorityShortOptions"
+                  size="sm"
+                  min-width="100%"
+                  @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { priority: val as TaskPriority })"
+                />
               </label>
               <label>
                 <span>截止日期</span>
@@ -430,16 +435,13 @@ function bindTaskToFocus(id: string, text: string) {
               </label>
               <label>
                 <span>关联知识笔记</span>
-                <select
-                  :value="task.linkedNoteId ?? ''"
-                  class="zh-input sm-field"
-                  @change="store.updateTask(task.id, task.sourceReviewId, { linkedNoteId: ($event.target as HTMLSelectElement).value || null })"
-                >
-                  <option value="">无关联笔记</option>
-                  <option v-for="n in store.knowledgeNotes.value" :key="n.id" :value="n.id">
-                    {{ store.getNoteDisplayTitle(n) }}
-                  </option>
-                </select>
+                <ZhSelect
+                  :model-value="task.linkedNoteId ?? ''"
+                  :options="linkedNoteOptions"
+                  size="sm"
+                  min-width="100%"
+                  @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { linkedNoteId: (val as string) || null })"
+                />
               </label>
             </div>
           </div>
@@ -585,7 +587,7 @@ function bindTaskToFocus(id: string, text: string) {
             <h3>执行履历与时间更正</h3>
             <span class="tnum">
               本周已裁决 {{ store.weekFocusMinutes.value }}m · 共 {{ store.focusSessions.value.length }} 条
-              <strong v-if="store.pendingFocusConflictsCount.value > 0" style="color: #b45309;">
+              <strong v-if="store.pendingFocusConflictsCount.value > 0" style="color: var(--zh-warning);">
                 （含 {{ store.pendingFocusConflictsCount.value }} 条待裁决重叠）
               </strong>
             </span>
@@ -1171,16 +1173,16 @@ function bindTaskToFocus(id: string, text: string) {
 
 .prio-badge.urgent {
   background: rgba(220, 38, 38, 0.12);
-  color: #dc2626;
+  color: var(--zh-danger);
 }
 
 .prio-badge.important {
   background: rgba(217, 119, 6, 0.14);
-  color: #b45309;
+  color: var(--zh-warning);
 }
 
 .task-due.overdue {
-  color: #dc2626;
+  color: var(--zh-danger);
   font-weight: 600;
 }
 

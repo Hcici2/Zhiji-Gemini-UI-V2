@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhSelect from '../components/ZhSelect.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { buildFullYearHeatmapGrid, formatDurationExact, isLeapYear } from '../utils/date'
@@ -19,6 +20,13 @@ watch(
       selectedYear.value = years[0]
     }
   }
+)
+
+const yearSelectOptions = computed(() =>
+  store.availableYears.value.map(y => ({
+    value: y,
+    label: `${y} 年度${isLeapYear(y) ? '（闰年）' : ''}`
+  }))
 )
 
 const yearGrid = computed(() => buildFullYearHeatmapGrid(selectedYear.value))
@@ -108,16 +116,10 @@ function onHeatCellClick(dateStr: string, inYear: boolean) {
     <header class="page-header">
       <div>
         <h1 class="page-title tnum">成长数据 · {{ selectedYear }}</h1>
-        <p class="page-subtitle">所有统计严格依据真实记录实时计算，绝不虚构历史数据</p>
+        <p class="page-subtitle">按归档日期与真实计时自动呈现你的成长轨迹</p>
       </div>
 
-      <label class="year-select">
-        <select v-model.number="selectedYear" aria-label="选择统计年份">
-          <option v-for="y in store.availableYears.value" :key="y" :value="y">
-            {{ y }} 年度{{ isLeapYear(y) ? '（闰年）' : '' }}
-          </option>
-        </select>
-      </label>
+      <ZhSelect v-model="selectedYear" :options="yearSelectOptions" aria-label="选择统计年份" min-width="136px" />
     </header>
 
     <!-- 第一排：4 张 100% 真实动态计算 KPI 卡片 -->

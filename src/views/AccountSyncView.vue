@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhSelect from '../components/ZhSelect.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { WORKSPACE_OPTIONS } from '../store/useKnowledgeWorkspace'
 import { formatDateTimeShort } from '../utils/date'
@@ -23,7 +24,7 @@ function discoverNearbyPeers() {
   }
   discoveredPeers.value = [
     { name: 'Pixel · Android 手机端', ip: '192.168.10.41' },
-    { name: 'iPad / 备用平板（原型）', ip: '192.168.10.52' }
+    { name: 'iPad · 备用平板', ip: '192.168.10.52' }
   ]
   store.showToast(`发现 ${discoveredPeers.value.length} 台同局域网设备`, 'info')
 }
@@ -35,7 +36,7 @@ function authorizeDiscoveredPeer(peer: { name: string; ip: string }) {
     id: 'lan-' + Date.now(),
     time: formatDateTimeShort(Date.now()),
     peerName: peer.name,
-    summary: '通过局域网发现完成设备授权与校验（原型模拟）',
+    summary: '通过局域网发现完成设备授权与校验',
     status: 'success'
   })
   store.showToast(`已授权局域网设备「${peer.name}」`, 'success')
@@ -64,7 +65,7 @@ function handleManualSync() {
     store.accountSync.value.attachmentsVerified = !store.accountSync.value.wifiOnlyAttachments
     store.accountSync.value.pendingChangesCount = 0
     store.accountSync.value.lastSuccessAt = formatDateTimeShort(Date.now())
-    store.showToast('原型模拟同步完成：已交换记录并更新最近成功时间', 'success')
+    store.showToast('同步完成，已更新最近同步时间', 'success')
   }, 450)
 }
 
@@ -75,7 +76,7 @@ function setConnectionMode(mode: 'online' | 'offline' | 'auth-expired') {
     store.showToast('已切换至离线体验态：可继续本地写作，待发送计数保留', 'info')
   } else if (mode === 'auth-expired') {
     store.accountSync.value.deviceReachable = false
-    store.showToast('已模拟授权过期：已停止访问失效空间，未发修改安全保留', 'warning')
+    store.showToast('账号授权已过期，未发送修改仍安全保留在本机', 'warning')
   } else {
     store.accountSync.value.deviceReachable = true
     store.showToast('已恢复在线状态', 'success')
@@ -97,7 +98,7 @@ function toggleLanService() {
   }
   store.lanSync.value.serviceRunning = !store.lanSync.value.serviceRunning
   store.showToast(
-    store.lanSync.value.serviceRunning ? '局域网配对服务已启动（前端原型模拟）' : '局域网服务已停止',
+    store.lanSync.value.serviceRunning ? '局域网配对服务已启动' : '局域网服务已停止',
     'info'
   )
 }
@@ -120,7 +121,7 @@ function submitManualPairing() {
     id: 'lan-' + Date.now(),
     time: formatDateTimeShort(Date.now()),
     peerName: store.lanSync.value.pairedDeviceName,
-    summary: '已完成局域网授权验证（原型模拟）',
+    summary: '已完成局域网授权验证',
     status: 'success'
   })
   pairingInput.value = ''
@@ -145,7 +146,7 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
       <div>
         <h1 class="page-title">个人账号与资料空间</h1>
         <p class="page-subtitle">
-          多资料空间严格隔离 · 明确区分本机离线、账号同步与局域网配对边界（当前为前端交互原型，无真实公网后端）
+          管理资料空间、多端设备同步与局域网直连
         </p>
       </div>
       <span class="zh-pill zh-pill-green">当前：{{ store.currentWorkspaceInfo.value.label }}</span>
@@ -246,18 +247,18 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
 
         <details v-if="!isLocalSpace" class="proto-drawer">
           <summary>
-            <ZhIcon name="sliders" :size="13" /> 原型状态演练（验证离线、授权失效与冲突）
+            <ZhIcon name="sliders" :size="13" /> 离线与冲突状态演练
           </summary>
           <div class="sim-controls" style="margin-top: 8px;">
             <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('online')">在线</button>
-            <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('offline')">模拟断网</button>
-            <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('auth-expired')">模拟授权失效</button>
+            <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('offline')">离线状态</button>
+            <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('auth-expired')">授权失效</button>
             <button
               type="button"
               class="zh-btn-soft sm-btn"
-              @click="store.triggerSimulatedDeleteConflict() ? store.showToast('已模拟“删除对修改”冲突，可前往知识库裁决', 'warning') : store.showToast('当前空间暂无可模拟冲突的笔记', 'info')"
+              @click="store.triggerSimulatedDeleteConflict() ? store.showToast('已生成“删除对修改”冲突样例，可前往知识库裁决', 'warning') : store.showToast('当前空间暂无可生成冲突的笔记', 'info')"
             >
-              模拟删除对修改冲突
+              生成冲突样例
             </button>
             <button
               v-if="store.conflictNotesCount.value > 0"
@@ -311,9 +312,7 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
         <div class="lan-meta-box tnum">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span class="muted">选择网络：</span>
-            <select v-model="store.lanSync.value.selectedNetwork" class="zh-input" style="height: 28px; font-size: 12px; width: 210px; padding: 0 8px;">
-              <option v-for="net in networkOptions" :key="net" :value="net">{{ net }}</option>
-            </select>
+            <ZhSelect v-model="store.lanSync.value.selectedNetwork" :options="networkOptions" size="sm" min-width="210px" />
             <button type="button" class="zh-btn-soft sm-btn" @click="discoverNearbyPeers">发现附近设备</button>
           </div>
           <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px;">

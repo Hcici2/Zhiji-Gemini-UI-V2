@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhSelect from '../components/ZhSelect.vue'
+import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { countRealCharacters } from '../utils/date'
@@ -295,6 +297,13 @@ const availableAttachments = computed(() => {
   return store.attachments.value.filter(a => !note.value!.attachmentIds.includes(a.id))
 })
 
+const linkCandidateOptions = computed(() =>
+  availableToLink.value.map(cand => ({ value: cand.id, label: store.getNoteDisplayTitle(cand) }))
+)
+const attachCandidateOptions = computed(() =>
+  availableAttachments.value.map(cand => ({ value: cand.id, label: cand.fileName }))
+)
+
 const relatedTasks = computed(() => {
   if (!note.value) return []
   return store.allActions.value.filter(a => a.linkedNoteId === note.value!.id)
@@ -561,11 +570,11 @@ function downloadNoteMd() {
       <div v-if="note.conflict.conflictType !== 'delete-vs-edit'" class="conflict-compare">
         <div class="compare-col">
           <span class="col-tag">本机当前正文</span>
-          <pre>{{ note.body }}</pre>
+          <div class="compare-scroll"><ZhMarkdownView :content="note.body" compact /></div>
         </div>
         <div class="compare-col remote">
           <span class="col-tag">远端版本（{{ note.conflict.remoteTitle }}）</span>
-          <pre>{{ note.conflict.remoteBody }}</pre>
+          <div class="compare-scroll"><ZhMarkdownView :content="note.conflict.remoteBody" compact /></div>
         </div>
       </div>
     </section>
@@ -605,34 +614,11 @@ function downloadNoteMd() {
             </template>
           </div>
 
-          <div class="note-prose-blocks">
-            <template v-for="(blk, idx) in renderedBlocks" :key="blk.key">
-              <h2
-                v-if="blk.type === 'heading' && blk.level <= 2"
-                :id="blk.id"
-                class="prose-h2"
-                :class="{ 'is-match': readMatchLines[readFindIndex] === idx && readFindQuery.trim() }"
-              >
-                {{ blk.text }}
-              </h2>
-              <h3
-                v-else-if="blk.type === 'heading'"
-                :id="blk.id"
-                class="prose-h3"
-                :class="{ 'is-match': readMatchLines[readFindIndex] === idx && readFindQuery.trim() }"
-              >
-                {{ blk.text }}
-              </h3>
-              <p
-                v-else
-                :id="`prose-line-${idx}`"
-                class="prose-line"
-                :class="{ 'is-match': readMatchLines[readFindIndex] === idx && readFindQuery.trim() }"
-              >
-                {{ blk.text || '\u00A0' }}
-              </p>
-            </template>
-          </div>
+          <ZhMarkdownView
+            :content="note.body"
+            :highlight-query="readFindQuery"
+            :active-match-line="readMatchLines[readFindIndex] ?? -1"
+          />
 
           <!-- 前后条知识切换 -->
           <nav v-if="prevNote || nextNote" class="note-pn-bar" aria-label="前后知识笔记">
@@ -652,9 +638,7 @@ function downloadNoteMd() {
           <div class="editor-meta-grid">
             <input v-model="editTitle" type="text" class="zh-input title-input" placeholder="输入标题（可留空，系统将自动提取首句作为可辨摘要）…" />
             <div class="editor-sub-fields">
-              <select v-model="editCategory" class="zh-input sm-field">
-                <option v-for="c in store.knowledgeCategories.value" :key="c" :value="c">{{ c }}</option>
-              </select>
+              <ZhSelect v-model="editCategory" :options="store.knowledgeCategories.value" size="sm" min-width="120px" />
               <input v-model="editArchiveDate" type="date" class="zh-input sm-field" title="归档日（决定日历归属）" />
               <input v-model="editTagsInput" type="text" class="zh-input sm-field" placeholder="标签（逗号分隔）…" />
             </div>
@@ -702,7 +686,7 @@ function downloadNoteMd() {
               <div>
                 <strong>{{ v.savedAt }} · {{ v.deviceLabel }}</strong>
                 <p class="muted">{{ v.summary }} · {{ v.wordCount }} 字</p>
-                <pre class="ver-preview">{{ v.body.slice(0, 160) }}{{ v.body.length > 160 ? '…' : '' }}</pre>
+                <div class="ver-preview"><ZhMarkdownView :content="v.body.slice(0, 200)" compact /></div>
               </div>
               <button type="button" class="zh-btn-soft sm-btn" @click="handleRestoreVersion(v.id)">恢复此版</button>
             </div>
@@ -751,12 +735,7 @@ function downloadNoteMd() {
           </div>
           <p v-else class="muted">暂无关联笔记，可从下方建立双向链接。</p>
           <div class="side-add-row">
-            <select v-model="linkTargetId" class="zh-input sm-field">
-              <option value="">选择要关联的笔记…</option>
-              <option v-for="cand in availableToLink" :key="cand.id" :value="cand.id">
-                {{ store.getNoteDisplayTitle(cand) }}
-              </option>
-            </select>
+            <ZhSelect v-model="linkTargetId" :options="linkCandidateOptions" placeholder="选择要关联的笔记…" size="sm" min-width="180px" style="flex: 1;" />
             <button type="button" class="zh-btn-soft sm-btn" :disabled="!linkTargetId" @click="addLink">关联</button>
           </div>
         </section>
@@ -798,12 +777,7 @@ function downloadNoteMd() {
           </div>
           <p v-else class="muted">当前笔记未引用附件。</p>
           <div class="side-add-row">
-            <select v-model="attachTargetId" class="zh-input sm-field">
-              <option value="">关联已有附件…</option>
-              <option v-for="cand in availableAttachments" :key="cand.id" :value="cand.id">
-                {{ cand.fileName }}
-              </option>
-            </select>
+            <ZhSelect v-model="attachTargetId" :options="attachCandidateOptions" placeholder="关联已有附件…" size="sm" min-width="180px" style="flex: 1;" />
             <button type="button" class="zh-btn-soft sm-btn" :disabled="!attachTargetId" @click="addAttach">添加</button>
           </div>
         </section>
@@ -844,7 +818,7 @@ function downloadNoteMd() {
 .conflict-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .conflict-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .compare-col { padding: 12px; border-radius: 10px; background: var(--zh-panel); border: 1px solid var(--zh-border); }
-.compare-col pre { margin-top: 6px; white-space: pre-wrap; font-family: inherit; font-size: 12.5px; line-height: 1.6; color: var(--zh-ink-secondary); max-height: 180px; overflow-y: auto; }
+.compare-scroll { margin-top: 8px; max-height: 190px; overflow-y: auto; }
 .col-tag { font-size: 11.5px; font-weight: 700; color: var(--zh-accent-deep); }
 
 .detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }

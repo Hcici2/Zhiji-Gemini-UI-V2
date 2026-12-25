@@ -74,7 +74,7 @@ function executePurge() {
       <div>
         <h1 class="page-title">回收站</h1>
         <p class="page-subtitle">
-          {{ store.currentWorkspaceInfo.value.label }} · 区分笔记/复盘保留策略与独立附件回收站，永久删除前必须二次确认
+          {{ store.currentWorkspaceInfo.value.label }} · 已删除的笔记、复盘与附件会暂存于此，可随时恢复
         </p>
       </div>
       <div class="policy-note">
