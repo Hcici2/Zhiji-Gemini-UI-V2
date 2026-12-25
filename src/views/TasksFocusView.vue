@@ -148,6 +148,20 @@ const ringDashOffset = computed(() => ringCircumference * (1 - progressPct.value
 
 const recentSessions = computed(() => store.focusSessions.value.slice(0, 8))
 
+function confirmRemoveTask(task: (typeof store.allActions.value)[number]) {
+  const hasLogs = store.focusSessions.value.some(s => s.taskId === task.id)
+  const consequence = [
+    `确定将任务「${task.text}」移入任务回收站吗？`,
+    task.linkedNoteId ? '· 关联的知识库来源笔记不会被删除。' : '',
+    hasLogs ? '· 该任务已产生的专注执行履历将完整保留。' : '',
+    '· 可随时前往“回收站”恢复该任务。'
+  ]
+    .filter(Boolean)
+    .join('\n')
+  if (!window.confirm(consequence)) return
+  store.removeStandaloneTask(task.id)
+}
+
 function submitTask() {
   if (!newTaskText.value.trim()) return
   store.addStandaloneTask(newTaskText.value, {
@@ -341,7 +355,7 @@ function bindTaskToFocus(id: string, text: string) {
                   type="button"
                   class="mini-del-btn"
                   title="移入回收站（可恢复）"
-                  @click="store.removeStandaloneTask(task.id)"
+                  @click="confirmRemoveTask(task)"
                 >
                   <ZhIcon name="trash" :size="14" />
                 </button>
@@ -540,6 +554,10 @@ function bindTaskToFocus(id: string, text: string) {
           >
             结束本次计时并同时标记任务已完成
           </button>
+
+          <p class="timer-boundary-note">
+            系统边界提示：提醒受系统通知权限与运行状态影响，锁屏或关机期间无法保证准时响铃；返回前台后将按真实时间戳核对有效用时，并区分实际到期与事后补记。
+          </p>
         </section>
 
         <!-- 真实执行历史（精确到秒、含暂停/总跨度/计划差异/更正原因） -->
@@ -1251,6 +1269,17 @@ function bindTaskToFocus(id: string, text: string) {
   gap: 4px;
   font-size: 11.5px;
   color: var(--zh-ink-muted);
+}
+
+.timer-boundary-note {
+  margin-top: 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--zh-muted);
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--zh-panel-soft);
+  border: 1px dashed var(--zh-border);
 }
 
 @media (max-width: 960px) {

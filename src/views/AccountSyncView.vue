@@ -9,6 +9,37 @@ const store = useZhijiStore()
 
 const syncingNow = ref(false)
 const pairingInput = ref('')
+const networkOptions = [
+  'WLAN · 192.168.10.24',
+  '以太网 · 192.168.10.88',
+  'USB 热点共享 · 172.20.10.3'
+]
+const discoveredPeers = ref<{ name: string; ip: string }[]>([])
+
+function discoverNearbyPeers() {
+  if (!store.lanSync.value.serviceRunning) {
+    store.showToast('请先启动局域网服务再扫描附近设备', 'warning')
+    return
+  }
+  discoveredPeers.value = [
+    { name: 'Pixel · Android 手机端', ip: '192.168.10.41' },
+    { name: 'iPad / 备用平板（原型）', ip: '192.168.10.52' }
+  ]
+  store.showToast(`发现 ${discoveredPeers.value.length} 台同局域网设备`, 'info')
+}
+
+function authorizeDiscoveredPeer(peer: { name: string; ip: string }) {
+  store.lanSync.value.pairedDeviceName = `${peer.name} (${peer.ip})`
+  store.lanSync.value.lastSuccessAt = formatDateTimeShort(Date.now())
+  store.lanSync.value.history.unshift({
+    id: 'lan-' + Date.now(),
+    time: formatDateTimeShort(Date.now()),
+    peerName: peer.name,
+    summary: '通过局域网发现完成设备授权与校验（原型模拟）',
+    status: 'success'
+  })
+  store.showToast(`已授权局域网设备「${peer.name}」`, 'success')
+}
 
 const isLocalSpace = computed(() => store.currentWorkspace.value === 'local')
 
@@ -267,15 +298,41 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
         </div>
 
         <div class="lan-meta-box tnum">
-          <div><span class="muted">当前网卡：</span><strong>{{ store.lanSync.value.selectedNetwork }}</strong></div>
-          <div>
-            <span class="muted">配对识别码：</span>
-            <code class="pair-code">{{ store.lanSync.value.pairingCode }}</code>
-            <button type="button" class="link-btn" @click="regeneratePairing">刷新</button>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span class="muted">选择网络：</span>
+            <select v-model="store.lanSync.value.selectedNetwork" class="zh-input" style="height: 28px; font-size: 12px; width: 210px; padding: 0 8px;">
+              <option v-for="net in networkOptions" :key="net" :value="net">{{ net }}</option>
+            </select>
+            <button type="button" class="zh-btn-soft sm-btn" @click="discoverNearbyPeers">发现附近设备</button>
           </div>
-          <div>
-            <span class="muted">已配对设备：</span>
-            <strong>{{ store.lanSync.value.pairedDeviceName ?? '未配对' }}</strong>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px;">
+            <div class="qr-mock" aria-label="局域网配对二维码示意">
+              <ZhIcon name="qr-code" :size="38" />
+            </div>
+            <div>
+              <div>
+                <span class="muted">配对识别码：</span>
+                <code class="pair-code">{{ store.lanSync.value.pairingCode }}</code>
+                <button type="button" class="link-btn" @click="regeneratePairing">刷新</button>
+              </div>
+              <div style="margin-top: 4px;">
+                <span class="muted">已配对设备：</span>
+                <strong>{{ store.lanSync.value.pairedDeviceName ?? '未配对' }}</strong>
+              </div>
+              <p class="muted">手机端可拍照扫码、从相册识别二维码或下方手动粘贴配对码。</p>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="discoveredPeers.length" class="devices-box" style="border-top: none; padding-top: 0;">
+          <h3>发现的局域网设备</h3>
+          <div v-for="peer in discoveredPeers" :key="peer.ip" class="device-row">
+            <ZhIcon name="smartphone" :size="15" />
+            <div class="dev-info">
+              <strong>{{ peer.name }}</strong>
+              <span class="muted tnum">{{ peer.ip }}</span>
+            </div>
+            <button type="button" class="zh-btn-primary sm-btn" @click="authorizeDiscoveredPeer(peer)">确认授权</button>
           </div>
         </div>
 
@@ -363,6 +420,8 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
 .lan-toggles { display: flex; flex-direction: column; gap: 6px; }
 .toggle-line { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--zh-ink-secondary); }
 .hist-row { justify-content: space-between; font-size: 12.5px; }
+
+.qr-mock { width: 58px; height: 58px; border-radius: 10px; background: var(--zh-panel); border: 1px solid var(--zh-border); display: grid; place-items: center; color: var(--zh-accent-deep); flex-shrink: 0; }
 
 .sm-field { height: 32px; font-size: 12px; padding: 0 10px; flex: 1; min-width: 180px; }
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; }

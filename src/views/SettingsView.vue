@@ -98,6 +98,53 @@ function confirmMergeRestore() {
   }
 }
 
+function resetAttachmentDirDefault() {
+  store.preferences.value.attachmentDirectory = 'D:\\ZhijiData\\attachments'
+  store.showToast('已还原默认附件目录位置', 'info')
+}
+
+function normalizeAttachmentNames() {
+  let renamed = 0
+  for (const att of store.attachments.value) {
+    const clean = att.fileName.replace(/\s+/g, '-').replace(/[<>:"/\\|?*]+/g, '')
+    if (clean && clean !== att.fileName) {
+      att.fileName = clean
+      renamed += 1
+    }
+  }
+  store.showToast(
+    renamed > 0 ? `已规范整理 ${renamed} 个附件文件名（不影响引用关系）` : '全部附件文件名均已规范，无需调整',
+    'success'
+  )
+}
+
+function downloadFullNotesAndAttachmentsPack() {
+  const payload = {
+    type: 'zhiji-full-notes-and-attachments-pack',
+    exportedAt: new Date().toISOString(),
+    workspace: store.currentWorkspaceInfo.value.label,
+    notesCount: store.knowledgeNotes.value.length,
+    attachmentsCount: store.attachments.value.length,
+    knowledgeNotes: store.knowledgeNotes.value,
+    reviews: store.reviews.value,
+    attachmentsManifest: store.attachments.value.map(a => ({
+      id: a.id,
+      fileName: a.fileName,
+      sizeBytes: a.sizeBytes,
+      checksum: a.checksum,
+      syncStatus: a.syncStatus
+    }))
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `zhiji-full-pack-${store.todayStr.value}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+  store.showToast('已打包下载笔记与附件完整备份清单', 'success')
+}
+
 function attemptUnlock() {
   if (unlockInput.value.trim() === store.preferences.value.localLockPasscode) {
     screenLocked.value = false
@@ -365,7 +412,10 @@ function handleResetDemo() {
         <div class="data-actions">
           <button type="button" class="zh-btn-primary" @click="store.exportAllJsonBackup()">
             <ZhIcon name="download" :size="15" />
-            <span>导出 JSON 备份</span>
+            <span>单独下载数据库备份</span>
+          </button>
+          <button type="button" class="zh-btn-soft" @click="downloadFullNotesAndAttachmentsPack">
+            打包下载笔记+附件备份
           </button>
           <button type="button" class="zh-btn-soft" @click="exportLibraryFormat('md')">导出 Markdown</button>
           <button type="button" class="zh-btn-soft" @click="exportLibraryFormat('doc')">导出 Word</button>
@@ -439,6 +489,11 @@ function handleResetDemo() {
             <span>本机附件目录（桌面版原型路径）</span>
             <input v-model="store.preferences.value.attachmentDirectory" type="text" />
           </label>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="zh-btn-soft" @click="store.showToast(`已模拟迁移至目录：${store.preferences.value.attachmentDirectory}`, 'success')">迁移目录</button>
+            <button type="button" class="zh-btn-soft" @click="resetAttachmentDirDefault">还原默认位置</button>
+            <button type="button" class="zh-btn-soft" @click="normalizeAttachmentNames">整理文件名</button>
+          </div>
           <label class="toggle-line">
             <input v-model="store.preferences.value.autoPurgeTrashNotes30d" type="checkbox" />
             <span>笔记移入回收站满 30 天后自动永久清除（附件始终需手动永久删除）</span>

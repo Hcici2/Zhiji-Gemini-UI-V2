@@ -22,9 +22,99 @@ const editArchiveDate = ref(store.todayStr.value)
 const editSourceUrl = ref('')
 const isDirty = ref(false)
 
-// 查找替换
+// 查找替换 & 阅读态正文查找
 const findText = ref('')
 const replaceText = ref('')
+const readFindQuery = ref('')
+const readFindIndex = ref(0)
+const editUndoStack = ref<string[]>([])
+
+function pushUndoSnapshot() {
+  if (editUndoStack.value[editUndoStack.value.length - 1] !== editBody.value) {
+    editUndoStack.value.push(editBody.value)
+    if (editUndoStack.value.length > 25) editUndoStack.value.shift()
+  }
+}
+
+function undoEditBody() {
+  const prev = editUndoStack.value.pop()
+  if (prev === undefined) {
+    store.showToast('当前没有可撤销的编辑步骤', 'info')
+    return
+  }
+  editBody.value = prev
+  store.showToast('已撤销上一步正文修改', 'info')
+}
+
+const organizeSuggestion = computed(() => {
+  const txt = `${editTitle.value} ${editBody.value}`.toLowerCase()
+  const suggestedTags: string[] = []
+  let suggestedCategory = ''
+  if (/镜头|曝光|夜空|观测|摄影|实验/.test(txt)) {
+    suggestedCategory = '实验观察'
+    suggestedTags.push('实验记录')
+  } else if (/读书|书单|系统之美|反脆弱|摘录/.test(txt)) {
+    suggestedCategory = '读书资料'
+    suggestedTags.push('阅读摘录')
+  } else if (/清单|检查表|工具/.test(txt)) {
+    suggestedCategory = '资料清单'
+    suggestedTags.push('检查清单')
+  } else if (/架构|方法|原则|复盘|知识/.test(txt)) {
+    suggestedCategory = '方法沉淀'
+    suggestedTags.push('方法论')
+  }
+  if (!suggestedCategory || (editCategory.value === suggestedCategory && !suggestedTags.length)) {
+    return null
+  }
+  return { category: suggestedCategory, tags: suggestedTags }
+})
+
+function applyOrganizeSuggestion() {
+  if (!organizeSuggestion.value) return
+  editCategory.value = organizeSuggestion.value.category
+  const cur = editTagsInput.value.split(/[,，\s]+/).filter(Boolean)
+  for (const t of organizeSuggestion.value.tags) {
+    if (!cur.includes(t)) cur.push(t)
+  }
+  editTagsInput.value = cur.join('，')
+  store.showToast(`已采纳整理建议：移至「${organizeSuggestion.value.category}」`, 'success')
+}
+
+const renderedBlocks = computed(() => {
+  if (!note.value) return []
+  let hIdx = 0
+  return note.value.body.split('\n').map((line, i) => {
+    const trimmed = line.trim()
+    if (/^#{1,3}\s+/.test(trimmed)) {
+      const id = `heading-${hIdx++}`
+      const level = trimmed.startsWith('###') ? 3 : trimmed.startsWith('##') ? 2 : 1
+      return { key: `b-${i}`, type: 'heading' as const, id, level, text: trimmed.replace(/^#{1,3}\s+/, '') }
+    }
+    return { key: `b-${i}`, type: 'line' as const, id: '', level: 0, text: line }
+  })
+})
+
+const readMatchLines = computed(() => {
+  const q = readFindQuery.value.trim().toLowerCase()
+  if (!q) return []
+  return renderedBlocks.value
+    .map((b, idx) => (b.text.toLowerCase().includes(q) ? idx : -1))
+    .filter(idx => idx >= 0)
+})
+
+function stepReadMatch(delta: -1 | 1) {
+  const total = readMatchLines.value.length
+  if (!total) return
+  readFindIndex.value = (readFindIndex.value + delta + total) % total
+  const targetLineIdx = readMatchLines.value[readFindIndex.value]
+  const el = document.getElementById(`prose-line-${targetLineIdx}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+function scrollToHeading(id: string) {
+  const el = document.getElementById(id)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 // 关联 / 附件 / 发起任务
 const linkTargetId = ref('')
@@ -207,6 +297,7 @@ const relatedTasks = computed(() => {
 })
 
 function insertFormat(snippet: string) {
+  pushUndoSnapshot()
   editBody.value = `${editBody.value}${editBody.value.endsWith('\n') || !editBody.value ? '' : '\n'}${snippet}`
 }
 
@@ -217,8 +308,9 @@ function runReplaceAll() {
     store.showToast(`未在正文中找到「${findText.value}」`, 'info')
     return
   }
+  pushUndoSnapshot()
   editBody.value = parts.join(replaceText.value)
-  store.showToast(`已替换 ${parts.length - 1} 处匹配文本`, 'success')
+  store.showToast(`已替换 ${parts.length - 1} 处匹配文本（可点击“撤销”恢复）`, 'success')
 }
 
 function saveChanges() {
@@ -439,7 +531,54 @@ function downloadNoteMd() {
           <div v-if="note.tags.length" class="tag-row">
             <span v-for="t in note.tags" :key="t" class="zh-pill zh-pill-neutral">#{{ t }}</span>
           </div>
-          <pre class="note-prose">{{ note.body }}</pre>
+
+          <!-- 阅读态正文查找与命中切换条 -->
+          <div class="read-find-bar">
+            <ZhIcon name="search" :size="13" />
+            <input
+              v-model="readFindQuery"
+              type="search"
+              placeholder="在当前正文查找并切换命中…"
+              @input="readFindIndex = 0"
+              @keydown.enter.prevent="stepReadMatch(1)"
+            />
+            <template v-if="readFindQuery.trim()">
+              <span class="tnum muted">
+                {{ readMatchLines.length ? `${readFindIndex + 1} / ${readMatchLines.length} 处` : '0 处命中' }}
+              </span>
+              <button type="button" class="mini-pill-btn" :disabled="!readMatchLines.length" @click="stepReadMatch(-1)">上一处</button>
+              <button type="button" class="mini-pill-btn" :disabled="!readMatchLines.length" @click="stepReadMatch(1)">下一处</button>
+            </template>
+          </div>
+
+          <div class="note-prose-blocks">
+            <template v-for="(blk, idx) in renderedBlocks" :key="blk.key">
+              <h2
+                v-if="blk.type === 'heading' && blk.level <= 2"
+                :id="blk.id"
+                class="prose-h2"
+                :class="{ 'is-match': readMatchLines[readFindIndex] === idx && readFindQuery.trim() }"
+              >
+                {{ blk.text }}
+              </h2>
+              <h3
+                v-else-if="blk.type === 'heading'"
+                :id="blk.id"
+                class="prose-h3"
+                :class="{ 'is-match': readMatchLines[readFindIndex] === idx && readFindQuery.trim() }"
+              >
+                {{ blk.text }}
+              </h3>
+              <p
+                v-else
+                :id="`prose-line-${idx}`"
+                class="prose-line"
+                :class="{ 'is-match': readMatchLines[readFindIndex] === idx && readFindQuery.trim() }"
+              >
+                {{ blk.text || '\u00A0' }}
+              </p>
+            </template>
+          </div>
 
           <!-- 前后条知识切换 -->
           <nav v-if="prevNote || nextNote" class="note-pn-bar" aria-label="前后知识笔记">
@@ -467,12 +606,24 @@ function downloadNoteMd() {
             </div>
           </div>
 
+          <div v-if="organizeSuggestion" class="suggest-bar">
+            <span>
+              <ZhIcon name="sparkle" :size="13" />
+              本地整理建议：推荐归类至 <strong>{{ organizeSuggestion.category }}</strong>
+              <template v-if="organizeSuggestion.tags.length">并补充标签 #{{ organizeSuggestion.tags.join(' #') }}</template>
+            </span>
+            <button type="button" class="zh-btn-soft sm-btn" @click="applyOrganizeSuggestion">一键采纳</button>
+          </div>
+
           <div class="format-toolbar">
             <button type="button" class="fmt-btn" @click="insertFormat('## 小节标题\n')">H2 标题</button>
             <button type="button" class="fmt-btn" @click="insertFormat('> 核心摘录：')">引用</button>
             <button type="button" class="fmt-btn" @click="insertFormat('- 待办或要点')">列表</button>
             <button type="button" class="fmt-btn" @click="insertFormat('**重点内容**')">加粗</button>
             <button type="button" class="fmt-btn" @click="showFindReplace = !showFindReplace">查找替换</button>
+            <button type="button" class="fmt-btn" :disabled="!editUndoStack.length" @click="undoEditBody">
+              <ZhIcon name="undo" :size="12" /> 撤销 ({{ editUndoStack.length }})
+            </button>
           </div>
 
           <div v-if="showFindReplace" class="find-replace-bar">
@@ -508,18 +659,20 @@ function downloadNoteMd() {
 
       <!-- 右侧知识关联、附件与来源任务栏（专注写作时隐藏） -->
       <aside v-if="!focusWriting" class="detail-side">
-        <!-- 自动提取正文目录 TOC -->
+        <!-- 自动提取正文目录 TOC（点击直达对应小节） -->
         <section v-if="noteHeadings.length" class="zh-card side-card">
           <h3>文章目录 · TOC</h3>
           <div class="toc-list">
-            <div
+            <button
               v-for="h in noteHeadings"
               :key="h.id"
+              type="button"
               class="toc-item"
               :class="`lv-${h.level}`"
+              @click="scrollToHeading(h.id)"
             >
               {{ h.text }}
-            </div>
+            </button>
           </div>
         </section>
 
@@ -681,8 +834,17 @@ function downloadNoteMd() {
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; white-space: nowrap; }
 .muted { font-size: 12px; color: var(--zh-muted); }
 
+.read-find-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--zh-panel-soft); border: 1px solid var(--zh-border); color: var(--zh-muted); }
+.read-find-bar input { flex: 1; border: none; outline: none; background: transparent; font-size: 12.5px; color: var(--zh-ink); }
+.note-prose-blocks { display: flex; flex-direction: column; gap: 6px; font-size: var(--zh-body, 15.5px); line-height: var(--zh-body-lh, 1.82); color: var(--zh-ink); }
+.prose-h2 { font-size: 18px; font-weight: 700; margin-top: 12px; color: var(--zh-ink); }
+.prose-h3 { font-size: 15.5px; font-weight: 700; margin-top: 8px; color: var(--zh-ink-secondary); }
+.prose-line { margin: 0; white-space: pre-wrap; }
+.is-match { background: rgba(245, 158, 11, 0.2); border-radius: 6px; padding: 2px 6px; }
+.suggest-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-border); font-size: 12.5px; color: var(--zh-accent-deep); }
 .toc-list { display: flex; flex-direction: column; gap: 5px; }
-.toc-item { font-size: 12.5px; color: var(--zh-ink-secondary); padding: 3px 6px; border-left: 2px solid var(--zh-accent-border); }
+.toc-item { text-align: left; border: none; background: transparent; font-size: 12.5px; color: var(--zh-ink-secondary); padding: 4px 8px; border-left: 2px solid var(--zh-accent-border); cursor: pointer; }
+.toc-item:hover { color: var(--zh-accent-deep); background: var(--zh-accent-soft); border-radius: 0 6px 6px 0; }
 .toc-item.lv-3 { margin-left: 12px; font-size: 12px; color: var(--zh-muted); }
 .mini-pill-btn { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); color: var(--zh-ink-secondary); cursor: pointer; }
 .mini-pill-btn:hover { border-color: var(--zh-accent-border); color: var(--zh-accent-deep); }

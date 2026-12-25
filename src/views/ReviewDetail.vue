@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
-import { formatDurationExact } from '../utils/date'
+import { formatDurationExact, shiftDateStr } from '../utils/date'
 
 const store = useZhijiStore()
 
@@ -45,6 +45,17 @@ const sameDayTasks = computed(() =>
       )
     : []
 )
+
+function jumpReviewByDate(targetDate: string) {
+  if (!targetDate) return
+  const matched = store.reviewsByDate.value.get(targetDate)
+  if (matched && matched.length > 0) {
+    store.openReviewDetail(matched[0].id)
+  } else {
+    store.openNewReviewModal({ date: targetDate })
+    store.showToast(`${targetDate} 暂无复盘记录，已为你打开该日新建窗口`, 'info')
+  }
+}
 
 function downloadPlainText() {
   if (!review.value) return
@@ -342,7 +353,18 @@ function confirmDelete() {
 
         <section class="zh-card rail-card">
           <div class="rail-head-row">
-            <h3 class="rail-title">当日回顾快照 · {{ review.date }}</h3>
+            <h3 class="rail-title">按日回顾快照 · {{ review.date }}</h3>
+          </div>
+          <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 8px;">
+            <button type="button" class="export-btn" style="padding: 4px 8px;" title="前一天" @click="jumpReviewByDate(shiftDateStr(review.date, -1))">‹</button>
+            <input
+              type="date"
+              :value="review.date"
+              class="zh-input"
+              style="height: 28px; font-size: 12px; padding: 0 6px; flex: 1;"
+              @change="jumpReviewByDate(($event.target as HTMLInputElement).value)"
+            />
+            <button type="button" class="export-btn" style="padding: 4px 8px;" title="后一天" @click="jumpReviewByDate(shiftDateStr(review.date, 1))">›</button>
           </div>
           <div class="day-snap-row tnum">
             <span>当日有效专注</span>

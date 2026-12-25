@@ -18,6 +18,18 @@ const keyword = ref<string>('')
 const sortBy = ref<'latest' | 'oldest' | 'updated' | 'title'>('latest')
 const dateFrom = ref<string>('')
 const dateTo = ref<string>('')
+const visibleLimit = ref(6)
+
+function getMatchSnippet(body: string, fallbackExcerpt: string): string {
+  const q = keyword.value.trim()
+  if (!q) return fallbackExcerpt
+  const idx = body.toLowerCase().indexOf(q.toLowerCase())
+  if (idx < 0) return fallbackExcerpt
+  const start = Math.max(0, idx - 24)
+  const end = Math.min(body.length, idx + q.length + 64)
+  const snippet = body.slice(start, end).replace(/\s+/g, ' ').trim()
+  return `${start > 0 ? '…' : ''}${snippet}${end < body.length ? '…' : ''}`
+}
 
 // 批量操作
 const batchMode = ref(false)
@@ -86,6 +98,9 @@ const filteredNotes = computed(() => {
 const previewNote = computed(
   () => filteredNotes.value.find(n => n.id === store.selectedNoteId.value) ?? filteredNotes.value[0] ?? null
 )
+
+const displayedNotes = computed(() => filteredNotes.value.slice(0, visibleLimit.value))
+const remainingNotesCount = computed(() => Math.max(0, filteredNotes.value.length - visibleLimit.value))
 
 function createNewNote() {
   const created = store.saveKnowledgeNote({
@@ -438,7 +453,7 @@ function resetAllFilters() {
     <!-- 视图 1：卡片网格 -->
     <section v-else-if="viewMode === 'cards'" class="kb-cards-grid">
       <article
-        v-for="note in filteredNotes"
+        v-for="note in displayedNotes"
         :key="note.id"
         class="zh-card zh-card-interactive kb-card"
         @click="!batchMode ? store.openNoteDetail(note.id, false) : toggleSelect(note.id)"
@@ -468,7 +483,7 @@ function resetAllFilters() {
         </div>
 
         <h3 class="kb-card-title">{{ store.getNoteDisplayTitle(note) }}</h3>
-        <p class="kb-card-excerpt">{{ note.excerpt }}</p>
+        <p class="kb-card-excerpt">{{ getMatchSnippet(note.body, note.excerpt) }}</p>
 
         <div class="kb-card-tags">
           <span v-for="t in note.tags.slice(0, 3)" :key="t" class="mini-tag">#{{ t }}</span>
@@ -534,6 +549,13 @@ function resetAllFilters() {
         <span class="kb-list-meta tnum">{{ note.archiveDate }} · {{ note.wordCount }} 字</span>
       </div>
     </section>
+
+    <!-- 加载更多 / 翻页提示 -->
+    <div v-if="remainingNotesCount > 0 && viewMode === 'cards'" class="load-more-row">
+      <span class="muted tnum">已展示 {{ displayedNotes.length }} / {{ filteredNotes.length }} 条（剩余 {{ remainingNotesCount }} 条）</span>
+      <button type="button" class="zh-btn-soft sm-btn" @click="visibleLimit += 6">加载更多</button>
+      <button type="button" class="zh-btn-soft sm-btn" @click="visibleLimit = filteredNotes.length">显示全部</button>
+    </div>
   </div>
 </template>
 
@@ -609,6 +631,8 @@ function resetAllFilters() {
 .kb-list-row:hover { background: var(--zh-hover); border-radius: 8px; }
 .kb-list-title { flex: 1; font-size: 14px; color: var(--zh-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb-list-meta { font-size: 12px; color: var(--zh-muted); }
+
+.load-more-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
 
 @media (max-width: 1100px) { .kb-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 780px) {
