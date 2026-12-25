@@ -250,6 +250,13 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
           <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('offline')">模拟断网</button>
           <button type="button" class="zh-btn-soft sm-btn" @click="setConnectionMode('auth-expired')">模拟授权失效</button>
           <button
+            type="button"
+            class="zh-btn-soft sm-btn"
+            @click="store.triggerSimulatedDeleteConflict() ? store.showToast('已模拟“删除对修改”冲突，可前往知识库裁决', 'warning') : store.showToast('当前空间暂无可模拟冲突的笔记', 'info')"
+          >
+            模拟删除对修改冲突
+          </button>
+          <button
             v-if="store.conflictNotesCount.value > 0"
             type="button"
             class="zh-btn-soft sm-btn"

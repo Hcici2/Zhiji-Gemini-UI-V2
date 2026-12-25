@@ -491,20 +491,29 @@ function downloadNoteMd() {
       </div>
     </header>
 
-    <!-- 跨设备冲突裁决面板 -->
+    <!-- 跨设备冲突裁决面板（支持并发编辑与删除对修改两类冲突） -->
     <section v-if="note.conflict" class="zh-card conflict-card" role="alert">
       <div class="conflict-head">
         <div>
-          <strong><ZhIcon name="git-merge" :size="15" /> 检测到跨设备并发编辑冲突</strong>
+          <strong>
+            <ZhIcon name="git-merge" :size="15" />
+            {{ note.conflict.conflictType === 'delete-vs-edit' ? '检测到跨设备“删除对修改”冲突' : '检测到跨设备并发编辑冲突' }}
+          </strong>
           <p>{{ note.conflict.summary }}（检测时间：{{ note.conflict.detectedAt }} · 对方设备：{{ note.conflict.remoteDevice }}）</p>
         </div>
         <div class="conflict-btns">
-          <button type="button" class="zh-btn-soft sm-btn" @click="handleResolveConflict('keep-local')">保留本机版本</button>
-          <button type="button" class="zh-btn-soft sm-btn" @click="handleResolveConflict('use-remote')">采纳远端版本</button>
-          <button type="button" class="zh-btn-primary sm-btn" @click="handleResolveConflict('merge-both')">合并双方正文</button>
+          <template v-if="note.conflict.conflictType === 'delete-vs-edit'">
+            <button type="button" class="zh-btn-primary sm-btn" @click="handleResolveConflict('keep-local')">保留本机并恢复</button>
+            <button type="button" class="zh-btn-danger sm-btn" @click="handleMoveToTrash">同意移入回收站</button>
+          </template>
+          <template v-else>
+            <button type="button" class="zh-btn-soft sm-btn" @click="handleResolveConflict('keep-local')">保留本机版本</button>
+            <button type="button" class="zh-btn-soft sm-btn" @click="handleResolveConflict('use-remote')">采纳远端版本</button>
+            <button type="button" class="zh-btn-primary sm-btn" @click="handleResolveConflict('merge-both')">合并双方正文</button>
+          </template>
         </div>
       </div>
-      <div class="conflict-compare">
+      <div v-if="note.conflict.conflictType !== 'delete-vs-edit'" class="conflict-compare">
         <div class="compare-col">
           <span class="col-tag">本机当前正文</span>
           <pre>{{ note.body }}</pre>

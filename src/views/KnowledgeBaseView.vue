@@ -433,9 +433,26 @@ function resetAllFilters() {
       <button type="button" class="zh-btn-danger sm-btn" :disabled="!selectedIds.length" @click="batchMoveToTrash">移入回收站</button>
     </section>
 
+    <!-- 读取失败态（明确区分“读取失败”与“空内容”，绝不误导用户重建资料） -->
+    <section v-if="store.simulatedReadError.value" class="zh-card read-error-card" role="alert">
+      <div class="read-err-icon"><ZhIcon name="alert" :size="24" /></div>
+      <div>
+        <h3>资料空间读取失败（非空空间）</h3>
+        <p class="muted">{{ store.simulatedReadError.value }}</p>
+        <p class="muted">你的原有笔记不会被覆盖或清空，请点击下方按钮重试读取。</p>
+      </div>
+      <button
+        type="button"
+        class="zh-btn-primary sm-btn"
+        @click="store.triggerSimulatedReadError(null); store.showToast('重新读取资料空间成功', 'success')"
+      >
+        <ZhIcon name="refresh" :size="14" /> 重试读取
+      </button>
+    </section>
+
     <!-- 空状态 -->
     <EmptyState
-      v-if="filteredNotes.length === 0"
+      v-else-if="filteredNotes.length === 0"
       icon="library"
       :title="store.knowledgeNotes.value.length === 0 ? '当前空间还没有知识记录' : '没有符合当前条件的知识记录'"
       description="保留当前生效筛选，你可以逐项清除或新建一条笔记。"
@@ -632,6 +649,8 @@ function resetAllFilters() {
 .kb-list-title { flex: 1; font-size: 14px; color: var(--zh-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb-list-meta { font-size: 12px; color: var(--zh-muted); }
 
+.read-error-card { padding: 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-color: rgba(220, 38, 38, 0.35); background: rgba(220, 38, 38, 0.05); }
+.read-err-icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(220, 38, 38, 0.12); color: #dc2626; display: grid; place-items: center; flex-shrink: 0; }
 .load-more-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
 
 @media (max-width: 1100px) { .kb-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

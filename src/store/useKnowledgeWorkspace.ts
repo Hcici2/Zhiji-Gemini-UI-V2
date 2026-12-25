@@ -115,6 +115,30 @@ const noteDraftMeta = ref<NoteEditorDraft | null>(
   readStorageJson<NoteEditorDraft>(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`).data
 )
 const lastStorageError = ref<string | null>(null)
+const simulatedReadError = ref<string | null>(null)
+
+function triggerSimulatedReadError(msg: string | null) {
+  simulatedReadError.value = msg
+}
+
+function triggerSimulatedDeleteConflict(noteId?: string): boolean {
+  const target = noteId
+    ? knowledgeNotes.value.find(n => n.id === noteId)
+    : knowledgeNotes.value.find(n => !n.conflict)
+  if (!target) return false
+  target.conflict = {
+    id: 'conf-del-' + Date.now(),
+    conflictType: 'delete-vs-edit',
+    detectedAt: formatDateTimeShort(Date.now()),
+    remoteDevice: 'Pixel · Android 端（离线删除）',
+    remoteTitle: target.title,
+    remoteBody: '',
+    remoteDeleted: true,
+    summary: '对方设备离线期间将该笔记移入了回收站，而本机保留了最新正文修改。'
+  }
+  target.syncState = 'conflict'
+  return true
+}
 
 function persistKnowledgeSpace(): boolean {
   const payload: PersistedKnowledgeSpace = {
@@ -736,6 +760,9 @@ export function useKnowledgeWorkspace() {
     noteNavTrail,
     noteDraftMeta,
     lastStorageError,
+    simulatedReadError,
+    triggerSimulatedReadError,
+    triggerSimulatedDeleteConflict,
     inboxNotesCount,
     pinnedNotesCount,
     conflictNotesCount,
