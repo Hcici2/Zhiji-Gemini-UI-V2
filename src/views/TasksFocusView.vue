@@ -546,17 +546,26 @@ function bindTaskToFocus(id: string, text: string) {
         <section class="zh-card history-card">
           <div class="history-head">
             <h3>执行履历与时间更正</h3>
-            <span class="tnum">本周 {{ store.weekFocusMinutes.value }}m · 共 {{ store.focusSessions.value.length }} 条</span>
+            <span class="tnum">
+              本周已裁决 {{ store.weekFocusMinutes.value }}m · 共 {{ store.focusSessions.value.length }} 条
+              <strong v-if="store.pendingFocusConflictsCount.value > 0" style="color: #b45309;">
+                （含 {{ store.pendingFocusConflictsCount.value }} 条待裁决重叠）
+              </strong>
+            </span>
           </div>
           <div v-if="recentSessions.length" class="history-list">
             <div v-for="log in recentSessions" :key="log.id" class="history-item-box">
               <div class="history-row">
                 <div class="history-main">
-                  <div class="history-task">{{ log.taskText }}</div>
+                  <div class="history-task">
+                    <span v-if="log.conflictPending" class="prio-badge important" style="margin-right: 4px;">跨端重叠待裁决</span>
+                    {{ log.taskText }}
+                  </div>
                   <div class="history-sub tnum">
                     {{ log.date }} · {{ formatTimeHMS(log.startedAt).slice(0, 5) }}–{{ formatTimeHMS(log.endedAt).slice(0, 5) }}
                     · 暂停 {{ formatDurationExact(log.pausedSeconds ?? 0) }}
                     <span v-if="log.plannedMinutes"> · 计划 {{ log.plannedMinutes }}m</span>
+                    <span v-if="log.deviceLabel"> · {{ log.deviceLabel }}</span>
                   </div>
                   <div v-if="log.correctionReason" class="correction-tag">
                     已更正：{{ log.correctionReason }}
@@ -564,7 +573,17 @@ function bindTaskToFocus(id: string, text: string) {
                 </div>
                 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                   <span class="zh-pill zh-pill-neutral tnum">{{ formatDurationExact(log.effectiveSeconds) }}</span>
-                  <button type="button" class="correct-link-btn" @click="openCorrection(log)">更正时间</button>
+                  <button v-if="!log.conflictPending" type="button" class="correct-link-btn" @click="openCorrection(log)">更正时间</button>
+                </div>
+              </div>
+
+              <!-- 跨端离线重叠计时裁决区（未裁决前不重复计入正式统计） -->
+              <div v-if="log.conflictPending" class="due-prompt-card" style="margin-top: 2px;">
+                <span>检测到双端离线重叠计时，裁决前暂不计入正式总计：</span>
+                <div class="due-prompt-btns">
+                  <button type="button" class="zh-btn-primary sm-btn" @click="store.resolveFocusSessionConflict(log.id, 'discard-overlap')">放弃重复区间</button>
+                  <button type="button" class="zh-btn-soft sm-btn" @click="store.resolveFocusSessionConflict(log.id, 'mark-deduped')">仅留非重叠段</button>
+                  <button type="button" class="zh-btn-soft sm-btn" @click="store.resolveFocusSessionConflict(log.id, 'keep-both')">确认为独立段</button>
                 </div>
               </div>
 

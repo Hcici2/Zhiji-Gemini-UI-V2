@@ -246,6 +246,22 @@ function resetAllFilters() {
       </div>
     </header>
 
+    <!-- 继续上次有效阅读条（主动关闭后不再强制重开） -->
+    <section v-if="store.lastReadNote.value" class="resume-read-bar">
+      <div class="resume-left">
+        <ZhIcon name="book" :size="14" />
+        <span>上次阅读：<strong>{{ store.getNoteDisplayTitle(store.lastReadNote.value) }}</strong></span>
+      </div>
+      <div style="display: flex; gap: 6px;">
+        <button type="button" class="zh-btn-primary sm-btn" @click="store.openNoteDetail(store.lastReadNote.value.id, false)">
+          继续阅读
+        </button>
+        <button type="button" class="zh-btn-soft sm-btn" @click="store.markLastReadNote(null)">
+          关闭提示
+        </button>
+      </div>
+    </section>
+
     <!-- 一份内容，多种进入方式：视图切片栏 -->
     <section class="slice-bar">
       <div class="slice-tabs">
@@ -527,6 +543,9 @@ function resetAllFilters() {
 .page-title { font-size: var(--zh-title-xl); font-weight: 700; color: var(--zh-ink); }
 .page-subtitle { margin-top: 4px; font-size: 13px; color: var(--zh-muted); }
 .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.resume-read-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--zh-panel); border: 1px solid var(--zh-accent-border); font-size: 13px; color: var(--zh-ink-secondary); }
+.resume-left { display: inline-flex; align-items: center; gap: 7px; color: var(--zh-ink); }
 
 .slice-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .slice-tabs { display: flex; gap: 8px; flex-wrap: wrap; }

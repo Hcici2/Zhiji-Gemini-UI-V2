@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppTopbar from './components/AppTopbar.vue'
 import StorageAlertBanner from './components/StorageAlertBanner.vue'
 import ReviewEditorModal from './components/ReviewEditorModal.vue'
 import CommandSearchModal from './components/CommandSearchModal.vue'
+import ShortcutsHelpModal from './components/ShortcutsHelpModal.vue'
 import DashboardHome from './views/DashboardHome.vue'
 import ReviewLibrary from './views/ReviewLibrary.vue'
 import ReviewDetail from './views/ReviewDetail.vue'
@@ -20,6 +21,7 @@ import AccountSyncView from './views/AccountSyncView.vue'
 import { useZhijiStore } from './store/useZhijiStore'
 
 const store = useZhijiStore()
+const shortcutsOpen = ref(false)
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   if (e.isComposing) return
@@ -49,9 +51,18 @@ function handleGlobalKeydown(e: KeyboardEvent) {
     return
   }
 
-  // Escape：优先关闭全局搜索或移动端抽屉（编辑器内部独立拦截未保存保护）
+  // Shift + ?：快捷键速查（非输入态）
+  if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName ?? '')) {
+    e.preventDefault()
+    shortcutsOpen.value = !shortcutsOpen.value
+    return
+  }
+
+  // Escape：优先关闭快捷键面板、全局搜索或移动端抽屉（编辑器内部独立拦截未保存保护）
   if (e.key === 'Escape') {
-    if (store.commandSearchOpen.value) {
+    if (shortcutsOpen.value) {
+      shortcutsOpen.value = false
+    } else if (store.commandSearchOpen.value) {
       store.commandSearchOpen.value = false
     } else if (store.sidebarMobileOpen.value) {
       store.sidebarMobileOpen.value = false
@@ -98,6 +109,7 @@ onBeforeUnmount(() => {
 
     <ReviewEditorModal />
     <CommandSearchModal />
+    <ShortcutsHelpModal :open="shortcutsOpen" @close="shortcutsOpen = false" />
 
     <!-- 全局轻提示 Toast -->
     <Transition name="toast-fade">

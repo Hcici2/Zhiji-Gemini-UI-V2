@@ -457,6 +457,30 @@ function correctFocusSession(sessionId: string, newStartMs: number, newEndMs: nu
   return true
 }
 
+function resolveFocusSessionConflict(
+  sessionId: string,
+  strategy: 'keep-both' | 'discard-overlap' | 'mark-deduped'
+) {
+  const idx = focusSessions.value.findIndex(s => s.id === sessionId)
+  if (idx < 0) return
+  if (strategy === 'discard-overlap') {
+    focusSessions.value.splice(idx, 1)
+    showToast('已放弃重复计时的远端重叠区间，统计已重新校准', 'success')
+    return
+  }
+  const target = focusSessions.value[idx]
+  target.conflictPending = false
+  target.correctionReason =
+    strategy === 'mark-deduped'
+      ? '跨端重叠计时裁决：仅保留非重叠有效时段'
+      : '跨端重叠计时裁决：确认为独立执行段并保留'
+  target.correctedAt = formatDateTimeShort(Date.now())
+  if (strategy === 'mark-deduped') {
+    target.effectiveSeconds = Math.max(60, Math.round(target.effectiveSeconds / 2))
+  }
+  showToast('已完成跨端重叠计时裁决', 'success')
+}
+
 function resetTimer(minutes?: number, mode?: TimerMode) {
   const t = activeTimer.value
   if (minutes !== undefined) t.targetMinutes = minutes
@@ -527,10 +551,15 @@ const streaks = computed(() =>
   )
 )
 
-/** 按跨日分摊规则计算每日有效专注秒数（暂停不计入） */
+const pendingFocusConflictsCount = computed(
+  () => focusSessions.value.filter(s => s.conflictPending).length
+)
+
+/** 按跨日分摊规则计算每日有效专注秒数（暂停与待裁决重叠争议不重复计入正式总计） */
 const focusSecondsByDate = computed(() => {
   const map: Record<string, number> = {}
   for (const s of focusSessions.value) {
+    if (s.conflictPending) continue
     const split = splitSessionSecondsByDate(s.startedAt, s.endedAt, s.effectiveSeconds)
     for (const [dateKey, sec] of Object.entries(split)) {
       map[dateKey] = (map[dateKey] ?? 0) + sec
@@ -744,6 +773,7 @@ function openNoteDetail(noteId: string, pushTrail = true) {
     knowledgeWs.noteNavTrail.value = []
   }
   knowledgeWs.selectedNoteId.value = noteId
+  knowledgeWs.markLastReadNote(noteId)
   activePage.value = 'note-detail'
   sidebarMobileOpen.value = false
   window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1116,6 +1146,7 @@ export function useZhijiStore() {
     weekFocusMinutes,
     monthFocusMinutes,
     todayFocusSessionsCount,
+    pendingFocusConflictsCount,
     allReviewTemplates,
     topicCounts,
     periodCounts,
@@ -1152,6 +1183,7 @@ export function useZhijiStore() {
     toggleStartOrPauseTimer,
     finishTimerSession,
     correctFocusSession,
+    resolveFocusSessionConflict,
     resetTimer,
     reviewToMarkdown,
     copyMarkdown,

@@ -6,14 +6,19 @@ import { useZhijiStore } from '../store/useZhijiStore'
 const store = useZhijiStore()
 const query = ref('')
 const inputEl = ref<HTMLInputElement | null>(null)
+let previouslyFocused: HTMLElement | null = null
 
 watch(
   () => store.commandSearchOpen.value,
   async open => {
     if (open) {
+      previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
       query.value = ''
       await nextTick()
       inputEl.value?.focus()
+    } else if (previouslyFocused) {
+      previouslyFocused.focus()
+      previouslyFocused = null
     }
   }
 )

@@ -98,7 +98,19 @@ const accountSync = ref<AccountSyncState>(initSpace.accountSync)
 const lanSync = ref<LanSyncState>(initSpace.lanSync)
 
 const selectedNoteId = ref<string>(knowledgeNotes.value[0]?.id ?? '')
+const lastReadNoteId = ref<string | null>(
+  readStorageJson<{ id: string | null }>(`zhiji-last-read-v2:${currentWorkspace.value}`).data?.id ?? null
+)
 const noteNavTrail = ref<string[]>([])
+
+function markLastReadNote(id: string | null) {
+  lastReadNoteId.value = id
+  writeStorageJson(`zhiji-last-read-v2:${currentWorkspace.value}`, { id })
+}
+
+const lastReadNote = computed(() =>
+  lastReadNoteId.value ? knowledgeNotes.value.find(n => n.id === lastReadNoteId.value) ?? null : null
+)
 const noteDraftMeta = ref<NoteEditorDraft | null>(
   readStorageJson<NoteEditorDraft>(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`).data
 )
@@ -164,6 +176,8 @@ function switchWorkspace(ws: WorkspaceId, todayStr: string) {
   accountSync.value = next.accountSync
   lanSync.value = next.lanSync
   selectedNoteId.value = next.knowledgeNotes[0]?.id ?? ''
+  lastReadNoteId.value =
+    readStorageJson<{ id: string | null }>(`zhiji-last-read-v2:${ws}`).data?.id ?? null
   noteNavTrail.value = []
   noteDraftMeta.value = readStorageJson<NoteEditorDraft>(`${NOTE_DRAFT_PREFIX}${ws}`).data
 }
@@ -716,6 +730,9 @@ export function useKnowledgeWorkspace() {
     lanSync,
     selectedNoteId,
     selectedNote,
+    lastReadNoteId,
+    lastReadNote,
+    markLastReadNote,
     noteNavTrail,
     noteDraftMeta,
     lastStorageError,

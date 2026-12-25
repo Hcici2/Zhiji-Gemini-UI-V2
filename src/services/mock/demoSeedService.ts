@@ -576,6 +576,22 @@ export function createDemoSeedData(todayStr: string): {
       deviceLabel: 'Windows 桌面端',
       correctionReason: '补录中途离席接电话 4 分钟暂停区间',
       correctedAt: `${d1} 20:15`
+    },
+    {
+      id: 'fs-demo-conflict-android',
+      taskId: 'task-s0-observe',
+      date: d0,
+      taskText: '核对观测手记暗部噪点并校准镜头参数',
+      mode: 'stopwatch',
+      startedAt: now - 3 * 3600 * 1000 + 10 * 60 * 1000,
+      endedAt: now - 3 * 3600 * 1000 + 24 * 60 * 1000,
+      effectiveSeconds: 14 * 60,
+      pausedSeconds: 0,
+      totalSpanSeconds: 14 * 60,
+      plannedMinutes: 45,
+      completedTask: false,
+      deviceLabel: 'Pixel · Android 端（离线重叠区间）',
+      conflictPending: true
     }
   ]
 
