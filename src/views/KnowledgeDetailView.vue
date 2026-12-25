@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
+import ZhDatePicker from '../components/ZhDatePicker.vue'
 import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
@@ -16,6 +17,8 @@ const showVersions = ref(false)
 const showFindReplace = ref(false)
 const showReadFind = ref(false)
 const moreMenuOpen = ref(false)
+const showLivePreview = ref(false)
+const bodyTextareaEl = ref<HTMLTextAreaElement | null>(null)
 
 // 编辑态字段
 const editTitle = ref('')
@@ -141,11 +144,13 @@ watch(
   () => note.value?.id,
   () => {
     syncFromNote()
-    editing.value = false
+    // 新建空白笔记自动进入编辑态，提笔即写
+    editing.value = Boolean(note.value && !note.value.title.trim() && !note.value.body.trim())
     focusWriting.value = false
     showVersions.value = false
     showReadFind.value = false
     moreMenuOpen.value = false
+    showLivePreview.value = false
   },
   { immediate: true }
 )
@@ -309,9 +314,49 @@ const relatedTasks = computed(() => {
   return store.allActions.value.filter(a => a.linkedNoteId === note.value!.id)
 })
 
-function insertFormat(snippet: string) {
+async function applyFormat(kind: 'h2' | 'quote' | 'list' | 'bold') {
   pushUndoSnapshot()
-  editBody.value = `${editBody.value}${editBody.value.endsWith('\n') || !editBody.value ? '' : '\n'}${snippet}`
+  const el = bodyTextareaEl.value
+  const val = editBody.value
+  const start = el ? el.selectionStart : val.length
+  const end = el ? el.selectionEnd : val.length
+
+  if (kind === 'bold') {
+    const selected = val.slice(start, end)
+    const inner = selected || '重点内容'
+    const inserted = `**${inner}**`
+    editBody.value = val.slice(0, start) + inserted + val.slice(end)
+    await nextTick()
+    if (el) {
+      el.focus()
+      el.setSelectionRange(start + 2, start + 2 + inner.length)
+    }
+    return
+  }
+
+  const prefix = kind === 'h2' ? '## ' : kind === 'quote' ? '> ' : '- '
+  const lineStart = val.lastIndexOf('\n', Math.max(0, start - 1)) + 1
+  const lineEndIdx = val.indexOf('\n', start)
+  const lineEnd = lineEndIdx === -1 ? val.length : lineEndIdx
+  const lineText = val.slice(lineStart, lineEnd)
+
+  let nextLine = ''
+  let cursorDelta = 0
+  if (lineText.startsWith(prefix)) {
+    nextLine = lineText.slice(prefix.length)
+    cursorDelta = -prefix.length
+  } else {
+    nextLine = prefix + lineText
+    cursorDelta = prefix.length
+  }
+
+  editBody.value = val.slice(0, lineStart) + nextLine + val.slice(lineEnd)
+  await nextTick()
+  if (el) {
+    el.focus()
+    const nextPos = Math.max(lineStart, start + cursorDelta)
+    el.setSelectionRange(nextPos, nextPos)
+  }
 }
 
 function runReplaceAll() {
@@ -639,7 +684,7 @@ function downloadNoteMd() {
             <input v-model="editTitle" type="text" class="zh-input title-input" placeholder="输入标题（可留空，系统将自动提取首句作为可辨摘要）…" />
             <div class="editor-sub-fields">
               <ZhSelect v-model="editCategory" :options="store.knowledgeCategories.value" size="sm" min-width="120px" />
-              <input v-model="editArchiveDate" type="date" class="zh-input sm-field" title="归档日（决定日历归属）" />
+              <ZhDatePicker v-model="editArchiveDate" size="sm" :clearable="false" min-width="132px" />
               <input v-model="editTagsInput" type="text" class="zh-input sm-field" placeholder="标签（逗号分隔）…" />
             </div>
           </div>
@@ -647,20 +692,28 @@ function downloadNoteMd() {
           <div v-if="organizeSuggestion" class="suggest-bar">
             <span>
               <ZhIcon name="sparkle" :size="13" />
-              本地整理建议：推荐归类至 <strong>{{ organizeSuggestion.category }}</strong>
-              <template v-if="organizeSuggestion.tags.length">并补充标签 #{{ organizeSuggestion.tags.join(' #') }}</template>
+              整理建议：推荐归类至 <strong>{{ organizeSuggestion.category }}</strong>
+              <template v-if="organizeSuggestion.tags.length">并补充 #{{ organizeSuggestion.tags.join(' #') }}</template>
             </span>
-            <button type="button" class="zh-btn-soft sm-btn" @click="applyOrganizeSuggestion">一键采纳</button>
+            <button type="button" class="zh-btn-soft sm-btn" @click="applyOrganizeSuggestion">采纳</button>
           </div>
 
           <div class="format-toolbar">
-            <button type="button" class="fmt-btn" @click="insertFormat('## 小节标题\n')">H2 标题</button>
-            <button type="button" class="fmt-btn" @click="insertFormat('> 核心摘录：')">引用</button>
-            <button type="button" class="fmt-btn" @click="insertFormat('- 待办或要点')">列表</button>
-            <button type="button" class="fmt-btn" @click="insertFormat('**重点内容**')">加粗</button>
-            <button type="button" class="fmt-btn" @click="showFindReplace = !showFindReplace">查找替换</button>
+            <button type="button" class="fmt-btn" title="在当前行插入或取消二级标题" @click="applyFormat('h2')">H2 标题</button>
+            <button type="button" class="fmt-btn" title="在当前行插入或取消引用" @click="applyFormat('quote')">引用</button>
+            <button type="button" class="fmt-btn" title="在当前行插入或取消列表项" @click="applyFormat('list')">列表</button>
+            <button type="button" class="fmt-btn" title="将选中文字设为加粗" @click="applyFormat('bold')">加粗</button>
+            <button type="button" class="fmt-btn" :class="{ active: showFindReplace }" @click="showFindReplace = !showFindReplace">查找替换</button>
             <button type="button" class="fmt-btn" :disabled="!editUndoStack.length" @click="undoEditBody">
               <ZhIcon name="undo" :size="12" /> 撤销 ({{ editUndoStack.length }})
+            </button>
+            <button
+              type="button"
+              class="fmt-btn preview-toggle"
+              :class="{ active: showLivePreview }"
+              @click="showLivePreview = !showLivePreview"
+            >
+              <ZhIcon name="eye" :size="12" /> {{ showLivePreview ? '关闭预览' : '实时预览' }}
             </button>
           </div>
 
@@ -670,12 +723,20 @@ function downloadNoteMd() {
             <button type="button" class="zh-btn-primary sm-btn" @click="runReplaceAll">全部替换</button>
           </div>
 
-          <textarea
-            v-model="editBody"
-            class="zh-input body-textarea"
-            rows="16"
-            placeholder="自由书写 Markdown 正文，支持连续中文输入与自动草稿暂存…"
-          />
+          <div class="editor-body-wrap" :class="{ 'split-preview-on': showLivePreview }">
+            <textarea
+              ref="bodyTextareaEl"
+              v-model="editBody"
+              class="zh-input body-textarea"
+              rows="16"
+              placeholder="开始记录你的思考、摘录或观察…（支持 Markdown 语法与光标行格式化）"
+            />
+            <div v-if="showLivePreview" class="live-preview-pane">
+              <span class="live-preview-label">实时排版预览</span>
+              <ZhMarkdownView v-if="editBody.trim()" :content="editBody" compact />
+              <p v-else class="muted">在左侧输入内容后，这里将实时呈现中文排版效果。</p>
+            </div>
+          </div>
         </template>
 
         <!-- 历史版本面板 -->
@@ -793,9 +854,9 @@ function downloadNoteMd() {
           </div>
           <div class="side-task-form">
             <input v-model="newTaskFromNote" type="text" class="zh-input sm-field" placeholder="从本笔记发起新任务…" />
-            <div style="display: flex; gap: 6px;">
-              <input v-model="newTaskDueDate" type="date" class="zh-input sm-field" />
-              <button type="button" class="zh-btn-primary sm-btn" @click="createTaskFromHere">创建</button>
+            <div class="side-task-row">
+              <ZhDatePicker v-model="newTaskDueDate" size="sm" align="right" placeholder="截止日期" min-width="0" style="flex: 1;" />
+              <button type="button" class="zh-btn-primary sm-btn" style="flex-shrink: 0;" @click="createTaskFromHere">创建</button>
             </div>
           </div>
         </section>
@@ -836,6 +897,13 @@ function downloadNoteMd() {
 .format-toolbar { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--zh-border); border-bottom: 1px solid var(--zh-border); }
 .fmt-btn { border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-ink-secondary); border-radius: 7px; padding: 4px 10px; font-size: 12px; }
 .fmt-btn:hover { border-color: var(--zh-accent-ring); color: var(--zh-accent-deep); }
+.fmt-btn.active { background: var(--zh-accent-soft); border-color: var(--zh-accent-ring); color: var(--zh-accent-deep); font-weight: 600; }
+.preview-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.editor-body-wrap { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.editor-body-wrap.split-preview-on { grid-template-columns: 1fr 1fr; }
+.live-preview-pane { padding: 14px 16px; border-radius: var(--zh-radius-md); background: var(--zh-field); border: 1px solid var(--zh-border); min-height: 320px; max-height: 540px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.live-preview-label { font-size: 11px; font-weight: 600; color: var(--zh-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.side-task-row { display: flex; align-items: center; gap: 8px; width: 100%; }
 .find-replace-bar { display: flex; gap: 8px; flex-wrap: wrap; }
 .body-textarea { width: 100%; min-height: 320px; padding: 14px; font-family: inherit; font-size: var(--zh-body, 15.5px); line-height: 1.78; resize: vertical; }
 

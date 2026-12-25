@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
+import ZhDatePicker from '../components/ZhDatePicker.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import type { DateRangePreset, ReviewPeriod, ReviewTopic } from '../types'
@@ -334,8 +335,10 @@ function resetFilters() {
     </div>
 
     <div v-if="customPickerOpen" class="inline-popover-bar">
-      <label>开始 <input v-model="draftDateFrom" type="date" class="zh-input sm-input" /></label>
-      <label>结束 <input v-model="draftDateTo" type="date" class="zh-input sm-input" /></label>
+      <span class="muted">开始</span>
+      <ZhDatePicker v-model="draftDateFrom" size="sm" placeholder="起始日期" min-width="136px" />
+      <span class="muted">结束</span>
+      <ZhDatePicker v-model="draftDateTo" size="sm" placeholder="结束日期" min-width="136px" />
       <button type="button" class="zh-btn-primary sm-btn" @click="applyCustomDateRange">应用范围</button>
       <button type="button" class="zh-btn-soft sm-btn" @click="customPickerOpen = false">取消（保留原范围）</button>
       <span v-if="customDateError" class="err-hint">{{ customDateError }}</span>

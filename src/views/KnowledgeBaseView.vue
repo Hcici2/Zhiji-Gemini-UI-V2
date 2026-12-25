@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
+import ZhDatePicker from '../components/ZhDatePicker.vue'
 import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
@@ -141,7 +142,7 @@ const remainingNotesCount = computed(() => Math.max(0, filteredNotes.value.lengt
 function createNewNote() {
   const created = store.saveKnowledgeNote({
     title: '',
-    body: '## 思考记录\n在这里开始写作，支持无标题速记、双向关联与自动草稿保护…',
+    body: '',
     category: activeSlice.value === 'inbox' ? '收集箱' : selectedCategory.value === '全部' ? '收集箱' : selectedCategory.value,
     tags: selectedTag.value ? [selectedTag.value] : [],
     archiveDate: store.todayStr.value
@@ -404,9 +405,9 @@ function resetAllFilters() {
       <div class="filter-row">
         <ZhSelect v-model="selectedCategory" :options="categoryFilterOptions" aria-label="按分类筛选" min-width="128px" />
         <ZhSelect v-model="sortBy" :options="sortOptions" aria-label="排序方式" min-width="124px" />
-        <input v-model="dateFrom" type="date" class="zh-input f-date" title="起始归档日" />
+        <ZhDatePicker v-model="dateFrom" placeholder="起始日期" min-width="136px" />
         <span class="muted">至</span>
-        <input v-model="dateTo" type="date" class="zh-input f-date" title="结束归档日" />
+        <ZhDatePicker v-model="dateTo" placeholder="结束日期" min-width="136px" />
         <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilter = !showSaveFilter">
           <ZhIcon name="bookmark" :size="13" /> 保存筛选
         </button>
@@ -489,7 +490,7 @@ function resetAllFilters() {
       <button type="button" class="zh-btn-soft sm-btn" @click="selectedIds = filteredNotes.map(n => n.id)">全选结果</button>
       <button type="button" class="zh-btn-soft sm-btn" @click="selectedIds = []">清空</button>
       <ZhSelect v-model="batchTargetCat" :options="batchCatOptions" size="sm" min-width="140px" />
-      <input v-model="batchTargetDate" type="date" class="zh-input sm-input" title="移动归档日" />
+      <ZhDatePicker v-model="batchTargetDate" size="sm" placeholder="目标归档日" min-width="134px" />
       <input v-model="batchAppendTag" type="text" class="zh-input sm-input" placeholder="追加标签…" />
       <button type="button" class="zh-btn-primary sm-btn" :disabled="!selectedIds.length" @click="applyBatchUpdate">应用整理</button>
       <button type="button" class="zh-btn-danger sm-btn" :disabled="!selectedIds.length" @click="batchMoveToTrash">移入回收站</button>

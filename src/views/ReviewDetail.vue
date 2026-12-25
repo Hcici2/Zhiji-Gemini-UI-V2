@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ZhDatePicker from '../components/ZhDatePicker.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { formatDurationExact, shiftDateStr } from '../utils/date'
@@ -355,16 +356,18 @@ function confirmDelete() {
           <div class="rail-head-row">
             <h3 class="rail-title">按日回顾快照 · {{ review.date }}</h3>
           </div>
-          <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 8px;">
-            <button type="button" class="export-btn" style="padding: 4px 8px;" title="前一天" @click="jumpReviewByDate(shiftDateStr(review.date, -1))">‹</button>
-            <input
-              type="date"
-              :value="review.date"
-              class="zh-input"
-              style="height: 28px; font-size: 12px; padding: 0 6px; flex: 1;"
-              @change="jumpReviewByDate(($event.target as HTMLInputElement).value)"
+          <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 10px;">
+            <button type="button" class="export-btn" style="padding: 4px 8px; flex: none;" title="前一天" @click="jumpReviewByDate(shiftDateStr(review.date, -1))">‹</button>
+            <ZhDatePicker
+              :model-value="review.date"
+              size="sm"
+              :clearable="false"
+              align="right"
+              min-width="130px"
+              style="flex: 1;"
+              @update:model-value="val => jumpReviewByDate(val)"
             />
-            <button type="button" class="export-btn" style="padding: 4px 8px;" title="后一天" @click="jumpReviewByDate(shiftDateStr(review.date, 1))">›</button>
+            <button type="button" class="export-btn" style="padding: 4px 8px; flex: none;" title="后一天" @click="jumpReviewByDate(shiftDateStr(review.date, 1))">›</button>
           </div>
           <div class="day-snap-row tnum">
             <span>当日有效专注</span>

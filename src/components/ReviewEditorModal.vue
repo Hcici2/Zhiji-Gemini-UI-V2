@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import ZhIcon from './ZhIcon.vue'
 import ZhSelect from './ZhSelect.vue'
+import ZhDatePicker from './ZhDatePicker.vue'
 import { reviewTemplates } from '../services/mock/demoSeedService'
 import { safeClone } from '../services/storageService'
 import { useZhijiStore } from '../store/useZhijiStore'
@@ -495,11 +496,11 @@ function handleKeydown(e: KeyboardEvent) {
         </div>
 
         <div class="modal-body">
-          <!-- 快捷模板栏（支持内置+个人模板、撤回套用、另存为模板） -->
+          <!-- 快捷模板栏 -->
           <div class="template-bar">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-              <span class="field-label">套用或管理复盘模板（已有正文时自动追加，不覆盖原字）</span>
-              <div style="display: flex; gap: 6px; align-items: center;">
+            <div class="tpl-head-row">
+              <span class="field-label">复盘模板</span>
+              <div class="tpl-head-actions">
                 <button
                   v-if="preTemplateSnapshot"
                   type="button"
@@ -513,28 +514,28 @@ function handleKeydown(e: KeyboardEvent) {
                   class="draft-btn"
                   @click="showSaveTplBox = !showSaveTplBox"
                 >
-                  另存为个人模板
+                  另存为模板
                 </button>
-                <button type="button" class="draft-btn" @click="exportCustomTemplatesJson">导出模板</button>
+                <button type="button" class="draft-btn" @click="exportCustomTemplatesJson">导出</button>
                 <label class="draft-btn" style="cursor: pointer;">
-                  导入模板
+                  导入
                   <input type="file" accept=".json" hidden @change="onSelectTemplateImport" />
                 </label>
               </div>
             </div>
-            <div v-if="pendingImportTemplates.length" class="draft-banner" style="margin-top: 6px;">
+            <div v-if="pendingImportTemplates.length" class="draft-banner" style="margin-top: 8px;">
               <span>待导入 {{ pendingImportTemplates.length }} 个模板：{{ pendingImportTemplates.map(t => t.name).join('、') }}</span>
               <div class="draft-banner-btns">
                 <button type="button" class="draft-btn primary" @click="confirmImportTemplates">确认导入</button>
                 <button type="button" class="draft-btn" @click="pendingImportTemplates = []">取消</button>
               </div>
             </div>
-            <div v-if="showSaveTplBox" style="display: flex; gap: 8px; margin-top: 6px;">
+            <div v-if="showSaveTplBox" class="tpl-save-row">
               <input
                 v-model="newTplName"
                 type="text"
                 class="zh-input"
-                style="height: 32px; font-size: 12.5px;"
+                style="flex: 1; height: 32px; font-size: 12.5px;"
                 placeholder="输入个人模板名称…"
                 @keydown.enter.prevent="saveCurrentAsCustomTemplate"
               />
@@ -544,13 +545,12 @@ function handleKeydown(e: KeyboardEvent) {
               <div
                 v-for="tpl in store.allReviewTemplates.value"
                 :key="tpl.id"
-                class="tpl-chip"
-                style="display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer;"
+                class="tpl-chip tpl-card-uniform"
                 @click="applyTemplate(tpl)"
               >
-                <div>
+                <div class="tpl-card-copy">
                   <strong>{{ tpl.name }}{{ tpl.isBuiltin ? '' : '（自建）' }}</strong>
-                  <span style="display: block; font-size: 11px; color: var(--zh-muted); margin-top: 2px;">{{ tpl.period }}</span>
+                  <span>{{ tpl.period }}</span>
                 </div>
                 <button
                   v-if="!tpl.isBuiltin"
@@ -578,7 +578,7 @@ function handleKeydown(e: KeyboardEvent) {
           <div class="meta-row">
             <label class="field-block">
               <span class="field-label">归档日期</span>
-              <input v-model="date" type="date" class="std-input tnum" />
+              <ZhDatePicker v-model="date" :clearable="false" min-width="100%" />
             </label>
             <label class="field-block">
               <span class="field-label">复盘周期</span>
@@ -1145,4 +1145,49 @@ function handleKeydown(e: KeyboardEvent) {
     grid-template-columns: 1fr;
   }
 }
+.tpl-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.tpl-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tpl-save-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tpl-card-uniform {
+  display: flex;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px;
+  text-align: left !important;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+.tpl-card-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+}
+
+.tpl-card-copy span {
+  font-size: 11.5px;
+  color: var(--zh-muted);
+}
+
 </style>

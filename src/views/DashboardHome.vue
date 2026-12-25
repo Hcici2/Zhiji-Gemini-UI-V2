@@ -16,9 +16,20 @@ const initDate = parseLocalDate(store.todayStr.value)
 const calYear = ref(initDate.getFullYear())
 const calMonth = ref(initDate.getMonth() + 1)
 const selectedCalDate = ref(store.todayStr.value)
-const jumpDateInput = ref(store.todayStr.value)
-const showDateJump = ref(false)
+const showMonthPicker = ref(false)
+const pickerYear = ref(initDate.getFullYear())
 const weekdays = ['一', '二', '三', '四', '五', '六', '日']
+
+function openMonthPicker() {
+  pickerYear.value = calYear.value
+  showMonthPicker.value = !showMonthPicker.value
+}
+
+function selectYearMonth(month1Based: number) {
+  calYear.value = pickerYear.value
+  calMonth.value = month1Based
+  showMonthPicker.value = false
+}
 
 // 跨午夜切换月份时若用户停留在原今日月，平滑跟随
 watch(
@@ -97,21 +108,11 @@ function jumpBackToday() {
   calYear.value = d.getFullYear()
   calMonth.value = d.getMonth() + 1
   selectedCalDate.value = store.todayStr.value
-  jumpDateInput.value = store.todayStr.value
-}
-
-function applyDateJump() {
-  if (!jumpDateInput.value) return
-  const d = parseLocalDate(jumpDateInput.value)
-  calYear.value = d.getFullYear()
-  calMonth.value = d.getMonth() + 1
-  selectedCalDate.value = jumpDateInput.value
-  showDateJump.value = false
+  showMonthPicker.value = false
 }
 
 function onClickDay(cell: { key: string; inCurrentMonth: boolean }) {
   selectedCalDate.value = cell.key
-  jumpDateInput.value = cell.key
   if (!cell.inCurrentMonth) {
     const d = parseLocalDate(cell.key)
     calYear.value = d.getFullYear()
@@ -122,7 +123,7 @@ function onClickDay(cell: { key: string; inCurrentMonth: boolean }) {
 function quickCreateNoteForSelectedDay() {
   const created = store.saveKnowledgeNote({
     title: '',
-    body: `记录于 ${selectedCalDate.value} 的快速笔记…`,
+    body: '',
     category: '收集箱',
     tags: ['日历速记'],
     archiveDate: selectedCalDate.value
@@ -295,15 +296,21 @@ const focusFormatted = computed(() => {
             <button type="button" class="cal-step" aria-label="上个月" @click="shiftMonth(-1)">
               <ZhIcon name="chevron-left" :size="15" />
             </button>
-            <h3 class="cal-title tnum">{{ calYear }}.{{ String(calMonth).padStart(2, '0') }}</h3>
+            <button
+              type="button"
+              class="cal-title-btn tnum"
+              :class="{ active: showMonthPicker }"
+              title="点击快速选择年份与月份"
+              @click="openMonthPicker"
+            >
+              <span>{{ calYear }}.{{ String(calMonth).padStart(2, '0') }}</span>
+              <ZhIcon name="chevron-down" :size="13" />
+            </button>
             <button type="button" class="cal-step" aria-label="下个月" @click="shiftMonth(1)">
               <ZhIcon name="chevron-right" :size="15" />
             </button>
           </div>
           <div class="cal-head-right">
-            <button type="button" class="cal-today-btn" title="按日期跳转" @click="showDateJump = !showDateJump">
-              跳转
-            </button>
             <button v-if="!isCurrentTodayMonth || selectedCalDate !== store.todayStr.value" type="button" class="cal-today-btn" @click="jumpBackToday">
               回今天
             </button>
@@ -313,9 +320,29 @@ const focusFormatted = computed(() => {
           </div>
         </div>
 
-        <div v-if="showDateJump" class="cal-jump-bar">
-          <input v-model="jumpDateInput" type="date" class="zh-input cal-jump-input" />
-          <button type="button" class="zh-btn-primary cal-jump-ok" @click="applyDateJump">定位</button>
+        <!-- 一步直达的年月宫格快选器 -->
+        <div v-if="showMonthPicker" class="ym-picker-card">
+          <div class="ym-year-row">
+            <button type="button" class="cal-step" @click="pickerYear -= 1">
+              <ZhIcon name="chevron-left" :size="14" />
+            </button>
+            <strong class="tnum">{{ pickerYear }} 年</strong>
+            <button type="button" class="cal-step" @click="pickerYear += 1">
+              <ZhIcon name="chevron-right" :size="14" />
+            </button>
+          </div>
+          <div class="ym-months-grid tnum">
+            <button
+              v-for="m in 12"
+              :key="m"
+              type="button"
+              class="ym-month-btn"
+              :class="{ active: pickerYear === calYear && m === calMonth }"
+              @click="selectYearMonth(m)"
+            >
+              {{ m }} 月
+            </button>
+          </div>
         </div>
 
         <div class="cal-weekdays">
@@ -1150,6 +1177,73 @@ const focusFormatted = computed(() => {
 
 .inline-conflict-link:hover {
   text-decoration: underline;
+}
+
+.cal-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--zh-ink);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cal-title-btn:hover,
+.cal-title-btn.active {
+  background: var(--zh-accent-soft);
+  border-color: var(--zh-accent-ring);
+  color: var(--zh-accent-deep);
+}
+
+.ym-picker-card {
+  margin-bottom: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--zh-field);
+  border: 1px solid var(--zh-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ym-year-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  color: var(--zh-ink);
+}
+
+.ym-months-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.ym-month-btn {
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--zh-panel);
+  color: var(--zh-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ym-month-btn:hover {
+  border-color: var(--zh-accent-ring);
+  color: var(--zh-ink);
+}
+
+.ym-month-btn.active {
+  background: var(--zh-accent);
+  color: var(--zh-on-accent);
+  font-weight: 700;
 }
 
 .cal-jump-bar {

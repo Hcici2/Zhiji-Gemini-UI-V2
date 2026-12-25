@@ -61,7 +61,7 @@ function quickGoKnowledge() {
   createMenuOpen.value = false
   const created = store.saveKnowledgeNote({
     title: '',
-    body: '## 新笔记\n开始记录你的思考、摘录或观察…',
+    body: '',
     category: '收集箱',
     tags: [],
     archiveDate: store.todayStr.value

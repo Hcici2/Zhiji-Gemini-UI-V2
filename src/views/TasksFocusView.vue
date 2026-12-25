@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
+import ZhDatePicker from '../components/ZhDatePicker.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { formatDurationExact, formatTimeHMS } from '../utils/date'
 import type { TaskPriority } from '../types'
@@ -260,7 +261,7 @@ function bindTaskToFocus(id: string, text: string) {
           <button type="button" class="mini-action-btn" @click="selectedTaskIds = []">清空</button>
           <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('done')">批量完成</button>
           <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('pending')">恢复待办</button>
-          <input v-model="batchDateInput" type="date" class="zh-input batch-date" />
+          <ZhDatePicker v-model="batchDateInput" size="sm" placeholder="改期日期" min-width="134px" />
           <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('reschedule')">改期</button>
           <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('clear-date')">取消日期</button>
         </div>
@@ -285,7 +286,7 @@ function bindTaskToFocus(id: string, text: string) {
           </div>
           <div v-if="showQuickPlanOpts" class="quick-plan-opts">
             <ZhSelect v-model="newTaskPriority" :options="priorityOptions" size="sm" aria-label="优先级" min-width="128px" />
-            <input v-model="newTaskDueDate" type="date" class="zh-input quick-date" aria-label="截止日期" />
+            <ZhDatePicker v-model="newTaskDueDate" size="sm" placeholder="截止日期" min-width="136px" />
             <input v-model.number="newTaskPlannedMin" type="number" min="5" max="240" class="zh-input quick-min" placeholder="预计分钟" aria-label="计划耗时" />
           </div>
         </form>
@@ -397,11 +398,12 @@ function bindTaskToFocus(id: string, text: string) {
               </label>
               <label>
                 <span>截止日期</span>
-                <input
-                  type="date"
-                  :value="task.dueDate ?? ''"
-                  class="zh-input sm-field"
-                  @change="store.updateTask(task.id, task.sourceReviewId, { dueDate: ($event.target as HTMLInputElement).value || undefined })"
+                <ZhDatePicker
+                  :model-value="task.dueDate ?? ''"
+                  size="sm"
+                  placeholder="无截止日"
+                  min-width="100%"
+                  @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { dueDate: val || undefined })"
                 />
               </label>
               <label>
