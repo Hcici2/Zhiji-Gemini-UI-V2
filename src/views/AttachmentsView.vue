@@ -1,0 +1,365 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import ZhIcon from '../components/ZhIcon.vue'
+import EmptyState from '../components/EmptyState.vue'
+import { useZhijiStore } from '../store/useZhijiStore'
+import type { AttachmentFile, AttachmentKind } from '../types'
+
+const store = useZhijiStore()
+
+const keyword = ref('')
+const kindFilter = ref<AttachmentKind | 'all'>('all')
+const linkFilter = ref<'all' | 'linked' | 'orphan'>('all')
+const sortBy = ref<'time' | 'name' | 'size'>('time')
+const displayMode = ref<'grid' | 'list'>('grid')
+const previewItem = ref<AttachmentFile | null>(null)
+const linkTargetNoteId = ref<string>('')
+
+const filteredAttachments = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  const list = store.attachments.value.filter(a => {
+    if (kindFilter.value !== 'all' && a.fileType !== kindFilter.value) return false
+    if (linkFilter.value === 'linked' && a.linkedNoteIds.length === 0) return false
+    if (linkFilter.value === 'orphan' && a.linkedNoteIds.length > 0) return false
+    if (q && !`${a.fileName} ${a.mimeType} ${a.checksum}`.toLowerCase().includes(q)) return false
+    return true
+  })
+  return [...list].sort((a, b) => {
+    if (sortBy.value === 'name') return a.fileName.localeCompare(b.fileName, 'zh-CN')
+    if (sortBy.value === 'size') return b.sizeBytes - a.sizeBytes
+    return b.uploadedAt.localeCompare(a.uploadedAt)
+  })
+})
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+function kindIcon(kind: AttachmentKind) {
+  if (kind === 'image') return 'image'
+  if (kind === 'video') return 'video'
+  if (kind === 'pdf' || kind === 'doc') return 'file-text'
+  return 'file'
+}
+
+function statusLabel(status: AttachmentFile['syncStatus']) {
+  if (status === 'ready') return '原件可用'
+  if (status === 'waiting-wifi') return '等待 Wi-Fi 传输'
+  if (status === 'missing') return '原件缺失'
+  return '校验失败'
+}
+
+function noteTitle(id: string) {
+  const n = store.knowledgeNotes.value.find(item => item.id === id)
+  return n ? store.getNoteDisplayTitle(n) : '已移出笔记'
+}
+
+async function handleUploadFiles(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  for (const f of files) {
+    let kind: AttachmentKind = 'other'
+    if (f.type.startsWith('image/')) kind = 'image'
+    else if (f.type.startsWith('video/')) kind = 'video'
+    else if (f.type === 'application/pdf' || f.name.endsWith('.pdf')) kind = 'pdf'
+    else if (f.type.startsWith('text/') || /\.(md|txt|json)$/i.test(f.name)) kind = 'doc'
+
+    let previewDataUrl: string | undefined
+    let previewText: string | undefined
+    if (kind === 'image' && f.size < 2 * 1024 * 1024) {
+      previewDataUrl = await new Promise<string | undefined>(resolve => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined)
+        reader.onerror = () => resolve(undefined)
+        reader.readAsDataURL(f)
+      })
+    } else if (kind === 'doc' && f.size < 512 * 1024) {
+      previewText = (await f.text()).slice(0, 1200)
+    }
+
+    store.addAttachmentFile({
+      fileName: f.name,
+      fileType: kind,
+      mimeType: f.type || 'application/octet-stream',
+      sizeBytes: f.size,
+      previewDataUrl,
+      previewText
+    })
+  }
+  if (files.length) store.showToast(`已上传 ${files.length} 个附件至当前空间`, 'success')
+  input.value = ''
+}
+
+function downloadAttachment(att: AttachmentFile) {
+  if (att.syncStatus === 'missing') {
+    store.showToast('原件当前缺失，请先从源设备同步或备份恢复', 'error')
+    return
+  }
+  if (att.syncStatus === 'waiting-wifi') {
+    store.showToast('该附件设置为仅 Wi-Fi 传输，尚未下载到本地', 'warning')
+    return
+  }
+  const content = att.previewText ?? `知己附件原件占位导出：${att.fileName} (${att.checksum})`
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = att.fileName
+  a.click()
+  URL.revokeObjectURL(url)
+  store.showToast(`已触发原件获取：${att.fileName}`, 'success')
+}
+
+function bindPreviewToNote() {
+  if (!previewItem.value || !linkTargetNoteId.value) return
+  store.linkAttachmentToNote(previewItem.value.id, linkTargetNoteId.value)
+  linkTargetNoteId.value = ''
+  store.showToast('已关联至目标笔记', 'success')
+}
+
+function handleMoveToTrash(att: AttachmentFile) {
+  const hint = att.linkedNoteIds.length
+    ? `该文件当前被 ${att.linkedNoteIds.length} 篇笔记引用，移入回收站后引用将解除，但仍可在回收站手动恢复。`
+    : '确定将此文件移入附件回收站吗？附件回收站不会自动永久删除。'
+  if (!window.confirm(hint)) return
+  if (previewItem.value?.id === att.id) previewItem.value = null
+  store.moveAttachmentToTrash(att.id)
+  store.showToast('已移入附件回收站', 'info')
+}
+
+function handleCleanupOrphans() {
+  const count = store.orphanAttachmentsCount.value
+  if (count === 0) {
+    store.showToast('当前没有未关联任何笔记的无引用附件', 'info')
+    return
+  }
+  if (!window.confirm(`检测到 ${count} 个无活跃笔记引用的附件，确定全部移入附件回收站吗？（可随时恢复）`)) return
+  const moved = store.cleanupOrphanAttachments()
+  store.showToast(`已将 ${moved} 个未关联附件移入附件回收站`, 'success')
+}
+</script>
+
+<template>
+  <div class="page-att">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">附件管理</h1>
+        <p class="page-subtitle tnum">
+          共 <strong>{{ store.attachments.value.length }}</strong> 个文件 · 未关联 <strong>{{ store.orphanAttachmentsCount.value }}</strong> 个（严格区分移除引用、移入回收站与永久删除）
+        </p>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="zh-btn-soft" @click="handleCleanupOrphans">
+          <ZhIcon name="archive" :size="14" /> 清理无引用 ({{ store.orphanAttachmentsCount.value }})
+        </button>
+        <label class="zh-btn-primary upload-btn">
+          <ZhIcon name="upload" :size="15" />
+          <span>添加本地附件</span>
+          <input type="file" multiple hidden @change="handleUploadFiles" />
+        </label>
+      </div>
+    </header>
+
+    <!-- 筛选栏 -->
+    <section class="zh-card filter-bar">
+      <div class="search-wrap">
+        <ZhIcon name="search" :size="15" />
+        <input v-model="keyword" type="search" placeholder="按文件名、类型或校验标识搜索…" />
+      </div>
+      <select v-model="kindFilter" class="zh-input f-sel">
+        <option value="all">全部类型</option>
+        <option value="image">图片</option>
+        <option value="pdf">PDF 文档</option>
+        <option value="doc">文本 / 文档</option>
+        <option value="video">视频</option>
+        <option value="other">其他文件</option>
+      </select>
+      <select v-model="linkFilter" class="zh-input f-sel">
+        <option value="all">全部关联状态</option>
+        <option value="linked">已关联笔记</option>
+        <option value="orphan">未关联文件</option>
+      </select>
+      <select v-model="sortBy" class="zh-input f-sel">
+        <option value="time">最新上传</option>
+        <option value="name">文件名</option>
+        <option value="size">文件大小</option>
+      </select>
+      <div class="view-switcher">
+        <button type="button" :class="{ active: displayMode === 'grid' }" @click="displayMode = 'grid'">
+          <ZhIcon name="grid" :size="14" />
+        </button>
+        <button type="button" :class="{ active: displayMode === 'list' }" @click="displayMode = 'list'">
+          <ZhIcon name="list" :size="14" />
+        </button>
+      </div>
+    </section>
+
+    <!-- 预览与引用管理抽屉 -->
+    <section v-if="previewItem" class="zh-card preview-panel">
+      <div class="preview-head">
+        <div>
+          <h3>{{ previewItem.fileName }}</h3>
+          <p class="muted tnum">
+            {{ formatSize(previewItem.sizeBytes) }} · {{ previewItem.uploadedAt }} · {{ statusLabel(previewItem.syncStatus) }} · {{ previewItem.checksum }}
+          </p>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="zh-btn-primary sm-btn" @click="downloadAttachment(previewItem)">
+            <ZhIcon name="download" :size="13" /> 获取原件
+          </button>
+          <button type="button" class="zh-btn-soft sm-btn" @click="previewItem = null">关闭预览</button>
+        </div>
+      </div>
+
+      <div class="preview-stage">
+        <img v-if="previewItem.syncStatus === 'ready' && previewItem.previewDataUrl" :src="previewItem.previewDataUrl" :alt="previewItem.fileName" class="preview-img" />
+        <pre v-else-if="previewItem.syncStatus === 'ready' && previewItem.previewText" class="preview-text">{{ previewItem.previewText }}</pre>
+        <div v-else class="preview-fallback">
+          <ZhIcon :name="kindIcon(previewItem.fileType)" :size="26" />
+          <p v-if="previewItem.syncStatus === 'waiting-wifi'">该原件设置为仅 Wi-Fi 传输，尚未到达本机（不报传输成功）。</p>
+          <p v-else-if="previewItem.syncStatus === 'missing'">本地未找到原件文件，可等待跨端同步或从备份恢复。</p>
+          <p v-else>当前文件类型暂不支持内嵌预览（缺少预览不代表文件已损坏，仍可点击“获取原件”）。</p>
+        </div>
+      </div>
+
+      <div class="preview-links">
+        <div class="links-list">
+          <strong>引用该附件的笔记：</strong>
+          <template v-if="previewItem.linkedNoteIds.length">
+            <span v-for="nid in previewItem.linkedNoteIds" :key="nid" class="link-chip">
+              <button type="button" @click="store.openNoteDetail(nid, false)">{{ noteTitle(nid) }}</button>
+              <button type="button" title="仅解除引用（不删文件）" @click="store.unlinkAttachmentFromNote(previewItem.id, nid)">×</button>
+            </span>
+          </template>
+          <span v-else class="muted">
+            当前无活跃引用{{ previewItem.historicalRefNoteTitle ? `（${previewItem.historicalRefNoteTitle}）` : '' }}
+          </span>
+        </div>
+        <div class="link-add">
+          <select v-model="linkTargetNoteId" class="zh-input sm-field">
+            <option value="">关联到已有笔记…</option>
+            <option v-for="n in store.knowledgeNotes.value" :key="n.id" :value="n.id">{{ store.getNoteDisplayTitle(n) }}</option>
+          </select>
+          <button type="button" class="zh-btn-soft sm-btn" :disabled="!linkTargetNoteId" @click="bindPreviewToNote">建立引用</button>
+        </div>
+      </div>
+    </section>
+
+    <EmptyState
+      v-if="filteredAttachments.length === 0"
+      icon="paperclip"
+      title="没有匹配的附件文件"
+      description="你可以上传新的图片、PDF 或文档，或清除当前筛选条件。"
+    >
+      <template #actions>
+        <button type="button" class="zh-btn-soft" @click="keyword = ''; kindFilter = 'all'; linkFilter = 'all'">重置筛选</button>
+      </template>
+    </EmptyState>
+
+    <!-- 网格视图 -->
+    <section v-else-if="displayMode === 'grid'" class="att-grid">
+      <article v-for="att in filteredAttachments" :key="att.id" class="zh-card att-card">
+        <div class="att-thumb" @click="previewItem = att">
+          <img v-if="att.previewDataUrl && att.syncStatus === 'ready'" :src="att.previewDataUrl" :alt="att.fileName" />
+          <div v-else class="thumb-icon">
+            <ZhIcon :name="kindIcon(att.fileType)" :size="28" />
+          </div>
+          <span class="status-badge" :class="att.syncStatus">{{ statusLabel(att.syncStatus) }}</span>
+        </div>
+
+        <div class="att-body">
+          <h3 class="att-name" :title="att.fileName">{{ att.fileName }}</h3>
+          <div class="att-meta tnum">{{ formatSize(att.sizeBytes) }} · {{ att.uploadedAt }}</div>
+          <div class="att-ref">
+            <span v-if="att.linkedNoteIds.length" class="zh-pill zh-pill-green">已关联 {{ att.linkedNoteIds.length }} 篇</span>
+            <span v-else class="zh-pill zh-pill-neutral">未关联</span>
+          </div>
+        </div>
+
+        <div class="att-foot">
+          <button type="button" class="zh-btn-soft sm-btn" @click="previewItem = att">
+            <ZhIcon name="eye" :size="13" /> 预览
+          </button>
+          <button type="button" class="zh-btn-soft sm-btn" @click="downloadAttachment(att)">
+            <ZhIcon name="download" :size="13" /> 获取
+          </button>
+          <button type="button" class="icon-del" title="移入附件回收站" @click="handleMoveToTrash(att)">
+            <ZhIcon name="trash" :size="14" />
+          </button>
+        </div>
+      </article>
+    </section>
+
+    <!-- 列表视图 -->
+    <section v-else class="zh-card att-list">
+      <div v-for="att in filteredAttachments" :key="att.id" class="att-list-row">
+        <ZhIcon :name="kindIcon(att.fileType)" :size="16" />
+        <strong class="att-list-name" @click="previewItem = att">{{ att.fileName }}</strong>
+        <span class="zh-pill zh-pill-neutral tnum">{{ formatSize(att.sizeBytes) }}</span>
+        <span class="status-inline" :class="att.syncStatus">{{ statusLabel(att.syncStatus) }}</span>
+        <span class="muted tnum">{{ att.linkedNoteIds.length ? `${att.linkedNoteIds.length} 篇引用` : '未关联' }}</span>
+        <button type="button" class="zh-btn-soft sm-btn" @click="previewItem = att">详情</button>
+        <button type="button" class="icon-del" @click="handleMoveToTrash(att)"><ZhIcon name="trash" :size="14" /></button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.page-att { display: flex; flex-direction: column; gap: 16px; }
+.page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.page-title { font-size: var(--zh-title-xl); font-weight: 700; color: var(--zh-ink); }
+.page-subtitle { margin-top: 4px; font-size: 13px; color: var(--zh-muted); }
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.upload-btn { cursor: pointer; }
+
+.filter-bar { padding: 12px 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search-wrap { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 36px; border-radius: 10px; border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-muted); }
+.search-wrap input { flex: 1; border: none; outline: none; background: transparent; font-size: 13px; color: var(--zh-ink); }
+.f-sel { height: 36px; width: 130px; font-size: 12.5px; }
+.view-switcher { display: inline-flex; padding: 3px; border-radius: 9px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); }
+.view-switcher button { border: none; background: transparent; padding: 5px 8px; border-radius: 6px; color: var(--zh-muted); }
+.view-switcher button.active { background: var(--zh-accent-soft); color: var(--zh-accent-deep); }
+
+.preview-panel { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.preview-stage { border-radius: 12px; background: var(--zh-panel-soft); border: 1px solid var(--zh-border); padding: 14px; display: flex; justify-content: center; }
+.preview-img { max-width: 100%; max-height: 280px; border-radius: 8px; }
+.preview-text { width: 100%; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.7; color: var(--zh-ink-secondary); }
+.preview-fallback { padding: 24px; text-align: center; color: var(--zh-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }
+.preview-links { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+.links-list, .link-add { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.link-chip { display: inline-flex; align-items: center; border-radius: 999px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-border); overflow: hidden; }
+.link-chip button { border: none; background: transparent; padding: 3px 8px; font-size: 12px; color: var(--zh-accent-deep); }
+
+.att-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.att-card { overflow: hidden; display: flex; flex-direction: column; }
+.att-thumb { position: relative; height: 148px; background: var(--zh-panel-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
+.att-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb-icon { color: var(--zh-accent); }
+.status-badge { position: absolute; right: 8px; top: 8px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--zh-panel); border: 1px solid var(--zh-border); }
+.status-badge.waiting-wifi, .status-inline.waiting-wifi { color: #b45309; }
+.status-badge.missing, .status-inline.missing { color: #dc2626; }
+.status-badge.ready, .status-inline.ready { color: var(--zh-accent-deep); }
+
+.att-body { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+.att-name { font-size: 14px; font-weight: 700; color: var(--zh-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-meta { font-size: 12px; color: var(--zh-muted); }
+.att-foot { margin-top: auto; padding: 10px 16px 14px; border-top: 1px solid var(--zh-border); display: flex; align-items: center; gap: 6px; }
+.icon-del { margin-left: auto; border: none; background: transparent; color: var(--zh-muted); padding: 6px; border-radius: 7px; }
+.icon-del:hover { color: #dc2626; background: rgba(220, 38, 38, 0.08); }
+
+.att-list { padding: 8px 14px; display: flex; flex-direction: column; }
+.att-list-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--zh-border); font-size: 13px; }
+.att-list-row:last-child { border-bottom: none; }
+.att-list-name { flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-inline { font-size: 12px; font-weight: 600; }
+
+.sm-field { height: 32px; font-size: 12px; padding: 0 8px; width: 180px; }
+.sm-btn { height: 30px; padding: 0 10px; font-size: 12px; }
+.muted { font-size: 12px; color: var(--zh-muted); }
+
+@media (max-width: 1100px) { .att-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .att-grid { grid-template-columns: 1fr; } }
+</style>
