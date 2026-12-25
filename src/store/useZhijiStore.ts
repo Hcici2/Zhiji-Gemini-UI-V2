@@ -10,17 +10,24 @@ import type {
   ReviewEntry,
   ReviewPeriod,
   ReviewTopic,
+  TaskPriority,
   ThemeMode,
   TimerMode,
-  UserPreferences
+  UserPreferences,
+  WorkspaceId
 } from '../types'
-import { createDemoSeedData } from '../services/mock/demoSeedService'
+import { createDemoSeedData, reviewTemplates } from '../services/mock/demoSeedService'
 import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
 import {
   calculateStreaks,
+  formatDateTimeShort,
+  formatDurationExact,
   formatLocalDate,
-  getLocalTodayStr
+  getLocalTodayStr,
+  getWeekStartStr,
+  splitSessionSecondsByDate
 } from '../utils/date'
+import { useKnowledgeWorkspace, WORKSPACE_OPTIONS } from './useKnowledgeWorkspace'
 
 const STORAGE_KEY = 'zhiji-workspace-v2'
 const DRAFT_KEY = 'zhiji-editor-draft-v2'
@@ -40,10 +47,21 @@ const defaultPreferences: UserPreferences = {
   theme: 'light',
   readingFontSize: 15.5,
   readingLineHeight: 1.82,
+  readingDensity: 'comfortable',
+  readingMaxWidth: 'standard',
   sidebarCollapsed: false,
   userName: '林木',
-  userSubtitle: '本地资料空间'
+  userSubtitle: '本机资料空间',
+  closeWindowBehavior: 'tray-keep-timer',
+  autoPurgeTrashNotes30d: true,
+  attachmentDirectory: 'D:\\ZhijiData\\attachments',
+  localLockEnabled: false,
+  localLockPasscode: '',
+  autoCheckUpdates: true,
+  autoDownloadUpdates: false
 }
+
+const knowledgeWs = useKnowledgeWorkspace()
 
 function createIdleTimer(): ActiveTimerState {
   return {
@@ -52,10 +70,14 @@ function createIdleTimer(): ActiveTimerState {
     running: false,
     paused: false,
     accumulatedSec: 0,
+    pausedAccumulatedSec: 0,
     segmentStartedAt: null,
+    pauseStartedAt: null,
     sessionStartedAt: null,
     activeTaskText: '整理今日复盘与核心行动项',
-    activeTaskId: null
+    activeTaskId: null,
+    duePromptDismissed: false,
+    deviceLabel: 'Windows 桌面端'
   }
 }
 
@@ -269,23 +291,60 @@ const timerOvertimeSeconds = computed(() => {
 
 const isTimerActive = computed(() => activeTimer.value.running || activeTimer.value.paused)
 
-function startTimer(opts?: { taskText?: string; taskId?: string | null; mode?: TimerMode; targetMinutes?: number }) {
+const isTimerDuePromptVisible = computed(
+  () =>
+    activeTimer.value.mode === 'countdown' &&
+    isTimerActive.value &&
+    timerOvertimeSeconds.value >= 0 &&
+    timerElapsedSeconds.value >= timerTargetSeconds.value &&
+    !activeTimer.value.duePromptDismissed
+)
+
+const timerPausedSeconds = computed(() => {
   const t = activeTimer.value
+  let total = t.pausedAccumulatedSec ?? 0
+  if (t.paused && t.pauseStartedAt) {
+    total += Math.max(0, Math.floor((nowMs.value - t.pauseStartedAt) / 1000))
+  }
+  return total
+})
+
+function startTimer(opts?: {
+  taskText?: string
+  taskId?: string | null
+  mode?: TimerMode
+  targetMinutes?: number
+  forceSwitch?: boolean
+}) {
+  const t = activeTimer.value
+  // 同一资料库仅允许一个活动计时，切换前保护当前计时
+  if ((t.running || t.paused) && opts?.taskId && opts.taskId !== t.activeTaskId && !opts.forceSwitch) {
+    showToast(`当前已有活动计时「${t.activeTaskText}」，请先结束或重置后再切换任务`, 'warning')
+    return false
+  }
   if (opts?.taskText !== undefined) t.activeTaskText = opts.taskText
   if (opts?.taskId !== undefined) t.activeTaskId = opts.taskId
   if (opts?.mode !== undefined && !t.running && !t.paused) t.mode = opts.mode
   if (opts?.targetMinutes !== undefined && !t.running && !t.paused) t.targetMinutes = opts.targetMinutes
 
-  if (t.running) return
+  if (t.running) return true
   const now = Date.now()
   nowMs.value = now
+  if (t.paused && t.pauseStartedAt) {
+    t.pausedAccumulatedSec = (t.pausedAccumulatedSec ?? 0) + Math.max(0, Math.floor((now - t.pauseStartedAt) / 1000))
+    t.pauseStartedAt = null
+  }
   if (!t.sessionStartedAt) {
     t.sessionStartedAt = now
     t.accumulatedSec = 0
+    t.pausedAccumulatedSec = 0
+    t.duePromptDismissed = false
+    t.deviceLabel = 'Windows 桌面端'
   }
   t.segmentStartedAt = now
   t.running = true
   t.paused = false
+  return true
 }
 
 function pauseTimer() {
@@ -297,8 +356,17 @@ function pauseTimer() {
     t.accumulatedSec += Math.max(0, Math.floor((now - t.segmentStartedAt) / 1000))
   }
   t.segmentStartedAt = null
+  t.pauseStartedAt = now
   t.running = false
   t.paused = true
+}
+
+function continueTimerOvertime() {
+  activeTimer.value.duePromptDismissed = true
+  if (!activeTimer.value.running) {
+    startTimer()
+  }
+  showToast('已继续计时，将实时记录超时有效用时', 'info')
 }
 
 function toggleStartOrPauseTimer() {
@@ -318,18 +386,26 @@ function finishTimerSession(markTaskDone = false) {
   const now = Date.now()
   nowMs.value = now
   const effectiveSeconds = timerElapsedSeconds.value
+  const pausedSeconds = timerPausedSeconds.value
   const startedAt = t.sessionStartedAt ?? now
+  const totalSpanSeconds = Math.max(effectiveSeconds + pausedSeconds, Math.floor((now - startedAt) / 1000))
 
   if (effectiveSeconds >= 1) {
+    const matchedTask = t.activeTaskId ? allActions.value.find(a => a.id === t.activeTaskId) : null
     const log: FocusSessionLog = {
       id: 'fs-' + now,
+      taskId: t.activeTaskId,
       date: formatLocalDate(new Date(now)),
       taskText: t.activeTaskText.trim() || '专注工作',
       mode: t.mode,
       startedAt,
       endedAt: now,
       effectiveSeconds,
-      completedTask: markTaskDone
+      pausedSeconds,
+      totalSpanSeconds,
+      plannedMinutes: matchedTask?.plannedMinutes ?? (t.mode === 'countdown' ? t.targetMinutes : undefined),
+      completedTask: markTaskDone,
+      deviceLabel: t.deviceLabel || 'Windows 桌面端'
     }
     focusSessions.value.unshift(log)
   }
@@ -341,16 +417,44 @@ function finishTimerSession(markTaskDone = false) {
   t.running = false
   t.paused = false
   t.accumulatedSec = 0
+  t.pausedAccumulatedSec = 0
   t.segmentStartedAt = null
+  t.pauseStartedAt = null
   t.sessionStartedAt = null
+  t.duePromptDismissed = false
 
-  const mins = Math.max(1, Math.round(effectiveSeconds / 60))
+  const exactLabel = formatDurationExact(effectiveSeconds)
   showToast(
     markTaskDone
-      ? `已结束本次计时（有效 ${mins} 分钟）并标记任务完成`
-      : `已结束本次计时，记录有效用时 ${mins} 分钟`,
+      ? `已结束本次计时（有效 ${exactLabel}）并标记任务完成`
+      : `已结束本次计时，记录有效用时 ${exactLabel}`,
     'success'
   )
+}
+
+function correctFocusSession(sessionId: string, newStartMs: number, newEndMs: number, reason: string): boolean {
+  const target = focusSessions.value.find(s => s.id === sessionId)
+  if (!target) return false
+  const trimmedReason = reason.trim()
+  if (!trimmedReason) {
+    showToast('请填写时间更正原因', 'warning')
+    return false
+  }
+  if (newEndMs <= newStartMs) {
+    showToast('结束时间必须晚于开始时间', 'warning')
+    return false
+  }
+  const spanSec = Math.max(1, Math.floor((newEndMs - newStartMs) / 1000))
+  const pausedSec = Math.min(target.pausedSeconds ?? 0, Math.max(0, spanSec - 1))
+  target.startedAt = newStartMs
+  target.endedAt = newEndMs
+  target.totalSpanSeconds = spanSec
+  target.effectiveSeconds = Math.max(1, spanSec - pausedSec)
+  target.date = formatLocalDate(new Date(newEndMs))
+  target.correctionReason = trimmedReason
+  target.correctedAt = formatDateTimeShort(Date.now())
+  showToast('已保存执行时间更正并保留修改原因', 'success')
+  return true
 }
 
 function resetTimer(minutes?: number, mode?: TimerMode) {
@@ -360,8 +464,11 @@ function resetTimer(minutes?: number, mode?: TimerMode) {
   t.running = false
   t.paused = false
   t.accumulatedSec = 0
+  t.pausedAccumulatedSec = 0
   t.segmentStartedAt = null
+  t.pauseStartedAt = null
   t.sessionStartedAt = null
+  t.duePromptDismissed = false
 }
 
 // ==================== 统一实时派生指标（零硬编码虚假数据） ====================
@@ -420,18 +527,54 @@ const streaks = computed(() =>
   )
 )
 
+/** 按跨日分摊规则计算每日有效专注秒数（暂停不计入） */
+const focusSecondsByDate = computed(() => {
+  const map: Record<string, number> = {}
+  for (const s of focusSessions.value) {
+    const split = splitSessionSecondsByDate(s.startedAt, s.endedAt, s.effectiveSeconds)
+    for (const [dateKey, sec] of Object.entries(split)) {
+      map[dateKey] = (map[dateKey] ?? 0) + sec
+    }
+  }
+  return map
+})
+
 const todayFocusSeconds = computed(() => {
-  const logged = focusSessions.value
-    .filter(s => s.date === todayStr.value)
-    .reduce((sum, s) => sum + s.effectiveSeconds, 0)
+  const logged = focusSecondsByDate.value[todayStr.value] ?? 0
   return logged + (isTimerActive.value ? timerElapsedSeconds.value : 0)
 })
 
+const weekFocusSeconds = computed(() => {
+  const weekStart = getWeekStartStr(todayStr.value)
+  let total = 0
+  for (const [dateKey, sec] of Object.entries(focusSecondsByDate.value)) {
+    if (dateKey >= weekStart && dateKey <= todayStr.value) {
+      total += sec
+    }
+  }
+  return total + (isTimerActive.value ? timerElapsedSeconds.value : 0)
+})
+
+const monthFocusSeconds = computed(() => {
+  const monthPrefix = todayStr.value.slice(0, 7)
+  let total = 0
+  for (const [dateKey, sec] of Object.entries(focusSecondsByDate.value)) {
+    if (dateKey.startsWith(monthPrefix)) {
+      total += sec
+    }
+  }
+  return total + (isTimerActive.value ? timerElapsedSeconds.value : 0)
+})
+
 const todayFocusMinutes = computed(() => Math.floor(todayFocusSeconds.value / 60))
+const weekFocusMinutes = computed(() => Math.floor(weekFocusSeconds.value / 60))
+const monthFocusMinutes = computed(() => Math.floor(monthFocusSeconds.value / 60))
 
 const todayFocusSessionsCount = computed(
   () => focusSessions.value.filter(s => s.date === todayStr.value).length
 )
+
+const allReviewTemplates = computed(() => [...knowledgeWs.customTemplates.value, ...reviewTemplates])
 
 const topicCounts = computed(() => {
   const map: Record<ReviewTopic, number> = {
@@ -592,12 +735,88 @@ function saveReview(entry: ReviewEntry) {
   editorModalOpen.value = false
 }
 
+function openNoteDetail(noteId: string, pushTrail = true) {
+  pageScrollMap.set(activePage.value, window.scrollY)
+  if (activePage.value === 'note-detail' && pushTrail && knowledgeWs.selectedNoteId.value && knowledgeWs.selectedNoteId.value !== noteId) {
+    knowledgeWs.noteNavTrail.value.push(knowledgeWs.selectedNoteId.value)
+  } else if (activePage.value !== 'note-detail') {
+    previousPage.value = activePage.value
+    knowledgeWs.noteNavTrail.value = []
+  }
+  knowledgeWs.selectedNoteId.value = noteId
+  activePage.value = 'note-detail'
+  sidebarMobileOpen.value = false
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function goBackNoteHistory() {
+  const prevId = knowledgeWs.noteNavTrail.value.pop()
+  if (prevId) {
+    knowledgeWs.selectedNoteId.value = prevId
+    return
+  }
+  navigateTo('knowledge')
+}
+
+function switchWorkspaceWithGuard(ws: WorkspaceId) {
+  if (ws === knowledgeWs.currentWorkspace.value) return
+  if (isTimerActive.value) {
+    pauseTimer()
+    showToast('切换空间前已自动暂停当前计时，防止跨空间统计混淆', 'warning')
+  }
+  knowledgeWs.switchWorkspace(ws, todayStr.value)
+  const meta = WORKSPACE_OPTIONS.find(w => w.id === ws)
+  if (meta) {
+    preferences.value.userSubtitle = meta.label
+  }
+  showToast(`已切换至「${meta?.label ?? ws}」，列表、附件与搜索已隔离`, 'info')
+}
+
+function convertReviewToNote(entry: ReviewEntry): boolean {
+  if (knowledgeWs.noteDraftMeta.value && knowledgeWs.noteDraftMeta.value.body.trim()) {
+    showToast('检测到知识库存在未保存的新建草稿，已保护草稿，请先处理后再转换', 'warning')
+    return false
+  }
+  const bodyLines: string[] = []
+  if (entry.insight) bodyLines.push(`> 核心洞察：${entry.insight}`, '')
+  for (const sec of entry.sections) {
+    bodyLines.push(`## ${sec.heading}`, '')
+    for (const p of sec.paragraphs) bodyLines.push(p, '')
+    if (sec.subitems?.length) {
+      for (const sub of sec.subitems) {
+        bodyLines.push(`### ${sub.title}`, sub.body, '')
+      }
+    }
+  }
+  const created = knowledgeWs.saveKnowledgeNote({
+    title: `${entry.title}（复盘转存）`,
+    body: bodyLines.join('\n').trim(),
+    category: entry.topic === '收集箱' ? '收集箱' : '方法沉淀',
+    tags: [...entry.tags, '复盘转笔记'],
+    archiveDate: entry.date,
+    pinned: false
+  })
+  showToast('已独立转为知识库笔记，原复盘记录保持不变', 'success')
+  openNoteDetail(created.id, false)
+  return true
+}
+
 function deleteReview(id: string) {
   const idx = reviews.value.findIndex(r => r.id === id)
   if (idx < 0) return
   dataSourceMode.value = 'user'
-  reviews.value.splice(idx, 1)
-  showToast('已删除该条复盘记录', 'info')
+  const [removed] = reviews.value.splice(idx, 1)
+  knowledgeWs.pushTrashEntry({
+    kind: 'review',
+    originalId: removed.id,
+    title: removed.title,
+    summary: removed.excerpt,
+    sourceLabel: `个人复盘 · ${removed.period}`,
+    relationHint: `含 ${removed.actions.length} 条行动项 · ${removed.tags.length} 个标签`,
+    retentionRule: 'note-policy',
+    payload: safeClone(removed)
+  })
+  showToast('已移入回收站，可随时恢复', 'info')
   if (activePage.value === 'detail') {
     activePage.value = 'reviews'
   }
@@ -645,23 +864,98 @@ function toggleActionItem(actionId: string, reviewId: string | null) {
   }
 }
 
-function addStandaloneTask(text: string, dueDate?: string) {
+function addStandaloneTask(
+  text: string,
+  dueDateOrOpts?:
+    | string
+    | {
+        dueDate?: string
+        dueTime?: string
+        priority?: TaskPriority
+        plannedStart?: string
+        plannedEnd?: string
+        plannedMinutes?: number
+        reminderAt?: string
+        linkedNoteId?: string | null
+        noteDetail?: string
+      }
+) {
   const trimmed = text.trim()
   if (!trimmed) return
   dataSourceMode.value = 'user'
+  const opts = typeof dueDateOrOpts === 'string' ? { dueDate: dueDateOrOpts } : dueDateOrOpts ?? {}
   standaloneTasks.value.unshift({
     id: 'task-' + Date.now(),
     text: trimmed,
     done: false,
-    dueDate: dueDate ?? todayStr.value,
+    priority: opts.priority ?? '普通',
+    dueDate: opts.dueDate ?? todayStr.value,
+    dueTime: opts.dueTime,
+    plannedStart: opts.plannedStart,
+    plannedEnd: opts.plannedEnd,
+    plannedMinutes: opts.plannedMinutes,
+    reminderAt: opts.reminderAt,
+    linkedNoteId: opts.linkedNoteId ?? null,
+    noteDetail: opts.noteDetail,
     completedAt: null
   })
   showToast('已添加到待办列表', 'success')
 }
 
+function updateTask(
+  actionId: string,
+  reviewId: string | null,
+  patch: Partial<ActionItem>
+) {
+  dataSourceMode.value = 'user'
+  const target = reviewId
+    ? reviews.value.find(r => r.id === reviewId)?.actions.find(a => a.id === actionId)
+    : standaloneTasks.value.find(a => a.id === actionId)
+  if (!target) return
+  Object.assign(target, patch)
+  if (patch.done !== undefined) {
+    target.completedAt = patch.done ? todayStr.value : null
+    target.completedTimestamp = patch.done ? Date.now() : null
+  }
+}
+
+function batchUpdateTasks(
+  targets: { id: string; sourceReviewId: string | null }[],
+  patch: Partial<ActionItem>
+) {
+  for (const t of targets) {
+    updateTask(t.id, t.sourceReviewId, patch)
+  }
+  showToast(`已批量更新 ${targets.length} 条任务`, 'success')
+}
+
 function removeStandaloneTask(id: string) {
   dataSourceMode.value = 'user'
-  standaloneTasks.value = standaloneTasks.value.filter(t => t.id !== id)
+  const idx = standaloneTasks.value.findIndex(t => t.id === id)
+  if (idx < 0) return
+  const [removed] = standaloneTasks.value.splice(idx, 1)
+  knowledgeWs.pushTrashEntry({
+    kind: 'task',
+    originalId: removed.id,
+    title: removed.text,
+    summary: removed.dueDate ? `截止 ${removed.dueDate} · 优先级：${removed.priority ?? '普通'}` : '无截止日期',
+    sourceLabel: '待办与专注',
+    relationHint: removed.linkedNoteId ? '关联有知识库来源笔记' : '独立待办任务',
+    retentionRule: 'note-policy',
+    payload: safeClone(removed)
+  })
+  showToast('任务已移入回收站，可随时恢复', 'info')
+}
+
+function restoreTrashEntry(trashId: string) {
+  const item = knowledgeWs.takeTrashItemForRestore(trashId)
+  if (!item) return
+  if (item.kind === 'review') {
+    reviews.value.unshift(safeClone(item.payload as ReviewEntry))
+  } else if (item.kind === 'task') {
+    standaloneTasks.value.unshift(safeClone(item.payload as ActionItem))
+  }
+  showToast(`已恢复「${item.title}」`, 'success')
 }
 
 function reviewToMarkdown(entry: ReviewEntry): string {
@@ -753,6 +1047,7 @@ function clearAllData() {
   reviews.value = []
   standaloneTasks.value = []
   focusSessions.value = []
+  knowledgeWs.clearKnowledgeSpace()
   resetTimer()
   selectedReviewId.value = ''
   clearEditorDraft()
@@ -765,6 +1060,7 @@ function resetDemoData() {
   reviews.value = seed.reviews
   standaloneTasks.value = seed.standaloneTasks
   focusSessions.value = seed.focusSessions
+  knowledgeWs.resetKnowledgeSpace(todayStr.value)
   resetTimer(25, 'countdown')
   selectedReviewId.value = seed.reviews[0]?.id ?? ''
   clearEditorDraft()
@@ -802,7 +1098,9 @@ export function useZhijiStore() {
     timerTargetSeconds,
     timerRemainingSeconds,
     timerOvertimeSeconds,
+    timerPausedSeconds,
     isTimerActive,
+    isTimerDuePromptVisible,
     allActions,
     pendingActionsCount,
     doneActionsCount,
@@ -810,8 +1108,15 @@ export function useZhijiStore() {
     totalWordCount,
     avgWordCount,
     streaks,
+    focusSecondsByDate,
+    todayFocusSeconds,
+    weekFocusSeconds,
+    monthFocusSeconds,
     todayFocusMinutes,
+    weekFocusMinutes,
+    monthFocusMinutes,
     todayFocusSessionsCount,
+    allReviewTemplates,
     topicCounts,
     periodCounts,
     topTags,
@@ -824,6 +1129,10 @@ export function useZhijiStore() {
     toggleSidebarCollapsed,
     navigateTo,
     openReviewDetail,
+    openNoteDetail,
+    goBackNoteHistory,
+    switchWorkspaceWithGuard,
+    convertReviewToNote,
     openNewReviewModal,
     openEditReviewModal,
     saveEditorDraft,
@@ -833,17 +1142,24 @@ export function useZhijiStore() {
     togglePinReview,
     toggleActionItem,
     addStandaloneTask,
+    updateTask,
+    batchUpdateTasks,
     removeStandaloneTask,
+    restoreTrashEntry,
     startTimer,
     pauseTimer,
+    continueTimerOvertime,
     toggleStartOrPauseTimer,
     finishTimerSession,
+    correctFocusSession,
     resetTimer,
     reviewToMarkdown,
     copyMarkdown,
     downloadMarkdown,
     exportAllJsonBackup,
     clearAllData,
-    resetDemoData
+    resetDemoData,
+    // 知识库、网站、附件、回收站与同步状态透出
+    ...knowledgeWs
   }
 }

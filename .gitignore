@@ -8,3 +8,6 @@ Thumbs.db
 *.log
 *.tmp
 *.swp
+*.zip
+releases/
+

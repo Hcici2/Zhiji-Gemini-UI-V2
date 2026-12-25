@@ -14,7 +14,8 @@ export const reviewTemplates: ReviewTemplate[] = [
       { heading: '二、卡点与精力观察', placeholder: '哪个时间段专注度最高？哪里出现了分心或阻力？' },
       { heading: '三、明日最重要一件事', placeholder: '如果明天只完成一件事就能算成功，它会是什么？' }
     ],
-    defaultTags: ['每日复盘', '精力管理']
+    defaultTags: ['每日复盘', '精力管理'],
+    isBuiltin: true
   },
   {
     id: 'tpl-weekly',
@@ -28,7 +29,8 @@ export const reviewTemplates: ReviewTemplate[] = [
       { heading: '二、项目推进与踩坑记录', placeholder: '哪些决策带来了正反馈？踩了什么坑，下次如何规避？' },
       { heading: '三、下周聚焦方向', placeholder: '收敛精力，下周最重要的 3 个推进重点…' }
     ],
-    defaultTags: ['周复盘', '方法论', '认知迭代']
+    defaultTags: ['周复盘', '方法论', '认知迭代'],
+    isBuiltin: true
   },
   {
     id: 'tpl-reading',
@@ -42,7 +44,8 @@ export const reviewTemplates: ReviewTemplate[] = [
       { heading: '二、与我当下的连接', placeholder: '书里的哪个视角可以直接用来解决我现在面临的问题？' },
       { heading: '三、最小行动实验', placeholder: '未来 7 天内，我准备把书里的哪一个小建议落到日常里？' }
     ],
-    defaultTags: ['读书笔记', '知识内化']
+    defaultTags: ['读书笔记', '知识内化'],
+    isBuiltin: true
   },
   {
     id: 'tpl-monthly',
@@ -56,7 +59,8 @@ export const reviewTemplates: ReviewTemplate[] = [
       { heading: '二、高频精力消耗源与修复方式', placeholder: '什么让你持续高能？什么在悄悄消耗你的注意力？' },
       { heading: '三、下月节奏校准', placeholder: '下个月需要停止做、继续做、开始做的三件事…' }
     ],
-    defaultTags: ['月度总结', '目标校准']
+    defaultTags: ['月度总结', '目标校准'],
+    isBuiltin: true
   }
 ]
 
@@ -465,42 +469,113 @@ export function createDemoSeedData(todayStr: string): {
   const reviews = rawReviews.map(computeRealMetrics)
 
   const standaloneTasks: ActionItem[] = [
-    { id: 'task-s1', text: '整理本月读书摘录并补充思维模型标签', done: false, dueDate: shiftDateStr(d0, 1), completedAt: null },
-    { id: 'task-s2', text: '导出一次完整本地 JSON 数据备份', done: true, dueDate: d0, completedAt: d0 },
-    { id: 'task-s3', text: '规划明日上午两个 45 分钟核心深度工作议题', done: false, dueDate: d0, completedAt: null }
+    {
+      id: 'task-s0-observe',
+      text: '核对观测手记暗部噪点并校准镜头参数',
+      done: false,
+      priority: '紧急',
+      dueDate: d0,
+      dueTime: '20:30',
+      plannedStart: '19:30',
+      plannedEnd: '20:15',
+      plannedMinutes: 45,
+      reminderAt: `${d0} 19:20`,
+      linkedNoteId: 'kn-observe-log',
+      noteDetail: '对照手机端离线补记，确认是否需要补充除雾带采购项。',
+      completedAt: null
+    },
+    {
+      id: 'task-s1',
+      text: '整理本月读书摘录并补充思维模型标签',
+      done: false,
+      priority: '重要',
+      dueDate: shiftDateStr(d0, 1),
+      plannedStart: '10:00',
+      plannedEnd: '10:45',
+      plannedMinutes: 45,
+      linkedNoteId: 'kn-reading-index',
+      completedAt: null
+    },
+    {
+      id: 'task-s2',
+      text: '导出一次完整本地 JSON 数据备份',
+      done: true,
+      priority: '普通',
+      dueDate: d0,
+      plannedMinutes: 15,
+      completedAt: d0,
+      completedTimestamp: Date.now() - 2 * 3600 * 1000
+    },
+    {
+      id: 'task-s3',
+      text: '规划明日上午两个 45 分钟核心深度工作议题',
+      done: false,
+      priority: '重要',
+      dueDate: d0,
+      dueTime: '22:00',
+      plannedMinutes: 25,
+      completedAt: null
+    },
+    {
+      id: 'task-s4-overdue',
+      text: '清理上月收集箱中 3 条未分类剪藏',
+      done: false,
+      priority: '普通',
+      dueDate: d2,
+      plannedMinutes: 20,
+      linkedNoteId: 'kn-inbox-1',
+      completedAt: null
+    }
   ]
 
   const now = Date.now()
   const focusSessions: FocusSessionLog[] = [
     {
       id: 'fs-demo-1',
+      taskId: 'task-s0-observe',
       date: d0,
-      taskText: '完成新版导航结构与深浅色主题视觉验收',
+      taskText: '核对观测手记暗部噪点并校准镜头参数',
       mode: 'countdown',
       startedAt: now - 3 * 3600 * 1000,
-      endedAt: now - 3 * 3600 * 1000 + 25 * 60 * 1000,
+      endedAt: now - 3 * 3600 * 1000 + 28 * 60 * 1000,
       effectiveSeconds: 25 * 60,
-      completedTask: false
+      pausedSeconds: 3 * 60,
+      totalSpanSeconds: 28 * 60,
+      plannedMinutes: 45,
+      completedTask: false,
+      deviceLabel: 'Windows 桌面端'
     },
     {
       id: 'fs-demo-2',
+      taskId: 'act-1',
       date: d0,
       taskText: '梳理个人知识体系重构复盘正文',
       mode: 'countdown',
       startedAt: now - 90 * 60 * 1000,
       endedAt: now - 90 * 60 * 1000 + 25 * 60 * 1000,
       effectiveSeconds: 25 * 60,
-      completedTask: false
+      pausedSeconds: 0,
+      totalSpanSeconds: 25 * 60,
+      plannedMinutes: 25,
+      completedTask: false,
+      deviceLabel: 'Windows 桌面端'
     },
     {
       id: 'fs-demo-3',
+      taskId: 'act-d1-1',
       date: d1,
       taskText: '核对日历跨月与闰年边界测试样例',
       mode: 'stopwatch',
       startedAt: now - 26 * 3600 * 1000,
-      endedAt: now - 26 * 3600 * 1000 + 40 * 60 * 1000,
+      endedAt: now - 26 * 3600 * 1000 + 44 * 60 * 1000,
       effectiveSeconds: 40 * 60,
-      completedTask: true
+      pausedSeconds: 4 * 60,
+      totalSpanSeconds: 44 * 60,
+      plannedMinutes: 30,
+      completedTask: true,
+      deviceLabel: 'Windows 桌面端',
+      correctionReason: '补录中途离席接电话 4 分钟暂停区间',
+      correctedAt: `${d1} 20:15`
     }
   ]
 

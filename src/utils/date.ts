@@ -175,3 +175,107 @@ export function estimateReadMinutes(charCount: number): number {
   if (charCount <= 0) return 0
   return Math.max(1, Math.ceil(charCount / 300))
 }
+
+export interface SixWeekCalendarCell {
+  dateStr: string
+  day: number
+  inCurrentMonth: boolean
+  isPrevMonth: boolean
+  isNextMonth: boolean
+}
+
+/**
+ * 构建完整 6 周（42 格）周一至周日月历网格，支持跨月日期浏览与精确日期定位
+ */
+export function buildSixWeekMonthGrid(year: number, month1Based: number): SixWeekCalendarCell[] {
+  const firstOfMonth = new Date(year, month1Based - 1, 1, 12, 0, 0)
+  const startOffset = (firstOfMonth.getDay() + 6) % 7
+  const cursor = new Date(firstOfMonth)
+  cursor.setDate(firstOfMonth.getDate() - startOffset)
+
+  const cells: SixWeekCalendarCell[] = []
+  for (let i = 0; i < 42; i++) {
+    const cy = cursor.getFullYear()
+    const cm = cursor.getMonth() + 1
+    const inCurrentMonth = cy === year && cm === month1Based
+    const isPrevMonth = !inCurrentMonth && (cy < year || (cy === year && cm < month1Based))
+    cells.push({
+      dateStr: formatLocalDate(cursor),
+      day: cursor.getDate(),
+      inCurrentMonth,
+      isPrevMonth,
+      isNextMonth: !inCurrentMonth && !isPrevMonth
+    })
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return cells
+}
+
+/**
+ * 跨日专注时长分摊：将一次计时的有效秒数（排除暂停）按实际起止跨度分摊到对应自然日
+ */
+export function splitSessionSecondsByDate(
+  startedAt: number,
+  endedAt: number,
+  effectiveSeconds: number
+): Record<string, number> {
+  if (effectiveSeconds <= 0) return {}
+  const safeStart = Math.min(startedAt, endedAt)
+  const safeEnd = Math.max(startedAt, endedAt)
+  const startDateStr = formatLocalDate(new Date(safeStart))
+  const endDateStr = formatLocalDate(new Date(safeEnd))
+
+  if (startDateStr === endDateStr || safeEnd === safeStart) {
+    return { [endDateStr]: effectiveSeconds }
+  }
+
+  const totalSpanMs = safeEnd - safeStart
+  const result: Record<string, number> = {}
+  let cursorMs = safeStart
+  let allocated = 0
+
+  while (cursorMs < safeEnd) {
+    const d = new Date(cursorMs)
+    const nextMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0).getTime()
+    const segEnd = Math.min(safeEnd, nextMidnight)
+    const dateKey = formatLocalDate(d)
+    const ratio = (segEnd - cursorMs) / totalSpanMs
+    const sec = segEnd === safeEnd ? Math.max(0, effectiveSeconds - allocated) : Math.round(effectiveSeconds * ratio)
+    result[dateKey] = (result[dateKey] ?? 0) + sec
+    allocated += sec
+    cursorMs = segEnd
+  }
+  return result
+}
+
+export function getWeekStartStr(baseDateStr: string): string {
+  const d = parseLocalDate(baseDateStr)
+  const offset = (d.getDay() + 6) % 7
+  d.setDate(d.getDate() - offset)
+  return formatLocalDate(d)
+}
+
+export function formatDurationExact(totalSec: number): string {
+  const safe = Math.max(0, Math.round(totalSec))
+  const h = Math.floor(safe / 3600)
+  const m = Math.floor((safe % 3600) / 60)
+  const s = safe % 60
+  if (h > 0) return `${h} 小时 ${m} 分 ${s} 秒`
+  if (m === 0) return `${s} 秒`
+  return s === 0 ? `${m} 分钟` : `${m} 分 ${s} 秒`
+}
+
+export function formatDateTimeShort(msOrIso: number | string): string {
+  const d = typeof msOrIso === 'number' ? new Date(msOrIso) : new Date(msOrIso)
+  if (Number.isNaN(d.getTime())) return '—'
+  const datePart = formatLocalDate(d)
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${datePart} ${hh}:${mm}`
+}
+
+export function formatTimeHMS(ms: number): string {
+  const d = new Date(ms)
+  if (Number.isNaN(d.getTime())) return '00:00:00'
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+}

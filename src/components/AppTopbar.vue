@@ -11,6 +11,7 @@ const createWrap = ref<HTMLElement | null>(null)
 const pageMetaMap: Record<NavPage, { group: string; title: string }> = {
   home: { group: '知己空间', title: '总览首页' },
   knowledge: { group: '知识管理', title: '我的知识库' },
+  'note-detail': { group: '知识管理', title: '知识阅读与专注编辑' },
   bookmarks: { group: '知识管理', title: '网站与工具' },
   attachments: { group: '知识管理', title: '附件管理' },
   reviews: { group: '个人成长', title: '个人复盘' },

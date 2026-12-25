@@ -1,0 +1,728 @@
+import { computed, ref, watch } from 'vue'
+import type {
+  AccountSyncState,
+  ActionItem,
+  AttachmentFile,
+  AttachmentKind,
+  KnowledgeNote,
+  LanSyncState,
+  NoteEditorDraft,
+  ReviewEntry,
+  ReviewTemplate,
+  SavedSearchFilter,
+  TrashEntry,
+  TrashObjectKind,
+  WebBookmark,
+  WorkspaceId
+} from '../types'
+import { createKnowledgeSeedData } from '../services/mock/knowledgeSeedService'
+import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
+import { countRealCharacters, estimateReadMinutes, formatDateTimeShort, getLocalTodayStr } from '../utils/date'
+
+const WORKSPACE_META_KEY = 'zhiji-active-workspace-v2'
+const NOTE_DRAFT_PREFIX = 'zhiji-note-draft-v2:'
+const KNOWLEDGE_STORAGE_PREFIX = 'zhiji-knowledge-v2:'
+
+interface PersistedKnowledgeSpace {
+  schemaVersion: 2
+  initialized: boolean
+  categories: string[]
+  knowledgeNotes: KnowledgeNote[]
+  bookmarks: WebBookmark[]
+  attachments: AttachmentFile[]
+  trashItems: TrashEntry[]
+  savedFilters: SavedSearchFilter[]
+  customTemplates: ReviewTemplate[]
+  accountSync: AccountSyncState
+  lanSync: LanSyncState
+}
+
+export const WORKSPACE_OPTIONS: { id: WorkspaceId; label: string; subtitle: string; modeLabel: string }[] = [
+  { id: 'local', label: '本机资料空间', subtitle: '纯本地离线存储 · 不自动上传', modeLabel: '本机模式' },
+  { id: 'account-linmu', label: '林木 · 个人同步账号', subtitle: 'linmu@zhiji.example · 跨端协同原型', modeLabel: '账号空间' },
+  { id: 'account-research', label: '林木 · 课题研究空间', subtitle: 'research@zhiji.example · 独立隔离空间', modeLabel: '账号空间' }
+]
+
+const savedWs = readStorageJson<{ workspace: WorkspaceId }>(WORKSPACE_META_KEY).data?.workspace
+const currentWorkspace = ref<WorkspaceId>(
+  savedWs === 'account-linmu' || savedWs === 'account-research' ? savedWs : 'local'
+)
+
+function loadSpaceData(ws: WorkspaceId, todayStr: string): PersistedKnowledgeSpace {
+  const key = `${KNOWLEDGE_STORAGE_PREFIX}${ws}`
+  const res = readStorageJson<Partial<PersistedKnowledgeSpace>>(key)
+  if (res.data && res.data.initialized === true) {
+    const fallback = createKnowledgeSeedData(todayStr, ws)
+    return {
+      schemaVersion: 2,
+      initialized: true,
+      categories: Array.isArray(res.data.categories) && res.data.categories.length ? res.data.categories : fallback.categories,
+      knowledgeNotes: Array.isArray(res.data.knowledgeNotes) ? res.data.knowledgeNotes : [],
+      bookmarks: Array.isArray(res.data.bookmarks) ? res.data.bookmarks : [],
+      attachments: Array.isArray(res.data.attachments) ? res.data.attachments : [],
+      trashItems: Array.isArray(res.data.trashItems) ? res.data.trashItems : [],
+      savedFilters: Array.isArray(res.data.savedFilters) ? res.data.savedFilters : [],
+      customTemplates: Array.isArray(res.data.customTemplates) ? res.data.customTemplates : [],
+      accountSync: res.data.accountSync ? { ...fallback.accountSync, ...res.data.accountSync } : fallback.accountSync,
+      lanSync: res.data.lanSync ? { ...fallback.lanSync, ...res.data.lanSync } : fallback.lanSync
+    }
+  }
+  const seed = createKnowledgeSeedData(todayStr, ws)
+  const fresh: PersistedKnowledgeSpace = {
+    schemaVersion: 2,
+    initialized: true,
+    categories: seed.categories,
+    knowledgeNotes: seed.knowledgeNotes,
+    bookmarks: seed.bookmarks,
+    attachments: seed.attachments,
+    trashItems: seed.trashItems,
+    savedFilters: seed.savedFilters,
+    customTemplates: [],
+    accountSync: seed.accountSync,
+    lanSync: seed.lanSync
+  }
+  writeStorageJson(key, fresh)
+  return fresh
+}
+
+const initSpace = loadSpaceData(currentWorkspace.value, getLocalTodayStr())
+
+const knowledgeCategories = ref<string[]>(initSpace.categories)
+const knowledgeNotes = ref<KnowledgeNote[]>(initSpace.knowledgeNotes)
+const bookmarks = ref<WebBookmark[]>(initSpace.bookmarks)
+const attachments = ref<AttachmentFile[]>(initSpace.attachments)
+const trashItems = ref<TrashEntry[]>(initSpace.trashItems)
+const savedFilters = ref<SavedSearchFilter[]>(initSpace.savedFilters)
+const customTemplates = ref<ReviewTemplate[]>(initSpace.customTemplates)
+const accountSync = ref<AccountSyncState>(initSpace.accountSync)
+const lanSync = ref<LanSyncState>(initSpace.lanSync)
+
+const selectedNoteId = ref<string>(knowledgeNotes.value[0]?.id ?? '')
+const noteNavTrail = ref<string[]>([])
+const noteDraftMeta = ref<NoteEditorDraft | null>(
+  readStorageJson<NoteEditorDraft>(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`).data
+)
+const lastStorageError = ref<string | null>(null)
+
+function persistKnowledgeSpace(): boolean {
+  const payload: PersistedKnowledgeSpace = {
+    schemaVersion: 2,
+    initialized: true,
+    categories: knowledgeCategories.value,
+    knowledgeNotes: knowledgeNotes.value,
+    bookmarks: bookmarks.value,
+    attachments: attachments.value,
+    trashItems: trashItems.value,
+    savedFilters: savedFilters.value,
+    customTemplates: customTemplates.value,
+    accountSync: accountSync.value,
+    lanSync: lanSync.value
+  }
+  const res = writeStorageJson(`${KNOWLEDGE_STORAGE_PREFIX}${currentWorkspace.value}`, payload)
+  if (!res.ok) {
+    lastStorageError.value = res.errorMessage ?? '知识库空间本地暂存失败'
+    return false
+  }
+  lastStorageError.value = null
+  return true
+}
+
+watch(
+  [knowledgeCategories, knowledgeNotes, bookmarks, attachments, trashItems, savedFilters, customTemplates, accountSync, lanSync],
+  () => {
+    persistKnowledgeSpace()
+  },
+  { deep: true }
+)
+
+const currentWorkspaceInfo = computed(
+  () => WORKSPACE_OPTIONS.find(w => w.id === currentWorkspace.value) ?? WORKSPACE_OPTIONS[0]
+)
+
+const selectedNote = computed(
+  () => knowledgeNotes.value.find(n => n.id === selectedNoteId.value) ?? knowledgeNotes.value[0] ?? null
+)
+
+const inboxNotesCount = computed(() => knowledgeNotes.value.filter(n => n.category === '收集箱').length)
+const pinnedNotesCount = computed(() => knowledgeNotes.value.filter(n => n.pinned).length)
+const conflictNotesCount = computed(() => knowledgeNotes.value.filter(n => !!n.conflict).length)
+const orphanAttachmentsCount = computed(() => attachments.value.filter(a => a.linkedNoteIds.length === 0).length)
+
+function switchWorkspace(ws: WorkspaceId, todayStr: string) {
+  if (ws === currentWorkspace.value) return
+  persistKnowledgeSpace()
+  currentWorkspace.value = ws
+  writeStorageJson(WORKSPACE_META_KEY, { workspace: ws })
+  const next = loadSpaceData(ws, todayStr)
+  knowledgeCategories.value = next.categories
+  knowledgeNotes.value = next.knowledgeNotes
+  bookmarks.value = next.bookmarks
+  attachments.value = next.attachments
+  trashItems.value = next.trashItems
+  savedFilters.value = next.savedFilters
+  customTemplates.value = next.customTemplates
+  accountSync.value = next.accountSync
+  lanSync.value = next.lanSync
+  selectedNoteId.value = next.knowledgeNotes[0]?.id ?? ''
+  noteNavTrail.value = []
+  noteDraftMeta.value = readStorageJson<NoteEditorDraft>(`${NOTE_DRAFT_PREFIX}${ws}`).data
+}
+
+function getNoteDisplayTitle(note: Pick<KnowledgeNote, 'title' | 'body' | 'excerpt'>): string {
+  if (note.title && note.title.trim()) return note.title.trim()
+  const raw = (note.excerpt || note.body || '').replace(/[#>*`\-\n]+/g, ' ').trim()
+  return raw ? `无标题 · ${raw.slice(0, 26)}${raw.length > 26 ? '…' : ''}` : '无标题速记'
+}
+
+function saveNoteDraft(draft: NoteEditorDraft): boolean {
+  noteDraftMeta.value = safeClone(draft)
+  const res = writeStorageJson(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`, draft)
+  return res.ok
+}
+
+function clearNoteDraft() {
+  noteDraftMeta.value = null
+  removeStorageKey(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`)
+}
+
+function saveKnowledgeNote(input: {
+  id?: string | null
+  title: string
+  body: string
+  category: string
+  tags: string[]
+  archiveDate: string
+  pinned?: boolean
+  sourceUrl?: string
+  linkedNoteIds?: string[]
+  attachmentIds?: string[]
+}): KnowledgeNote {
+  const nowStr = formatDateTimeShort(Date.now())
+  const wc = countRealCharacters(`${input.title}${input.body}`)
+  const excerpt = input.body.replace(/[#>*`]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
+  const existing = input.id ? knowledgeNotes.value.find(n => n.id === input.id) : null
+
+  if (!knowledgeCategories.value.includes(input.category)) {
+    knowledgeCategories.value.push(input.category)
+  }
+
+  if (existing) {
+    // 保留旧版本快照
+    const snapshot = {
+      id: 'ver-' + Date.now(),
+      savedAt: existing.updatedAt || nowStr,
+      deviceLabel: 'Windows 桌面端',
+      title: existing.title,
+      body: existing.body,
+      wordCount: existing.wordCount,
+      summary: '保存前自动归档版本'
+    }
+    const updated: KnowledgeNote = {
+      ...safeClone(existing),
+      title: input.title.trim(),
+      body: input.body,
+      excerpt: excerpt || '暂无正文摘要',
+      category: input.category,
+      tags: [...new Set(input.tags.map(t => t.trim()).filter(Boolean))],
+      archiveDate: input.archiveDate,
+      pinned: input.pinned ?? existing.pinned,
+      sourceUrl: input.sourceUrl ?? existing.sourceUrl,
+      linkedNoteIds: input.linkedNoteIds ? [...new Set(input.linkedNoteIds)] : existing.linkedNoteIds,
+      attachmentIds: input.attachmentIds ? [...new Set(input.attachmentIds)] : existing.attachmentIds,
+      updatedAt: nowStr,
+      wordCount: wc,
+      readMinutes: estimateReadMinutes(wc),
+      versions: [snapshot, ...existing.versions].slice(0, 12),
+      syncState: currentWorkspace.value === 'local' ? 'local-only' : 'pending-upload'
+    }
+    const idx = knowledgeNotes.value.findIndex(n => n.id === existing.id)
+    knowledgeNotes.value[idx] = updated
+    syncAttachmentBackLinks(updated.id, updated.attachmentIds)
+    selectedNoteId.value = updated.id
+    if (currentWorkspace.value !== 'local') accountSync.value.pendingChangesCount += 1
+    return updated
+  }
+
+  const created: KnowledgeNote = {
+    id: 'kn-' + Date.now(),
+    title: input.title.trim(),
+    body: input.body,
+    excerpt: excerpt || '暂无正文摘要',
+    category: input.category || '收集箱',
+    tags: [...new Set(input.tags.map(t => t.trim()).filter(Boolean))],
+    pinned: !!input.pinned,
+    archiveDate: input.archiveDate || getLocalTodayStr(),
+    createdAt: nowStr,
+    updatedAt: nowStr,
+    sourceUrl: input.sourceUrl,
+    wordCount: wc,
+    readMinutes: estimateReadMinutes(wc),
+    linkedNoteIds: input.linkedNoteIds ? [...new Set(input.linkedNoteIds)] : [],
+    attachmentIds: input.attachmentIds ? [...new Set(input.attachmentIds)] : [],
+    versions: [],
+    syncState: currentWorkspace.value === 'local' ? 'local-only' : 'pending-upload'
+  }
+  knowledgeNotes.value.unshift(created)
+  syncAttachmentBackLinks(created.id, created.attachmentIds)
+  selectedNoteId.value = created.id
+  if (currentWorkspace.value !== 'local') accountSync.value.pendingChangesCount += 1
+  return created
+}
+
+function syncAttachmentBackLinks(noteId: string, attachmentIds: string[]) {
+  for (const att of attachments.value) {
+    const shouldLink = attachmentIds.includes(att.id)
+    const hasLink = att.linkedNoteIds.includes(noteId)
+    if (shouldLink && !hasLink) {
+      att.linkedNoteIds.push(noteId)
+    } else if (!shouldLink && hasLink) {
+      att.linkedNoteIds = att.linkedNoteIds.filter(id => id !== noteId)
+    }
+  }
+}
+
+function duplicateKnowledgeNote(id: string): KnowledgeNote | null {
+  const src = knowledgeNotes.value.find(n => n.id === id)
+  if (!src) return null
+  const nowStr = formatDateTimeShort(Date.now())
+  const copy: KnowledgeNote = {
+    ...safeClone(src),
+    id: 'kn-' + Date.now(),
+    title: src.title ? `${src.title}（副本）` : '无标题速记（副本）',
+    pinned: false,
+    createdAt: nowStr,
+    updatedAt: nowStr,
+    versions: [],
+    conflict: null
+  }
+  knowledgeNotes.value.unshift(copy)
+  syncAttachmentBackLinks(copy.id, copy.attachmentIds)
+  selectedNoteId.value = copy.id
+  return copy
+}
+
+function togglePinNote(id: string): boolean {
+  const target = knowledgeNotes.value.find(n => n.id === id)
+  if (!target) return false
+  target.pinned = !target.pinned
+  return target.pinned
+}
+
+function linkNotesBidirectional(sourceId: string, targetId: string) {
+  if (sourceId === targetId) return
+  const a = knowledgeNotes.value.find(n => n.id === sourceId)
+  const b = knowledgeNotes.value.find(n => n.id === targetId)
+  if (!a || !b) return
+  if (!a.linkedNoteIds.includes(targetId)) a.linkedNoteIds.push(targetId)
+  if (!b.linkedNoteIds.includes(sourceId)) b.linkedNoteIds.push(sourceId)
+}
+
+function unlinkNotesBidirectional(sourceId: string, targetId: string) {
+  const a = knowledgeNotes.value.find(n => n.id === sourceId)
+  const b = knowledgeNotes.value.find(n => n.id === targetId)
+  if (a) a.linkedNoteIds = a.linkedNoteIds.filter(id => id !== targetId)
+  if (b) b.linkedNoteIds = b.linkedNoteIds.filter(id => id !== sourceId)
+}
+
+function restoreNoteVersion(noteId: string, versionId: string): boolean {
+  const note = knowledgeNotes.value.find(n => n.id === noteId)
+  const ver = note?.versions.find(v => v.id === versionId)
+  if (!note || !ver) return false
+  saveKnowledgeNote({
+    id: note.id,
+    title: ver.title,
+    body: ver.body,
+    category: note.category,
+    tags: note.tags,
+    archiveDate: note.archiveDate,
+    pinned: note.pinned,
+    sourceUrl: note.sourceUrl,
+    linkedNoteIds: note.linkedNoteIds,
+    attachmentIds: note.attachmentIds
+  })
+  return true
+}
+
+function resolveNoteConflict(noteId: string, strategy: 'keep-local' | 'use-remote' | 'merge-both'): boolean {
+  const note = knowledgeNotes.value.find(n => n.id === noteId)
+  if (!note || !note.conflict) return false
+  const c = note.conflict
+  if (strategy === 'use-remote') {
+    note.title = c.remoteTitle
+    note.body = c.remoteBody
+  } else if (strategy === 'merge-both') {
+    note.body = `${note.body}\n\n---\n### 来自「${c.remoteDevice}」的合并补充（${c.detectedAt}）\n${c.remoteBody}`
+  }
+  const wc = countRealCharacters(`${note.title}${note.body}`)
+  note.wordCount = wc
+  note.readMinutes = estimateReadMinutes(wc)
+  note.excerpt = note.body.replace(/[#>*`]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
+  note.conflict = null
+  note.syncState = currentWorkspace.value === 'local' ? 'local-only' : 'synced'
+  note.updatedAt = formatDateTimeShort(Date.now())
+  return true
+}
+
+function batchUpdateNotes(
+  ids: string[],
+  action: { category?: string; archiveDate?: string; appendTag?: string }
+) {
+  const idSet = new Set(ids)
+  if (action.category && !knowledgeCategories.value.includes(action.category)) {
+    knowledgeCategories.value.push(action.category)
+  }
+  for (const n of knowledgeNotes.value) {
+    if (!idSet.has(n.id)) continue
+    if (action.category) n.category = action.category
+    if (action.archiveDate) n.archiveDate = action.archiveDate
+    if (action.appendTag && !n.tags.includes(action.appendTag)) {
+      n.tags.push(action.appendTag)
+    }
+    n.updatedAt = formatDateTimeShort(Date.now())
+  }
+}
+
+function pushTrashEntry(entry: Omit<TrashEntry, 'id' | 'deletedAt' | 'deletedDate'>) {
+  const nowStr = formatDateTimeShort(Date.now())
+  trashItems.value.unshift({
+    ...entry,
+    id: 'tr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    deletedAt: nowStr,
+    deletedDate: getLocalTodayStr()
+  })
+}
+
+function moveNoteToTrash(id: string): KnowledgeNote | null {
+  const idx = knowledgeNotes.value.findIndex(n => n.id === id)
+  if (idx < 0) return null
+  const [removed] = knowledgeNotes.value.splice(idx, 1)
+  pushTrashEntry({
+    kind: 'note',
+    originalId: removed.id,
+    title: getNoteDisplayTitle(removed),
+    summary: removed.excerpt,
+    sourceLabel: `我的知识库 · ${removed.category}`,
+    relationHint: `含 ${removed.tags.length} 个标签 · ${removed.attachmentIds.length} 个附件引用 · ${removed.linkedNoteIds.length} 条关联`,
+    retentionRule: 'note-policy',
+    payload: safeClone(removed)
+  })
+  if (selectedNoteId.value === id) {
+    selectedNoteId.value = knowledgeNotes.value[0]?.id ?? ''
+  }
+  return removed
+}
+
+function moveAttachmentToTrash(id: string): AttachmentFile | null {
+  const idx = attachments.value.findIndex(a => a.id === id)
+  if (idx < 0) return null
+  const [removed] = attachments.value.splice(idx, 1)
+  for (const n of knowledgeNotes.value) {
+    n.attachmentIds = n.attachmentIds.filter(aid => aid !== id)
+  }
+  pushTrashEntry({
+    kind: 'attachment',
+    originalId: removed.id,
+    title: removed.fileName,
+    summary: `${Math.max(1, Math.round(removed.sizeBytes / 1024))} KB · ${removed.mimeType}`,
+    sourceLabel: '附件管理',
+    relationHint: removed.linkedNoteIds.length > 0 ? `移入前曾被 ${removed.linkedNoteIds.length} 篇笔记引用` : '无活跃笔记引用',
+    retentionRule: 'manual-only',
+    payload: safeClone(removed)
+  })
+  return removed
+}
+
+function addAttachmentFile(input: {
+  fileName: string
+  fileType: AttachmentKind
+  mimeType: string
+  sizeBytes: number
+  linkedNoteIds?: string[]
+  previewDataUrl?: string
+  previewText?: string
+}): AttachmentFile {
+  const nowStr = formatDateTimeShort(Date.now())
+  const item: AttachmentFile = {
+    id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+    fileName: input.fileName,
+    fileType: input.fileType,
+    mimeType: input.mimeType,
+    sizeBytes: input.sizeBytes,
+    uploadedAt: nowStr,
+    uploadDate: getLocalTodayStr(),
+    linkedNoteIds: input.linkedNoteIds ? [...new Set(input.linkedNoteIds)] : [],
+    syncStatus: 'ready',
+    previewSupported: input.fileType === 'image' || input.fileType === 'pdf' || input.fileType === 'doc',
+    previewDataUrl: input.previewDataUrl,
+    previewText: input.previewText,
+    checksum: 'sha256:' + Math.random().toString(16).slice(2, 10)
+  }
+  attachments.value.unshift(item)
+  for (const nid of item.linkedNoteIds) {
+    const note = knowledgeNotes.value.find(n => n.id === nid)
+    if (note && !note.attachmentIds.includes(item.id)) {
+      note.attachmentIds.push(item.id)
+    }
+  }
+  return item
+}
+
+function linkAttachmentToNote(attachmentId: string, noteId: string) {
+  const att = attachments.value.find(a => a.id === attachmentId)
+  const note = knowledgeNotes.value.find(n => n.id === noteId)
+  if (!att || !note) return
+  if (!att.linkedNoteIds.includes(noteId)) att.linkedNoteIds.push(noteId)
+  if (!note.attachmentIds.includes(attachmentId)) note.attachmentIds.push(attachmentId)
+}
+
+function unlinkAttachmentFromNote(attachmentId: string, noteId: string) {
+  const att = attachments.value.find(a => a.id === attachmentId)
+  const note = knowledgeNotes.value.find(n => n.id === noteId)
+  if (att) att.linkedNoteIds = att.linkedNoteIds.filter(id => id !== noteId)
+  if (note) note.attachmentIds = note.attachmentIds.filter(id => id !== attachmentId)
+}
+
+function cleanupOrphanAttachments(): number {
+  const orphans = attachments.value.filter(a => a.linkedNoteIds.length === 0)
+  for (const item of orphans) {
+    moveAttachmentToTrash(item.id)
+  }
+  return orphans.length
+}
+
+function saveBookmark(input: Omit<WebBookmark, 'id' | 'createdAt' | 'domain' | 'status'> & { id?: string }): WebBookmark {
+  const trimmedUrl = input.url.trim()
+  let domain = '未填写有效网址'
+  let status: WebBookmark['status'] = 'no-url'
+  if (trimmedUrl) {
+    try {
+      const parsed = new URL(trimmedUrl.startsWith('http') ? trimmedUrl : `https://${trimmedUrl}`)
+      domain = parsed.hostname
+      status = 'valid'
+    } catch {
+      domain = trimmedUrl
+      status = 'broken'
+    }
+  }
+  if (input.id) {
+    const idx = bookmarks.value.findIndex(b => b.id === input.id)
+    if (idx >= 0) {
+      const updated: WebBookmark = {
+        ...bookmarks.value[idx],
+        ...input,
+        url: trimmedUrl,
+        domain,
+        status
+      }
+      bookmarks.value[idx] = updated
+      return updated
+    }
+  }
+  const created: WebBookmark = {
+    id: 'bm-' + Date.now(),
+    name: input.name.trim() || domain,
+    domain,
+    url: trimmedUrl,
+    description: input.description.trim(),
+    noteBody: input.noteBody.trim(),
+    category: input.category || '效率工具',
+    tags: [...new Set(input.tags.map(t => t.trim()).filter(Boolean))],
+    createdAt: getLocalTodayStr(),
+    status,
+    linkedNoteId: input.linkedNoteId ?? null,
+    pinned: !!input.pinned
+  }
+  bookmarks.value.unshift(created)
+  return created
+}
+
+function deleteBookmark(id: string) {
+  bookmarks.value = bookmarks.value.filter(b => b.id !== id)
+}
+
+function togglePinBookmark(id: string) {
+  const target = bookmarks.value.find(b => b.id === id)
+  if (target) target.pinned = !target.pinned
+}
+
+function saveSearchFilter(filter: Omit<SavedSearchFilter, 'id' | 'order'>): SavedSearchFilter {
+  const created: SavedSearchFilter = {
+    ...safeClone(filter),
+    id: 'sf-' + Date.now(),
+    order: savedFilters.value.length + 1
+  }
+  savedFilters.value.unshift(created)
+  return created
+}
+
+function togglePinSavedFilter(id: string) {
+  const target = savedFilters.value.find(f => f.id === id)
+  if (target) target.pinned = !target.pinned
+}
+
+function moveSavedFilterOrder(id: string, delta: -1 | 1) {
+  const idx = savedFilters.value.findIndex(f => f.id === id)
+  const targetIdx = idx + delta
+  if (idx < 0 || targetIdx < 0 || targetIdx >= savedFilters.value.length) return
+  const arr = [...savedFilters.value]
+  const [item] = arr.splice(idx, 1)
+  arr.splice(targetIdx, 0, item)
+  arr.forEach((f, i) => {
+    f.order = i + 1
+  })
+  savedFilters.value = arr
+}
+
+function removeSavedFilter(id: string) {
+  savedFilters.value = savedFilters.value.filter(f => f.id !== id)
+}
+
+function createCategory(name: string): boolean {
+  const trimmed = name.trim()
+  if (!trimmed || knowledgeCategories.value.includes(trimmed)) return false
+  knowledgeCategories.value.push(trimmed)
+  return true
+}
+
+function renameCategory(oldName: string, newName: string): number {
+  const trimmed = newName.trim()
+  if (!trimmed || oldName === '收集箱' || oldName === trimmed) return 0
+  knowledgeCategories.value = knowledgeCategories.value.map(c => (c === oldName ? trimmed : c))
+  let count = 0
+  for (const n of knowledgeNotes.value) {
+    if (n.category === oldName) {
+      n.category = trimmed
+      count += 1
+    }
+  }
+  return count
+}
+
+function permanentlyDeleteTrashItems(ids: string[]) {
+  const set = new Set(ids)
+  trashItems.value = trashItems.value.filter(item => !set.has(item.id))
+}
+
+function takeTrashItemForRestore(id: string): TrashEntry | null {
+  const idx = trashItems.value.findIndex(item => item.id === id)
+  if (idx < 0) return null
+  const [item] = trashItems.value.splice(idx, 1)
+  if (item.kind === 'note') {
+    const note = safeClone(item.payload as KnowledgeNote)
+    knowledgeNotes.value.unshift(note)
+    syncAttachmentBackLinks(note.id, note.attachmentIds)
+  } else if (item.kind === 'attachment') {
+    const att = safeClone(item.payload as AttachmentFile)
+    attachments.value.unshift(att)
+  }
+  return item
+}
+
+function saveCustomTemplate(tpl: Omit<ReviewTemplate, 'id' | 'createdAt' | 'isBuiltin'> & { id?: string }): ReviewTemplate {
+  if (tpl.id) {
+    const idx = customTemplates.value.findIndex(t => t.id === tpl.id)
+    if (idx >= 0) {
+      const updated: ReviewTemplate = { ...customTemplates.value[idx], ...safeClone(tpl), isBuiltin: false }
+      customTemplates.value[idx] = updated
+      return updated
+    }
+  }
+  const created: ReviewTemplate = {
+    ...safeClone(tpl),
+    id: 'tpl-custom-' + Date.now(),
+    isBuiltin: false,
+    createdAt: getLocalTodayStr()
+  }
+  customTemplates.value.unshift(created)
+  return created
+}
+
+function deleteCustomTemplate(id: string) {
+  customTemplates.value = customTemplates.value.filter(t => t.id !== id)
+}
+
+function resetKnowledgeSpace(todayStr: string) {
+  const seed = createKnowledgeSeedData(todayStr, currentWorkspace.value)
+  knowledgeCategories.value = seed.categories
+  knowledgeNotes.value = seed.knowledgeNotes
+  bookmarks.value = seed.bookmarks
+  attachments.value = seed.attachments
+  trashItems.value = seed.trashItems
+  savedFilters.value = seed.savedFilters
+  customTemplates.value = []
+  accountSync.value = seed.accountSync
+  lanSync.value = seed.lanSync
+  selectedNoteId.value = seed.knowledgeNotes[0]?.id ?? ''
+  clearNoteDraft()
+}
+
+function clearKnowledgeSpace() {
+  knowledgeNotes.value = []
+  bookmarks.value = []
+  attachments.value = []
+  trashItems.value = []
+  savedFilters.value = []
+  selectedNoteId.value = ''
+  clearNoteDraft()
+}
+
+export function useKnowledgeWorkspace() {
+  return {
+    currentWorkspace,
+    currentWorkspaceInfo,
+    knowledgeCategories,
+    knowledgeNotes,
+    bookmarks,
+    attachments,
+    trashItems,
+    savedFilters,
+    customTemplates,
+    accountSync,
+    lanSync,
+    selectedNoteId,
+    selectedNote,
+    noteNavTrail,
+    noteDraftMeta,
+    lastStorageError,
+    inboxNotesCount,
+    pinnedNotesCount,
+    conflictNotesCount,
+    orphanAttachmentsCount,
+    switchWorkspace,
+    getNoteDisplayTitle,
+    saveNoteDraft,
+    clearNoteDraft,
+    saveKnowledgeNote,
+    duplicateKnowledgeNote,
+    togglePinNote,
+    linkNotesBidirectional,
+    unlinkNotesBidirectional,
+    restoreNoteVersion,
+    resolveNoteConflict,
+    batchUpdateNotes,
+    pushTrashEntry,
+    moveNoteToTrash,
+    moveAttachmentToTrash,
+    addAttachmentFile,
+    linkAttachmentToNote,
+    unlinkAttachmentFromNote,
+    cleanupOrphanAttachments,
+    saveBookmark,
+    deleteBookmark,
+    togglePinBookmark,
+    saveSearchFilter,
+    togglePinSavedFilter,
+    moveSavedFilterOrder,
+    removeSavedFilter,
+    createCategory,
+    renameCategory,
+    permanentlyDeleteTrashItems,
+    takeTrashItemForRestore,
+    saveCustomTemplate,
+    deleteCustomTemplate,
+    resetKnowledgeSpace,
+    clearKnowledgeSpace
+  }
+}
+
+export type { TrashObjectKind, ReviewEntry, ActionItem }
