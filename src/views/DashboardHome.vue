@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
-import { getDaysInMonth, parseLocalDate } from '../utils/date'
+import { buildSixWeekMonthGrid, parseLocalDate } from '../utils/date'
 import type { ReviewPeriod, ReviewTopic } from '../types'
 
 const store = useZhijiStore()
@@ -15,6 +15,9 @@ const filterOptions: (ReviewPeriod | '全部')[] = ['全部', '日复盘', '周�
 const initDate = parseLocalDate(store.todayStr.value)
 const calYear = ref(initDate.getFullYear())
 const calMonth = ref(initDate.getMonth() + 1)
+const selectedCalDate = ref(store.todayStr.value)
+const jumpDateInput = ref(store.todayStr.value)
+const showDateJump = ref(false)
 const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 // 跨午夜切换月份时若用户停留在原今日月，平滑跟随
@@ -43,50 +46,44 @@ const featuredReview = computed(() => {
   return list[0] ?? null
 })
 
+const notesByArchiveDate = computed(() => {
+  const map = new Map<string, number>()
+  for (const n of store.knowledgeNotes.value) {
+    map.set(n.archiveDate, (map.get(n.archiveDate) ?? 0) + 1)
+  }
+  return map
+})
+
 const calendarCells = computed(() => {
-  const firstDate = new Date(calYear.value, calMonth.value - 1, 1, 12, 0, 0)
-  const startOffset = (firstDate.getDay() + 6) % 7
-  const daysInMonth = getDaysInMonth(calYear.value, calMonth.value)
+  const rawCells = buildSixWeekMonthGrid(calYear.value, calMonth.value)
   const today = store.todayStr.value
-  const cells: {
-    key: string
-    day: number | null
-    level: 0 | 1 | 2 | 3 | 4
-    isToday: boolean
-    isFuture: boolean
-    reviewCount: number
-    reviewId?: string
-  }[] = []
-
-  for (let i = 0; i < startOffset; i++) {
-    cells.push({
-      key: `empty-${i}`,
-      day: null,
-      level: 0,
-      isToday: false,
-      isFuture: false,
-      reviewCount: 0
-    })
-  }
-
-  for (let d = 1; d <= daysInMonth; d++) {
-    const dateStr = `${calYear.value}-${String(calMonth.value).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    const dayReviews = store.reviewsByDate.value.get(dateStr) ?? []
-    cells.push({
-      key: dateStr,
-      day: d,
-      level: store.getDateActivityLevel(dateStr),
-      isToday: dateStr === today,
-      isFuture: dateStr > today,
+  return rawCells.map(c => {
+    const dayReviews = store.reviewsByDate.value.get(c.dateStr) ?? []
+    const noteCount = notesByArchiveDate.value.get(c.dateStr) ?? 0
+    return {
+      key: c.dateStr,
+      day: c.day,
+      inCurrentMonth: c.inCurrentMonth,
+      level: store.getDateActivityLevel(c.dateStr),
+      isToday: c.dateStr === today,
+      isSelected: c.dateStr === selectedCalDate.value,
+      isFuture: c.dateStr > today,
       reviewCount: dayReviews.length,
+      noteCount,
       reviewId: dayReviews[0]?.id
-    })
-  }
-  return cells
+    }
+  })
+})
+
+const selectedDaySummary = computed(() => {
+  const dateStr = selectedCalDate.value
+  const dayReviews = store.reviewsByDate.value.get(dateStr) ?? []
+  const dayNotes = store.knowledgeNotes.value.filter(n => n.archiveDate === dateStr)
+  return { dateStr, dayReviews, dayNotes }
 })
 
 const monthCheckedCount = computed(() =>
-  calendarCells.value.filter(c => c.day !== null && c.reviewCount > 0).length
+  calendarCells.value.filter(c => c.inCurrentMonth && (c.reviewCount > 0 || c.noteCount > 0)).length
 )
 
 function shiftMonth(delta: number) {
@@ -99,15 +96,39 @@ function jumpBackToday() {
   const d = parseLocalDate(store.todayStr.value)
   calYear.value = d.getFullYear()
   calMonth.value = d.getMonth() + 1
+  selectedCalDate.value = store.todayStr.value
+  jumpDateInput.value = store.todayStr.value
 }
 
-function onClickDay(cell: { key: string; day: number | null; reviewId?: string }) {
-  if (!cell.day) return
-  if (cell.reviewId) {
-    store.openReviewDetail(cell.reviewId)
-  } else {
-    store.openNewReviewModal({ date: cell.key })
+function applyDateJump() {
+  if (!jumpDateInput.value) return
+  const d = parseLocalDate(jumpDateInput.value)
+  calYear.value = d.getFullYear()
+  calMonth.value = d.getMonth() + 1
+  selectedCalDate.value = jumpDateInput.value
+  showDateJump.value = false
+}
+
+function onClickDay(cell: { key: string; inCurrentMonth: boolean }) {
+  selectedCalDate.value = cell.key
+  jumpDateInput.value = cell.key
+  if (!cell.inCurrentMonth) {
+    const d = parseLocalDate(cell.key)
+    calYear.value = d.getFullYear()
+    calMonth.value = d.getMonth() + 1
   }
+}
+
+function quickCreateNoteForSelectedDay() {
+  const created = store.saveKnowledgeNote({
+    title: '',
+    body: `记录于 ${selectedCalDate.value} 的快速笔记…`,
+    category: '收集箱',
+    tags: ['日历速记'],
+    archiveDate: selectedCalDate.value
+  })
+  store.showToast(`已在 ${selectedCalDate.value} 创建新知识条目`, 'success')
+  store.openNoteDetail(created.id, false)
 }
 
 const highlightTopics: { topic: ReviewTopic; en: string; icon: 'folder' | 'book' | 'brain' }[] = [
@@ -162,6 +183,46 @@ const focusFormatted = computed(() => {
           @click="homeFilter = period"
         >
           {{ period }}
+        </button>
+      </div>
+    </section>
+
+    <!-- 资料空间真实概况条（明确区分知识库总量与收集箱/置顶视图切片，不重复相加） -->
+    <section class="space-overview-strip" aria-label="当前资料空间概览">
+      <button type="button" class="space-badge-btn" @click="store.navigateTo('account')">
+        <ZhIcon name="layers" :size="14" />
+        <span>{{ store.currentWorkspaceInfo.value.label }}</span>
+      </button>
+      <div class="space-metrics tnum">
+        <button type="button" class="space-metric-chip" @click="store.navigateTo('knowledge')">
+          <ZhIcon name="library" :size="13" />
+          <span>知识库 <strong>{{ store.knowledgeNotes.value.length }}</strong></span>
+        </button>
+        <button type="button" class="space-metric-chip" @click="store.navigateTo('knowledge')">
+          <ZhIcon name="inbox" :size="13" />
+          <span>待整理 <strong>{{ store.inboxNotesCount.value }}</strong></span>
+        </button>
+        <button
+          type="button"
+          class="space-metric-chip"
+          title="置顶属于知识库的视图切片，不与知识库总量重复相加"
+          @click="store.navigateTo('knowledge')"
+        >
+          <ZhIcon name="pin" :size="13" />
+          <span>已置顶 <strong>{{ store.pinnedNotesCount.value }}</strong></span>
+        </button>
+        <button type="button" class="space-metric-chip" @click="store.navigateTo('trash')">
+          <ZhIcon name="trash" :size="13" />
+          <span>回收站 <strong>{{ store.trashItems.value.length }}</strong></span>
+        </button>
+        <button
+          v-if="store.conflictNotesCount.value > 0"
+          type="button"
+          class="space-metric-chip warn"
+          @click="store.navigateTo('knowledge')"
+        >
+          <ZhIcon name="git-merge" :size="13" />
+          <span>待裁决冲突 <strong>{{ store.conflictNotesCount.value }}</strong></span>
         </button>
       </div>
     </section>
@@ -270,7 +331,10 @@ const focusFormatted = computed(() => {
             </button>
           </div>
           <div class="cal-head-right">
-            <button v-if="!isCurrentTodayMonth" type="button" class="cal-today-btn" @click="jumpBackToday">
+            <button type="button" class="cal-today-btn" title="按日期跳转" @click="showDateJump = !showDateJump">
+              跳转
+            </button>
+            <button v-if="!isCurrentTodayMonth || selectedCalDate !== store.todayStr.value" type="button" class="cal-today-btn" @click="jumpBackToday">
               回今天
             </button>
             <span class="streak-pill tnum">
@@ -279,32 +343,79 @@ const focusFormatted = computed(() => {
           </div>
         </div>
 
+        <div v-if="showDateJump" class="cal-jump-bar">
+          <input v-model="jumpDateInput" type="date" class="zh-input cal-jump-input" />
+          <button type="button" class="zh-btn-primary cal-jump-ok" @click="applyDateJump">定位</button>
+        </div>
+
         <div class="cal-weekdays">
           <span v-for="w in weekdays" :key="w">{{ w }}</span>
         </div>
 
         <div class="cal-grid">
-          <template v-for="cell in calendarCells" :key="cell.key">
-            <span v-if="cell.day === null" class="cal-empty" />
+          <button
+            v-for="cell in calendarCells"
+            :key="cell.key"
+            type="button"
+            class="cal-cell tnum"
+            :class="[
+              `lv-${cell.level}`,
+              {
+                'is-outside': !cell.inCurrentMonth,
+                'is-today': cell.isToday,
+                'is-selected': cell.isSelected,
+                'is-future': cell.isFuture,
+                'has-review': cell.reviewCount > 0 || cell.noteCount > 0
+              }
+            ]"
+            :title="`${cell.key}：${cell.reviewCount} 篇复盘，${cell.noteCount} 条知识笔记`"
+            @click="onClickDay(cell)"
+          >
+            <span class="cal-num">{{ cell.day }}</span>
+            <i v-if="cell.reviewCount > 0 || cell.noteCount > 0" class="cal-dot" />
+          </button>
+        </div>
+
+        <!-- 选中日快捷明细与直达入口 -->
+        <div class="cal-selected-box">
+          <div class="cal-selected-head tnum">
+            <strong>{{ selectedDaySummary.dateStr }}</strong>
+            <span>{{ selectedDaySummary.dayReviews.length }} 复盘 · {{ selectedDaySummary.dayNotes.length }} 笔记</span>
+          </div>
+          <div class="cal-selected-actions">
+            <button
+              v-if="selectedDaySummary.dayReviews.length > 0"
+              type="button"
+              class="cal-mini-btn primary"
+              @click="store.openReviewDetail(selectedDaySummary.dayReviews[0].id)"
+            >
+              读当日复盘
+            </button>
             <button
               v-else
               type="button"
-              class="cal-cell tnum"
-              :class="[
-                `lv-${cell.level}`,
-                {
-                  'is-today': cell.isToday,
-                  'is-future': cell.isFuture,
-                  'has-review': cell.reviewCount > 0
-                }
-              ]"
-              :title="cell.reviewCount > 0 ? `${cell.key}：共 ${cell.reviewCount} 篇复盘，点击阅读` : `${cell.key}：点击补写复盘`"
-              @click="onClickDay(cell)"
+              class="cal-mini-btn primary"
+              @click="store.openNewReviewModal({ date: selectedDaySummary.dateStr })"
             >
-              <span class="cal-num">{{ cell.day }}</span>
-              <i v-if="cell.reviewCount > 0" class="cal-dot" />
+              + 当日复盘
             </button>
-          </template>
+            <button
+              v-if="selectedDaySummary.dayNotes.length > 0"
+              type="button"
+              class="cal-mini-btn"
+              @click="store.openNoteDetail(selectedDaySummary.dayNotes[0].id, false)"
+            >
+              读当日笔记
+            </button>
+            <button
+              v-else
+              type="button"
+              class="cal-mini-btn"
+              @click="quickCreateNoteForSelectedDay"
+            >
+              + 当日笔记
+            </button>
+          </div>
         </div>
 
         <div class="cal-legend">
@@ -999,6 +1110,139 @@ const focusFormatted = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--zh-font-mono);
+}
+
+.space-overview-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--zh-panel);
+  border: 1px solid var(--zh-border);
+}
+
+.space-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--zh-accent-border);
+  background: var(--zh-accent-soft);
+  color: var(--zh-accent-deep);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.space-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.space-metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel-soft);
+  color: var(--zh-ink-secondary);
+  font-size: 12px;
+  transition: all 0.16s ease;
+}
+
+.space-metric-chip:hover {
+  border-color: var(--zh-accent-border);
+  color: var(--zh-ink);
+}
+
+.space-metric-chip.warn {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(245, 158, 11, 0.1);
+  color: #b45309;
+}
+
+.cal-jump-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.cal-jump-input {
+  flex: 1;
+  height: 32px;
+  font-size: 12px;
+  padding: 0 10px;
+}
+
+.cal-jump-ok {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.cal-cell.is-outside {
+  opacity: 0.42;
+}
+
+.cal-cell.is-selected {
+  outline: 2px solid var(--zh-accent);
+  outline-offset: -2px;
+}
+
+.cal-selected-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--zh-panel-soft);
+  border: 1px solid var(--zh-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cal-selected-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--zh-ink-secondary);
+}
+
+.cal-selected-head strong {
+  color: var(--zh-ink);
+}
+
+.cal-selected-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cal-mini-btn {
+  flex: 1;
+  min-width: 90px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel);
+  color: var(--zh-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cal-mini-btn.primary {
+  background: var(--zh-accent-soft);
+  border-color: var(--zh-accent-border);
+  color: var(--zh-accent-deep);
 }
 
 @media (max-width: 1220px) {

@@ -45,6 +45,15 @@ const isHydrating = ref(false)
 const showCloseConfirm = ref(false)
 const draftSaveNotice = ref('')
 const recoverableDraft = ref<ReviewEditorDraft | null>(null)
+const preTemplateSnapshot = ref<{
+  title: string
+  period: ReviewPeriod
+  topic: ReviewTopic
+  sections: EditableSection[]
+  tagsInput: string
+} | null>(null)
+const showSaveTplBox = ref(false)
+const newTplName = ref('')
 
 const liveWordCount = computed(() => {
   const parts: string[] = [title.value, insight.value]
@@ -203,19 +212,71 @@ function closeDiscardChanges() {
 }
 
 function applyTemplate(tpl: ReviewTemplate) {
+  preTemplateSnapshot.value = {
+    title: title.value,
+    period: period.value,
+    topic: topic.value,
+    sections: safeClone(sections.value),
+    tagsInput: tagsInput.value
+  }
   period.value = tpl.period
   topic.value = tpl.topic
   if (!title.value.trim()) {
     title.value = `${date.value} ${tpl.name}`
   }
-  sections.value = tpl.sections.map((s, idx) => ({
-    id: `sec-tpl-${idx + 1}`,
+  const hasExistingContent = sections.value.some(s => s.content.trim() || s.subitems.length > 0)
+  const tplSections = tpl.sections.map((s, idx) => ({
+    id: `sec-tpl-${Date.now()}-${idx + 1}`,
     heading: s.heading,
     content: '',
     subitems: []
   }))
-  tagsInput.value = tpl.defaultTags.join('，')
-  store.showToast(`已套用「${tpl.name}」结构模板`, 'info')
+  if (hasExistingContent) {
+    // 保护已有正文：在末尾插入提纲而非覆盖已写文字
+    sections.value = [...sections.value, ...tplSections]
+    store.showToast(`已将「${tpl.name}」提纲追加到末尾（保留原有文字，可一键撤回）`, 'info')
+  } else {
+    sections.value = tplSections
+    store.showToast(`已套用「${tpl.name}」结构模板（可一键撤回）`, 'info')
+  }
+  if (!tagsInput.value.trim()) {
+    tagsInput.value = tpl.defaultTags.join('，')
+  }
+}
+
+function undoTemplateApply() {
+  if (!preTemplateSnapshot.value) return
+  const snap = preTemplateSnapshot.value
+  title.value = snap.title
+  period.value = snap.period
+  topic.value = snap.topic
+  sections.value = safeClone(snap.sections)
+  tagsInput.value = snap.tagsInput
+  preTemplateSnapshot.value = null
+  store.showToast('已撤回模板套用，恢复原有正文结构', 'info')
+}
+
+function saveCurrentAsCustomTemplate() {
+  const name = newTplName.value.trim()
+  if (!name) return
+  store.saveCustomTemplate({
+    name,
+    description: `${period.value} · ${topic.value} 自定义结构模板`,
+    period: period.value,
+    topic: topic.value,
+    insightPlaceholder: insight.value.trim() || '写下本次复盘最核心的一句洞察…',
+    sections: sections.value.map(s => ({
+      heading: s.heading || '未命名章节',
+      placeholder: '在此填写本章节内容…'
+    })),
+    defaultTags: tagsInput.value
+      .split(/[,，\s]+/)
+      .map(t => t.trim())
+      .filter(Boolean)
+  })
+  newTplName.value = ''
+  showSaveTplBox.value = false
+  store.showToast(`已另存个人模板「${name}」（不影响当前正文）`, 'success')
 }
 
 function addAction(event?: KeyboardEvent) {
@@ -391,18 +452,48 @@ function handleKeydown(e: KeyboardEvent) {
         </div>
 
         <div class="modal-body">
-          <!-- 快捷模板栏 -->
-          <div v-if="!store.editingReviewId.value" class="template-bar">
-            <span class="field-label">套用复盘模板</span>
+          <!-- 快捷模板栏（支持内置+个人模板、撤回套用、另存为模板） -->
+          <div class="template-bar">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <span class="field-label">套用或管理复盘模板（已有正文时自动追加，不覆盖原字）</span>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button
+                  v-if="preTemplateSnapshot"
+                  type="button"
+                  class="draft-btn"
+                  @click="undoTemplateApply"
+                >
+                  <ZhIcon name="undo" :size="12" /> 撤回套用
+                </button>
+                <button
+                  type="button"
+                  class="draft-btn"
+                  @click="showSaveTplBox = !showSaveTplBox"
+                >
+                  另存为个人模板
+                </button>
+              </div>
+            </div>
+            <div v-if="showSaveTplBox" style="display: flex; gap: 8px; margin-top: 6px;">
+              <input
+                v-model="newTplName"
+                type="text"
+                class="zh-input"
+                style="height: 32px; font-size: 12.5px;"
+                placeholder="输入个人模板名称…"
+                @keydown.enter.prevent="saveCurrentAsCustomTemplate"
+              />
+              <button type="button" class="draft-btn primary" @click="saveCurrentAsCustomTemplate">保存模板</button>
+            </div>
             <div class="template-chips">
               <button
-                v-for="tpl in reviewTemplates"
+                v-for="tpl in store.allReviewTemplates.value"
                 :key="tpl.id"
                 type="button"
                 class="tpl-chip"
                 @click="applyTemplate(tpl)"
               >
-                <strong>{{ tpl.name }}</strong>
+                <strong>{{ tpl.name }}{{ tpl.isBuiltin ? '' : '（自建）' }}</strong>
                 <span>{{ tpl.period }}</span>
               </button>
             </div>

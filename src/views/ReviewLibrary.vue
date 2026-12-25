@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
-import type { ReviewPeriod, ReviewTopic } from '../types'
+import type { DateRangePreset, ReviewPeriod, ReviewTopic } from '../types'
+import { shiftDateStr } from '../utils/date'
 
 const store = useZhijiStore()
 
@@ -12,17 +13,123 @@ const pageSize = 6
 
 const periodTabs: (ReviewPeriod | '全部')[] = ['全部', '日复盘', '周复盘', '月度总结', '年度复盘']
 const topicOptions: (ReviewTopic | '全部')[] = ['全部', '项目复盘', '读书笔记', '思维模型', '生活实验', '收集箱']
+const datePresets: { key: DateRangePreset; label: string }[] = [
+  { key: 'all', label: '不限日期' },
+  { key: 'today', label: '今天' },
+  { key: '7d', label: '近 7 天' },
+  { key: '30d', label: '近 30 天' },
+  { key: 'month', label: '本月' },
+  { key: 'custom', label: '自定义' }
+]
 
 const filters = store.reviewFilters
+const customPickerOpen = ref(false)
+const draftDateFrom = ref(filters.value.dateFrom || '')
+const draftDateTo = ref(filters.value.dateTo || '')
+const customDateError = ref('')
+const saveFilterName = ref('')
+const showSaveFilterBox = ref(false)
+
+const reviewSavedFilters = computed(() =>
+  [...store.savedFilters.value]
+    .filter(f => f.scope === 'reviews')
+    .sort((a, b) => (a.pinned === b.pinned ? a.order - b.order : a.pinned ? -1 : 1))
+)
+
+function selectDatePreset(preset: DateRangePreset) {
+  if (preset === 'custom') {
+    draftDateFrom.value = filters.value.dateFrom || shiftDateStr(store.todayStr.value, -30)
+    draftDateTo.value = filters.value.dateTo || store.todayStr.value
+    customDateError.value = ''
+    customPickerOpen.value = true
+    return
+  }
+  customPickerOpen.value = false
+  filters.value.datePreset = preset
+  if (preset === 'all') {
+    filters.value.dateFrom = ''
+    filters.value.dateTo = ''
+  } else if (preset === 'today') {
+    filters.value.dateFrom = store.todayStr.value
+    filters.value.dateTo = store.todayStr.value
+  } else if (preset === '7d') {
+    filters.value.dateFrom = shiftDateStr(store.todayStr.value, -6)
+    filters.value.dateTo = store.todayStr.value
+  } else if (preset === '30d') {
+    filters.value.dateFrom = shiftDateStr(store.todayStr.value, -29)
+    filters.value.dateTo = store.todayStr.value
+  } else if (preset === 'month') {
+    filters.value.dateFrom = `${store.todayStr.value.slice(0, 7)}-01`
+    filters.value.dateTo = store.todayStr.value
+  }
+}
+
+function applyCustomDateRange() {
+  if (!draftDateFrom.value || !draftDateTo.value) {
+    customDateError.value = '请同时选择开始与结束日期'
+    return
+  }
+  if (draftDateFrom.value > draftDateTo.value) {
+    customDateError.value = '开始日期不能晚于结束日期，请调整后重试'
+    return
+  }
+  filters.value.datePreset = 'custom'
+  filters.value.dateFrom = draftDateFrom.value
+  filters.value.dateTo = draftDateTo.value
+  customDateError.value = ''
+  customPickerOpen.value = false
+}
+
+function saveCurrentAsFilter() {
+  const name = saveFilterName.value.trim()
+  if (!name) return
+  store.saveSearchFilter({
+    name,
+    scope: 'reviews',
+    keyword: filters.value.keyword,
+    category: filters.value.topic,
+    tags: filters.value.tag ? [filters.value.tag] : [],
+    datePreset: filters.value.datePreset || 'all',
+    dateFrom: filters.value.dateFrom || '',
+    dateTo: filters.value.dateTo || '',
+    sortBy: filters.value.sortBy,
+    pinned: false
+  })
+  saveFilterName.value = ''
+  showSaveFilterBox.value = false
+  store.showToast(`已保存常用筛选「${name}」`, 'success')
+}
+
+function applySavedFilter(id: string) {
+  const f = store.savedFilters.value.find(item => item.id === id)
+  if (!f) return
+  filters.value.keyword = f.keyword
+  filters.value.topic = (topicOptions.includes(f.category as ReviewTopic | '全部') ? f.category : '全部') as ReviewTopic | '全部'
+  filters.value.tag = f.tags[0] || ''
+  filters.value.datePreset = f.datePreset
+  filters.value.dateFrom = f.dateFrom
+  filters.value.dateTo = f.dateTo
+  if (f.sortBy === 'latest' || f.sortBy === 'oldest' || f.sortBy === 'readMinutes' || f.sortBy === 'updated' || f.sortBy === 'title') {
+    filters.value.sortBy = f.sortBy
+  }
+  store.showToast(`已套用筛选「${f.name}」`, 'info')
+}
 
 const filteredReviews = computed(() => {
   const q = filters.value.keyword.trim().toLowerCase()
+  const from = filters.value.dateFrom || ''
+  const to = filters.value.dateTo || ''
   const list = store.reviews.value.filter(r => {
     if (filters.value.topic !== '全部' && r.topic !== filters.value.topic) return false
     if (filters.value.period !== '全部' && r.period !== filters.value.period) return false
     if (filters.value.tag && !r.tags.includes(filters.value.tag)) return false
+    if (from && r.date < from) return false
+    if (to && r.date > to) return false
     if (q) {
-      const hay = `${r.title} ${r.excerpt} ${r.insight} ${r.tags.join(' ')}`.toLowerCase()
+      const sectionText = r.sections
+        .map(s => `${s.heading} ${s.paragraphs.join(' ')} ${(s.subitems ?? []).map(sub => `${sub.title} ${sub.body}`).join(' ')}`)
+        .join(' ')
+      const hay = `${r.title} ${r.excerpt} ${r.insight} ${r.tags.join(' ')} ${sectionText}`.toLowerCase()
       if (!hay.includes(q)) return false
     }
     return true
@@ -32,6 +139,8 @@ const filteredReviews = computed(() => {
     if (a.pinned && !b.pinned) return -1
     if (!a.pinned && b.pinned) return 1
     if (filters.value.sortBy === 'oldest') return a.date.localeCompare(b.date)
+    if (filters.value.sortBy === 'updated') return (b.updatedAt || b.date).localeCompare(a.updatedAt || a.date)
+    if (filters.value.sortBy === 'title') return a.title.localeCompare(b.title, 'zh-CN')
     if (filters.value.sortBy === 'readMinutes') return b.readMinutes - a.readMinutes
     return b.date.localeCompare(a.date)
   })
@@ -79,6 +188,10 @@ function resetFilters() {
   filters.value.period = '全部'
   filters.value.topic = '全部'
   filters.value.tag = ''
+  filters.value.datePreset = 'all'
+  filters.value.dateFrom = ''
+  filters.value.dateTo = ''
+  customPickerOpen.value = false
 }
 </script>
 
@@ -168,6 +281,8 @@ function resetFilters() {
           <select v-model="filters.sortBy">
             <option value="latest">最新发布</option>
             <option value="oldest">最早发布</option>
+            <option value="updated">最近修改</option>
+            <option value="title">标题排序</option>
             <option value="readMinutes">阅读时长</option>
           </select>
         </label>
@@ -177,7 +292,67 @@ function resetFilters() {
             <option v-for="t in topicOptions" :key="t" :value="t">{{ t === '全部' ? '全部主题' : t }}</option>
           </select>
         </label>
+        <button type="button" class="save-filter-trigger" @click="showSaveFilterBox = !showSaveFilterBox">
+          <ZhIcon name="bookmark" :size="13" />
+          <span>保存筛选</span>
+        </button>
       </div>
+    </div>
+
+    <!-- 日期范围与常用筛选条 -->
+    <div class="sub-filter-bar">
+      <div class="date-preset-row">
+        <button
+          v-for="dp in datePresets"
+          :key="dp.key"
+          type="button"
+          class="date-chip"
+          :class="{ active: (filters.datePreset || 'all') === dp.key }"
+          @click="selectDatePreset(dp.key)"
+        >
+          {{ dp.label }}
+        </button>
+        <span v-if="filters.dateFrom || filters.dateTo" class="date-range-badge tnum">
+          {{ filters.dateFrom || '不限' }} ~ {{ filters.dateTo || '不限' }}
+          <button type="button" class="clear-inline-btn" aria-label="清除日期" @click="selectDatePreset('all')">×</button>
+        </span>
+      </div>
+
+      <div v-if="reviewSavedFilters.length" class="saved-filters-row">
+        <span class="saved-label">常用：</span>
+        <div v-for="sf in reviewSavedFilters" :key="sf.id" class="saved-pill">
+          <button type="button" class="saved-apply" @click="applySavedFilter(sf.id)">
+            <ZhIcon v-if="sf.pinned" name="pin" :size="11" />
+            <span>{{ sf.name }}</span>
+          </button>
+          <button type="button" class="saved-act" title="置顶/取消" @click="store.togglePinSavedFilter(sf.id)">
+            <ZhIcon name="pin" :size="11" />
+          </button>
+          <button type="button" class="saved-act" title="移除常用筛选（不删除复盘）" @click="store.removeSavedFilter(sf.id)">
+            <ZhIcon name="close" :size="11" />
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="customPickerOpen" class="inline-popover-bar">
+      <label>开始 <input v-model="draftDateFrom" type="date" class="zh-input sm-input" /></label>
+      <label>结束 <input v-model="draftDateTo" type="date" class="zh-input sm-input" /></label>
+      <button type="button" class="zh-btn-primary sm-btn" @click="applyCustomDateRange">应用范围</button>
+      <button type="button" class="zh-btn-soft sm-btn" @click="customPickerOpen = false">取消（保留原范围）</button>
+      <span v-if="customDateError" class="err-hint">{{ customDateError }}</span>
+    </div>
+
+    <div v-if="showSaveFilterBox" class="inline-popover-bar">
+      <input
+        v-model="saveFilterName"
+        type="text"
+        class="zh-input sm-input wide"
+        placeholder="为当前筛选命名（如：近30天项目复盘）…"
+        @keydown.enter.prevent="saveCurrentAsFilter"
+      />
+      <button type="button" class="zh-btn-primary sm-btn" @click="saveCurrentAsFilter">保存</button>
+      <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilterBox = false">取消</button>
     </div>
 
     <!-- 空状态 -->
@@ -754,6 +929,145 @@ function resetFilters() {
   border-color: var(--zh-accent);
   color: var(--zh-on-accent);
   box-shadow: 0 4px 12px -3px rgba(82, 163, 102, 0.4);
+}
+
+.save-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel);
+  color: var(--zh-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.save-filter-trigger:hover {
+  border-color: var(--zh-accent-border);
+  color: var(--zh-accent-deep);
+}
+
+.sub-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.date-preset-row,
+.saved-filters-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.date-chip {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel);
+  color: var(--zh-ink-secondary);
+  font-size: 12px;
+}
+
+.date-chip.active {
+  background: var(--zh-accent-soft);
+  border-color: var(--zh-accent-border);
+  color: var(--zh-accent-deep);
+  font-weight: 600;
+}
+
+.date-range-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--zh-panel-soft);
+  border: 1px solid var(--zh-border);
+  font-size: 11.5px;
+  color: var(--zh-ink-secondary);
+}
+
+.clear-inline-btn {
+  border: none;
+  background: transparent;
+  color: var(--zh-ink-muted);
+  cursor: pointer;
+}
+
+.saved-label {
+  font-size: 12px;
+  color: var(--zh-ink-muted);
+}
+
+.saved-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel);
+  overflow: hidden;
+}
+
+.saved-apply {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--zh-ink-secondary);
+}
+
+.saved-act {
+  border: none;
+  border-left: 1px solid var(--zh-border);
+  background: transparent;
+  padding: 4px 6px;
+  color: var(--zh-ink-muted);
+}
+
+.inline-popover-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--zh-panel);
+  border: 1px solid var(--zh-border);
+  font-size: 12.5px;
+  color: var(--zh-ink-secondary);
+}
+
+.sm-input {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  width: 150px;
+}
+
+.sm-input.wide {
+  width: 260px;
+}
+
+.sm-btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.err-hint {
+  color: #dc2626;
+  font-size: 12px;
 }
 
 @media (max-width: 1120px) {

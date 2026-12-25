@@ -18,14 +18,43 @@ watch(
   }
 )
 
+const matchedNotes = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return store.knowledgeNotes.value.slice(0, 4)
+  return store.knowledgeNotes.value
+    .filter(n =>
+      `${n.title} ${n.body} ${n.category} ${n.tags.join(' ')}`.toLowerCase().includes(q)
+    )
+    .slice(0, 6)
+})
+
 const matchedReviews = computed(() => {
   const q = query.value.trim().toLowerCase()
-  if (!q) return store.sortedReviews.value.slice(0, 6)
-  return store.sortedReviews.value.filter(r =>
-    `${r.title} ${r.excerpt} ${r.insight} ${r.topic} ${r.period} ${r.tags.join(' ')}`
-      .toLowerCase()
-      .includes(q)
-  )
+  if (!q) return store.sortedReviews.value.slice(0, 4)
+  return store.sortedReviews.value
+    .filter(r => {
+      const secText = r.sections.map(s => `${s.heading} ${s.paragraphs.join(' ')}`).join(' ')
+      return `${r.title} ${r.excerpt} ${r.insight} ${r.topic} ${r.period} ${r.tags.join(' ')} ${secText}`
+        .toLowerCase()
+        .includes(q)
+    })
+    .slice(0, 6)
+})
+
+const matchedBookmarks = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return []
+  return store.bookmarks.value
+    .filter(b => `${b.name} ${b.domain} ${b.description} ${b.tags.join(' ')}`.toLowerCase().includes(q))
+    .slice(0, 4)
+})
+
+const matchedAttachments = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return []
+  return store.attachments.value
+    .filter(a => `${a.fileName} ${a.fileType} ${a.mimeType}`.toLowerCase().includes(q))
+    .slice(0, 4)
 })
 
 const matchedTasks = computed(() => {
@@ -39,6 +68,11 @@ const matchedTasks = computed(() => {
 function openItem(id: string) {
   store.commandSearchOpen.value = false
   store.openReviewDetail(id)
+}
+
+function openNote(id: string) {
+  store.commandSearchOpen.value = false
+  store.openNoteDetail(id, false)
 }
 
 function handleEsc(e: KeyboardEvent) {
@@ -57,45 +91,68 @@ function handleEsc(e: KeyboardEvent) {
             ref="inputEl"
             v-model="query"
             type="text"
-            placeholder="搜索复盘标题、核心洞察、标签或待办任务…"
+            placeholder="搜索知识库、复盘全文、网站工具、附件或待办任务…"
             @keydown.esc="handleEsc"
           />
           <kbd class="zh-kbd">ESC</kbd>
         </div>
 
         <div class="cmd-quick-bar">
+          <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('knowledge')">
+            <ZhIcon name="library" :size="13" /> 我的知识库
+          </button>
           <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.openNewReviewModal()">
             <ZhIcon name="plus" :size="13" /> 写新复盘
-          </button>
-          <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.toggleTheme()">
-            <ZhIcon :name="store.preferences.value.theme === 'light' ? 'moon' : 'sun'" :size="13" /> 切换深浅主题
           </button>
           <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('focus')">
             <ZhIcon name="timer" :size="13" /> 待办与专注
           </button>
-          <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('analytics')">
-            <ZhIcon name="chart" :size="13" /> 成长数据
+          <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('bookmarks')">
+            <ZhIcon name="globe" :size="13" /> 网站与工具
+          </button>
+          <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.toggleTheme()">
+            <ZhIcon :name="store.preferences.value.theme === 'light' ? 'moon' : 'sun'" :size="13" /> 深浅主题
           </button>
         </div>
 
         <div class="cmd-results">
-          <div class="cmd-section-label">
-            {{ query.trim() ? `复盘结果（${matchedReviews.length}）` : '近期复盘与置顶精选' }}
-          </div>
-
-          <button
-            v-for="item in matchedReviews"
-            :key="item.id"
-            type="button"
-            class="cmd-row"
-            @click="openItem(item.id)"
-          >
-            <div class="cmd-row-main">
-              <div class="cmd-row-title">{{ item.title }}</div>
-              <div class="cmd-row-sub tnum">{{ item.topic }} · {{ item.period }} · {{ item.date }}</div>
+          <template v-if="matchedNotes.length">
+            <div class="cmd-section-label">
+              {{ query.trim() ? `知识库结果（${matchedNotes.length}）` : `当前空间知识库（${store.currentWorkspaceInfo.value.label}）` }}
             </div>
-            <span class="cmd-row-arrow"><ZhIcon name="arrow-right" :size="14" /></span>
-          </button>
+            <button
+              v-for="note in matchedNotes"
+              :key="note.id"
+              type="button"
+              class="cmd-row"
+              @click="openNote(note.id)"
+            >
+              <div class="cmd-row-main">
+                <div class="cmd-row-title">{{ store.getNoteDisplayTitle(note) }}</div>
+                <div class="cmd-row-sub tnum">{{ note.category }} · {{ note.archiveDate }} · {{ note.wordCount }} 字</div>
+              </div>
+              <span class="cmd-row-arrow"><ZhIcon name="library" :size="14" /></span>
+            </button>
+          </template>
+
+          <template v-if="matchedReviews.length">
+            <div class="cmd-section-label">
+              {{ query.trim() ? `复盘结果（${matchedReviews.length}）` : '近期复盘与置顶精选' }}
+            </div>
+            <button
+              v-for="item in matchedReviews"
+              :key="item.id"
+              type="button"
+              class="cmd-row"
+              @click="openItem(item.id)"
+            >
+              <div class="cmd-row-main">
+                <div class="cmd-row-title">{{ item.title }}</div>
+                <div class="cmd-row-sub tnum">{{ item.topic }} · {{ item.period }} · {{ item.date }}</div>
+              </div>
+              <span class="cmd-row-arrow"><ZhIcon name="arrow-right" :size="14" /></span>
+            </button>
+          </template>
 
           <template v-if="matchedTasks.length">
             <div class="cmd-section-label">相关待办任务（{{ matchedTasks.length }}）</div>
@@ -114,8 +171,45 @@ function handleEsc(e: KeyboardEvent) {
             </button>
           </template>
 
-          <div v-if="matchedReviews.length === 0 && matchedTasks.length === 0" class="cmd-empty">
-            没有找到包含「{{ query }}」的复盘或待办记录
+          <template v-if="matchedBookmarks.length">
+            <div class="cmd-section-label">网站与工具（{{ matchedBookmarks.length }}）</div>
+            <button
+              v-for="bm in matchedBookmarks"
+              :key="bm.id"
+              type="button"
+              class="cmd-row"
+              @click="store.commandSearchOpen.value = false; store.navigateTo('bookmarks')"
+            >
+              <div class="cmd-row-main">
+                <div class="cmd-row-title">{{ bm.name }}</div>
+                <div class="cmd-row-sub">{{ bm.domain }} · {{ bm.category }}</div>
+              </div>
+              <span class="cmd-row-arrow"><ZhIcon name="globe" :size="14" /></span>
+            </button>
+          </template>
+
+          <template v-if="matchedAttachments.length">
+            <div class="cmd-section-label">附件文件（{{ matchedAttachments.length }}）</div>
+            <button
+              v-for="att in matchedAttachments"
+              :key="att.id"
+              type="button"
+              class="cmd-row"
+              @click="store.commandSearchOpen.value = false; store.navigateTo('attachments')"
+            >
+              <div class="cmd-row-main">
+                <div class="cmd-row-title">{{ att.fileName }}</div>
+                <div class="cmd-row-sub">{{ att.fileType }} · {{ att.uploadedAt }}</div>
+              </div>
+              <span class="cmd-row-arrow"><ZhIcon name="paperclip" :size="14" /></span>
+            </button>
+          </template>
+
+          <div
+            v-if="matchedNotes.length === 0 && matchedReviews.length === 0 && matchedTasks.length === 0 && matchedBookmarks.length === 0 && matchedAttachments.length === 0"
+            class="cmd-empty"
+          >
+            没有找到包含「{{ query }}」的记录，可清除关键词重试
           </div>
         </div>
       </div>

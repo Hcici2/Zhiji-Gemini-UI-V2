@@ -3,11 +3,61 @@ import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { formatDurationExact } from '../utils/date'
 
 const store = useZhijiStore()
 
 const review = computed(() => store.selectedReview.value)
 const activeSectionId = ref<string>('')
+const findQuery = ref('')
+
+const currentIdx = computed(() =>
+  review.value ? store.sortedReviews.value.findIndex(r => r.id === review.value!.id) : -1
+)
+const prevReview = computed(() =>
+  currentIdx.value > 0 ? store.sortedReviews.value[currentIdx.value - 1] : null
+)
+const nextReview = computed(() =>
+  currentIdx.value >= 0 && currentIdx.value < store.sortedReviews.value.length - 1
+    ? store.sortedReviews.value[currentIdx.value + 1]
+    : null
+)
+
+const findMatchCount = computed(() => {
+  const q = findQuery.value.trim().toLowerCase()
+  if (!q || !review.value) return 0
+  const text = store.reviewToMarkdown(review.value).toLowerCase()
+  return text.split(q).length - 1
+})
+
+const sameDayFocusSec = computed(() =>
+  review.value ? store.focusSecondsByDate.value[review.value.date] ?? 0 : 0
+)
+
+const sameDayNotes = computed(() =>
+  review.value ? store.knowledgeNotes.value.filter(n => n.archiveDate === review.value!.date) : []
+)
+
+const sameDayTasks = computed(() =>
+  review.value
+    ? store.allActions.value.filter(
+        a => a.completedAt === review.value!.date || a.dueDate === review.value!.date
+      )
+    : []
+)
+
+function downloadPlainText() {
+  if (!review.value) return
+  const plain = store.reviewToMarkdown(review.value).replace(/[#>*`]/g, '')
+  const blob = new Blob([plain], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${review.value.date}-${review.value.slug}.txt`
+  a.click()
+  URL.revokeObjectURL(url)
+  store.showToast(`已导出纯文本 ${review.value.date}-${review.value.slug}.txt`, 'success')
+}
 
 const tocItems = computed(() => {
   if (!review.value) return []
@@ -95,6 +145,15 @@ function confirmDelete() {
       </div>
 
       <div class="topbar-actions">
+        <div class="detail-find-box">
+          <ZhIcon name="search" :size="13" />
+          <input v-model="findQuery" type="search" placeholder="正文查找…" aria-label="在正文查找" />
+          <span v-if="findQuery.trim()" class="find-badge tnum">{{ findMatchCount }} 处</span>
+        </div>
+        <button type="button" class="zh-btn-soft" @click="store.convertReviewToNote(review)">
+          <ZhIcon name="library" :size="14" />
+          <span>转为笔记</span>
+        </button>
         <button type="button" class="zh-btn-soft" @click="store.openEditReviewModal(review.id)">
           <ZhIcon name="pen" :size="14" />
           <span>编辑复盘</span>
@@ -197,9 +256,32 @@ function confirmDelete() {
 
           <button type="button" class="delete-link" @click="confirmDelete">
             <ZhIcon name="trash" :size="14" />
-            <span>删除此复盘</span>
+            <span>移入回收站</span>
           </button>
         </footer>
+
+        <!-- 前后篇阅读切换 -->
+        <nav v-if="prevReview || nextReview" class="prev-next-bar" aria-label="前后篇复盘">
+          <button
+            v-if="prevReview"
+            type="button"
+            class="pn-btn"
+            @click="store.openReviewDetail(prevReview.id)"
+          >
+            <ZhIcon name="chevron-left" :size="15" />
+            <span class="pn-text"><em>上一篇</em><strong>{{ prevReview.title }}</strong></span>
+          </button>
+          <span v-else />
+          <button
+            v-if="nextReview"
+            type="button"
+            class="pn-btn right"
+            @click="store.openReviewDetail(nextReview.id)"
+          >
+            <span class="pn-text"><em>下一篇</em><strong>{{ nextReview.title }}</strong></span>
+            <ZhIcon name="chevron-right" :size="15" />
+          </button>
+        </nav>
       </article>
 
       <!-- 右侧：粘性工具栏 -->
@@ -258,10 +340,36 @@ function confirmDelete() {
           </div>
         </section>
 
+        <section class="zh-card rail-card">
+          <div class="rail-head-row">
+            <h3 class="rail-title">当日回顾快照 · {{ review.date }}</h3>
+          </div>
+          <div class="day-snap-row tnum">
+            <span>当日有效专注</span>
+            <strong>{{ sameDayFocusSec > 0 ? formatDurationExact(sameDayFocusSec) : '暂无计时' }}</strong>
+          </div>
+          <div class="day-snap-row tnum">
+            <span>当日任务关联</span>
+            <strong>{{ sameDayTasks.filter(t => t.done).length }}/{{ sameDayTasks.length }} 已完成</strong>
+          </div>
+          <div v-if="sameDayNotes.length" class="linked-list" style="margin-top: 8px">
+            <button
+              v-for="kn in sameDayNotes"
+              :key="kn.id"
+              type="button"
+              class="linked-note-item"
+              @click="store.openNoteDetail(kn.id, false)"
+            >
+              <ZhIcon name="library" :size="13" />
+              <span>{{ store.getNoteDisplayTitle(kn) }}</span>
+            </button>
+          </div>
+        </section>
+
         <section class="zh-card rail-card export-lavender-card">
           <h3 class="rail-title">导出与双链 · Export</h3>
           <p class="export-desc">
-            支持一键复制 Markdown 或导出本地 `.md` 文件，便于归档与二次整理。
+            支持复制 Markdown、导出 `.md` / 纯文本 `.txt` 或转为独立知识库笔记。
           </p>
 
           <button type="button" class="slug-box" @click="copyShareLink">
@@ -272,11 +380,15 @@ function confirmDelete() {
           <div class="export-btns">
             <button type="button" class="export-btn primary" @click="store.copyMarkdown(review)">
               <ZhIcon name="copy" :size="14" />
-              <span>复制 Markdown</span>
+              <span>复制 MD</span>
             </button>
             <button type="button" class="export-btn" @click="store.downloadMarkdown(review)">
               <ZhIcon name="download" :size="14" />
               <span>导出 .md</span>
+            </button>
+            <button type="button" class="export-btn" @click="downloadPlainText">
+              <ZhIcon name="file-text" :size="14" />
+              <span>导出 .txt</span>
             </button>
           </div>
         </section>
@@ -768,6 +880,99 @@ function confirmDelete() {
   background: var(--zh-accent);
   border-color: var(--zh-accent);
   color: var(--zh-on-accent);
+}
+
+.detail-find-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel);
+  color: var(--zh-ink-muted);
+}
+
+.detail-find-box input {
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 120px;
+  font-size: 12.5px;
+  color: var(--zh-ink);
+}
+
+.find-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--zh-accent-soft);
+  color: var(--zh-accent-deep);
+}
+
+.prev-next-bar {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--zh-border);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.pn-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel-soft);
+  color: var(--zh-ink);
+  text-align: left;
+}
+
+.pn-btn.right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.pn-btn:hover {
+  border-color: var(--zh-accent-border);
+}
+
+.pn-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pn-text em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--zh-ink-muted);
+}
+
+.pn-text strong {
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-snap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--zh-ink-secondary);
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--zh-border);
+}
+
+.day-snap-row strong {
+  color: var(--zh-ink);
 }
 
 @media (max-width: 1080px) {
