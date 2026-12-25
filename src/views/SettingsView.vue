@@ -1,8 +1,105 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 
 const store = useZhijiStore()
+
+const importQueue = ref<{ name: string; content: string }[]>([])
+const passcodeInput = ref('')
+const updateState = ref<'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error'>('idle')
+
+function restoreReadingDefaults() {
+  store.preferences.value.readingFontSize = 15.5
+  store.preferences.value.readingLineHeight = 1.82
+  store.preferences.value.readingDensity = 'comfortable'
+  store.preferences.value.readingMaxWidth = 'standard'
+  store.showToast('已恢复默认阅读排版参数', 'info')
+}
+
+async function onSelectImportFiles(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  for (const f of files) {
+    const text = await f.text()
+    importQueue.value.push({ name: f.name, content: text })
+  }
+  input.value = ''
+}
+
+function confirmImportNotes() {
+  if (!importQueue.value.length) return
+  for (const item of importQueue.value) {
+    const title = item.name.replace(/\.(md|txt)$/i, '')
+    store.saveKnowledgeNote({
+      title,
+      body: item.content,
+      category: '收集箱',
+      tags: ['文件导入'],
+      archiveDate: store.todayStr.value
+    })
+  }
+  const count = importQueue.value.length
+  importQueue.value = []
+  store.showToast(`已导入 ${count} 份文档至知识库收集箱`, 'success')
+}
+
+function exportLibraryFormat(fmt: 'md' | 'doc' | 'csv') {
+  const notes = store.knowledgeNotes.value
+  let content = ''
+  let mime = 'text/plain;charset=utf-8'
+  let ext: string = fmt
+  if (fmt === 'md') {
+    content = notes.map(n => `# ${store.getNoteDisplayTitle(n)}\n\n${n.body}\n\n---`).join('\n\n')
+    mime = 'text/markdown;charset=utf-8'
+  } else if (fmt === 'doc') {
+    content = `<html><meta charset="utf-8"><body>${notes
+      .map(n => `<h1>${store.getNoteDisplayTitle(n)}</h1><p>${n.body.replace(/\n/g, '<br/>')}</p>`)
+      .join('<hr/>')}</body></html>`
+    mime = 'application/msword;charset=utf-8'
+  } else {
+    const rows = ['"标题","分类","归档日","字数","标签"']
+    for (const n of notes) {
+      rows.push(`"${store.getNoteDisplayTitle(n).replace(/"/g, '""')}","${n.category}","${n.archiveDate}",${n.wordCount},"${n.tags.join(' ')}"`)
+    }
+    content = '\uFEFF' + rows.join('\n')
+    mime = 'text/csv;charset=utf-8'
+  }
+  const blob = new Blob([content], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `zhiji-knowledge-${store.todayStr.value}.${ext}`
+  a.click()
+  URL.revokeObjectURL(url)
+  store.showToast(`已导出 ${notes.length} 条知识记录（.${ext}）`, 'success')
+}
+
+function saveLocalPasscode() {
+  const code = passcodeInput.value.trim()
+  if (code.length < 4) {
+    store.showToast('本机访问口令至少需要 4 位字符', 'warning')
+    return
+  }
+  store.preferences.value.localLockPasscode = code
+  store.preferences.value.localLockEnabled = true
+  passcodeInput.value = ''
+  store.showToast('已更新本机访问保护口令（前端原型状态）', 'success')
+}
+
+function simulateCheckUpdate() {
+  updateState.value = 'checking'
+  window.setTimeout(() => {
+    updateState.value = 'available'
+  }, 450)
+}
+
+function simulateDownloadUpdate() {
+  updateState.value = 'downloading'
+  window.setTimeout(() => {
+    updateState.value = 'ready'
+  }, 600)
+}
 
 function handleClearAll() {
   if (window.confirm('确定清空全部复盘、待办与计时记录吗？清空后刷新页面将保持真实空状态，不会自动恢复演示数据。')) {
@@ -111,6 +208,28 @@ function handleResetDemo() {
         <div class="typography-sample">
           真正有效的复盘不是流水账，而是提炼出可复用的认知模型，让每一次思考都为未来创造复利。
         </div>
+
+        <div class="pref-inline-row">
+          <label class="form-field">
+            <span>列表密度</span>
+            <select v-model="store.preferences.value.readingDensity" class="zh-input">
+              <option value="compact">紧凑</option>
+              <option value="comfortable">舒适（默认）</option>
+              <option value="airy">宽松</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>阅读版宽</span>
+            <select v-model="store.preferences.value.readingMaxWidth" class="zh-input">
+              <option value="standard">标准专注（默认）</option>
+              <option value="wide">宽屏展开</option>
+            </select>
+          </label>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end;">
+          <button type="button" class="zh-btn-soft" @click="restoreReadingDefaults">恢复阅读默认</button>
+        </div>
       </section>
 
       <!-- 个人空间信息 -->
@@ -148,6 +267,9 @@ function handleResetDemo() {
             <ZhIcon name="download" :size="15" />
             <span>导出 JSON 备份</span>
           </button>
+          <button type="button" class="zh-btn-soft" @click="exportLibraryFormat('md')">导出 Markdown</button>
+          <button type="button" class="zh-btn-soft" @click="exportLibraryFormat('doc')">导出 Word</button>
+          <button type="button" class="zh-btn-soft" @click="exportLibraryFormat('csv')">导出表格 CSV</button>
           <button type="button" class="zh-btn-soft" @click="handleResetDemo">
             <ZhIcon name="rotate" :size="15" />
             <span>恢复演示数据</span>
@@ -156,6 +278,91 @@ function handleResetDemo() {
             <ZhIcon name="trash" :size="15" />
             <span>清空全部数据</span>
           </button>
+        </div>
+
+        <div class="import-box">
+          <div class="import-head">
+            <strong>批量导入 Markdown / 纯文本</strong>
+            <label class="zh-btn-soft import-file-btn">
+              <ZhIcon name="upload" :size="14" />
+              <span>选择文件</span>
+              <input type="file" accept=".md,.txt" multiple hidden @change="onSelectImportFiles" />
+            </label>
+          </div>
+          <div v-if="importQueue.length" class="import-preview">
+            <p class="tnum">待导入 {{ importQueue.length }} 份：{{ importQueue.map(i => i.name).join('、') }}</p>
+            <div style="display: flex; gap: 8px; margin-top: 6px;">
+              <button type="button" class="zh-btn-primary" @click="confirmImportNotes">确认导入至收集箱</button>
+              <button type="button" class="zh-btn-soft" @click="importQueue = []">清空待导入</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 存储目录、回收策略与本机安全 -->
+      <section class="zh-card settings-card">
+        <h2 class="card-heading">存储策略与本机安全</h2>
+        <p class="card-desc">管理附件目录、回收站保留规则与本机访问保护（访问锁不等同于备份文件加密）。</p>
+
+        <div class="field-stack">
+          <label class="form-field">
+            <span>本机附件目录（桌面版原型路径）</span>
+            <input v-model="store.preferences.value.attachmentDirectory" type="text" />
+          </label>
+          <label class="toggle-line">
+            <input v-model="store.preferences.value.autoPurgeTrashNotes30d" type="checkbox" />
+            <span>笔记移入回收站满 30 天后自动永久清除（附件始终需手动永久删除）</span>
+          </label>
+          <div class="passcode-row">
+            <input
+              v-model="passcodeInput"
+              type="password"
+              class="zh-input"
+              :placeholder="store.preferences.value.localLockEnabled ? '输入新口令以修改本机访问锁…' : '设置 4 位以上本机访问口令…'"
+            />
+            <button type="button" class="zh-btn-soft" @click="saveLocalPasscode">
+              {{ store.preferences.value.localLockEnabled ? '修改口令' : '启用保护' }}
+            </button>
+          </div>
+          <span class="mini-note">
+            当前访问锁：{{ store.preferences.value.localLockEnabled ? '已启用（本地原型模拟）' : '未启用' }}
+          </span>
+        </div>
+      </section>
+
+      <!-- 桌面版本、关闭窗口行为与更新管理 -->
+      <section class="zh-card settings-card">
+        <h2 class="card-heading">桌面应用与版本更新</h2>
+        <p class="card-desc">管理关闭窗口时的后台计时保护与桌面端更新检查（写作或计时中不会强制重启）。</p>
+
+        <div class="field-stack">
+          <label class="form-field">
+            <span>点击关闭窗口时的行为</span>
+            <select v-model="store.preferences.value.closeWindowBehavior" class="zh-input">
+              <option value="tray-keep-timer">最小化到后台托盘并保持计时</option>
+              <option value="ask">每次关闭前询问</option>
+              <option value="quit-protect">完全退出（若有未保存编辑或活动计时先拦截确认）</option>
+            </select>
+          </label>
+          <label class="toggle-line">
+            <input v-model="store.preferences.value.autoCheckUpdates" type="checkbox" />
+            <span>启动时自动检查桌面端更新</span>
+          </label>
+          <div class="update-box tnum">
+            <div>
+              <strong>当前原型版本：Windows 0.3.10-ui-v2</strong>
+              <p class="mini-note" v-if="updateState === 'idle'">可随时手动检查更新，不影响离线写作。</p>
+              <p class="mini-note" v-else-if="updateState === 'checking'">正在检查可用版本…</p>
+              <p class="mini-note" v-else-if="updateState === 'available'">发现模拟候选版 0.3.11（约 42 MB）：优化热力图与附件预览。</p>
+              <p class="mini-note" v-else-if="updateState === 'downloading'">正在下载更新包并校验完整性…</p>
+              <p class="mini-note" v-else-if="updateState === 'ready'">更新已就绪（原型模拟），可选择“稍后安装”以免打断当前专注。</p>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button v-if="updateState === 'idle'" type="button" class="zh-btn-soft" @click="simulateCheckUpdate">检查更新</button>
+              <button v-if="updateState === 'available'" type="button" class="zh-btn-primary" @click="simulateDownloadUpdate">下载更新</button>
+              <button v-if="updateState === 'ready'" type="button" class="zh-btn-soft" @click="updateState = 'idle'; store.showToast('已推迟至下次空闲时安装', 'info')">稍后安装</button>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -357,6 +564,65 @@ function handleResetDemo() {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.pref-inline-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.import-box,
+.update-box {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--zh-panel-soft);
+  border: 1px solid var(--zh-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.import-file-btn {
+  cursor: pointer;
+}
+
+.import-preview {
+  font-size: 12px;
+  color: var(--zh-ink-secondary);
+}
+
+.toggle-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--zh-ink-secondary);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.passcode-row {
+  display: flex;
+  gap: 8px;
+}
+
+.passcode-row input {
+  flex: 1;
+}
+
+.mini-note {
+  font-size: 12px;
+  color: var(--zh-ink-muted);
 }
 
 @media (max-width: 960px) {

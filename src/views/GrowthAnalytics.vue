@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
-import { buildFullYearHeatmapGrid, isLeapYear } from '../utils/date'
+import { buildFullYearHeatmapGrid, formatDurationExact, isLeapYear } from '../utils/date'
 import type { ReviewTopic } from '../types'
 
 const store = useZhijiStore()
@@ -125,10 +125,10 @@ function onHeatCellClick(dateStr: string, inYear: boolean) {
       <div class="zh-card kpi-card">
         <div class="kpi-head">
           <span class="kpi-icon"><ZhIcon name="library" :size="15" /></span>
-          <span class="kpi-label">累计复盘</span>
+          <span class="kpi-label">累计复盘 / 知识</span>
         </div>
         <div class="kpi-value tnum">{{ store.reviews.value.length }} <span>篇</span></div>
-        <div class="kpi-sub tnum">{{ selectedYear }} 年共 {{ yearReviews.length }} 篇</div>
+        <div class="kpi-sub tnum">{{ selectedYear }} 年复盘 {{ yearReviews.length }} 篇 · 知识库 {{ store.knowledgeNotes.value.length }} 条</div>
       </div>
 
       <div class="zh-card kpi-card">
@@ -137,16 +137,18 @@ function onHeatCellClick(dateStr: string, inYear: boolean) {
           <span class="kpi-label">连续记录</span>
         </div>
         <div class="kpi-value tnum">{{ store.streaks.value.current }} <span>天</span></div>
-        <div class="kpi-sub tnum">历史最长连续 {{ store.streaks.value.longest }} 天</div>
+        <div class="kpi-sub tnum">历史最长连续 {{ store.streaks.value.longest }} 天（按归档日计算）</div>
       </div>
 
       <div class="zh-card kpi-card">
         <div class="kpi-head">
-          <span class="kpi-icon"><ZhIcon name="pen" :size="15" /></span>
-          <span class="kpi-label">真实输出字数</span>
+          <span class="kpi-icon"><ZhIcon name="timer" :size="15" /></span>
+          <span class="kpi-label">有效专注（今日 / 本周 / 本月）</span>
         </div>
-        <div class="kpi-value tnum">{{ formattedWordCount }} <span>字</span></div>
-        <div class="kpi-sub tnum">篇均 {{ store.avgWordCount.value }} 字 · 今年 {{ yearTotalWords }} 字</div>
+        <div class="kpi-value tnum">{{ store.monthFocusMinutes.value }} <span>分/月</span></div>
+        <div class="kpi-sub tnum">
+          今日 {{ formatDurationExact(store.todayFocusSeconds.value) }} · 本周 {{ store.weekFocusMinutes.value }} 分（排除暂停）
+        </div>
       </div>
 
       <div class="zh-card kpi-card">
@@ -169,7 +171,7 @@ function onHeatCellClick(dateStr: string, inYear: boolean) {
         <div>
           <h2 class="section-title tnum">年度复盘热力图 · {{ selectedYear }}</h2>
           <p class="section-sub tnum">
-            完整覆盖全年 {{ yearGrid.totalDaysInYear }} 天（共 {{ yearGrid.weeks.length }} 周）· 已点亮 {{ yearActiveDaysCount }} 天
+            完整覆盖全年 {{ yearGrid.totalDaysInYear }} 天（共 {{ yearGrid.weeks.length }} 周）· 已点亮 {{ yearActiveDaysCount }} 天 · 累计真实输出 {{ formattedWordCount }} 字（本年 {{ yearTotalWords }} 字）
           </p>
         </div>
         <div class="heatmap-legend">

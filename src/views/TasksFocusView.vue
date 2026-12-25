@@ -2,18 +2,116 @@
 import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { formatDurationExact, formatTimeHMS } from '../utils/date'
+import type { TaskPriority } from '../types'
 
 const store = useZhijiStore()
 
 const newTaskText = ref('')
-const taskTab = ref<'pending' | 'done' | 'all'>('pending')
+const newTaskPriority = ref<TaskPriority>('普通')
+const newTaskDueDate = ref(store.todayStr.value)
+const newTaskPlannedMin = ref<number | undefined>(25)
+const taskKeyword = ref('')
+const taskTab = ref<'pending' | 'overdue' | 'today' | 'nodate' | 'done' | 'all'>('pending')
 const presetMinutes = [15, 25, 45, 60]
+const customMinutesInput = ref(30)
+
+// 批量选择与任务详情编辑
+const batchMode = ref(false)
+const selectedTaskIds = ref<string[]>([])
+const batchDateInput = ref(store.todayStr.value)
+const expandedTaskId = ref<string | null>(null)
+
+// 执行历史时间更正
+const correctingLogId = ref<string | null>(null)
+const correctStartStr = ref('')
+const correctEndStr = ref('')
+const correctReason = ref('')
+
+const overdueCount = computed(
+  () => store.allActions.value.filter(t => !t.done && !!t.dueDate && t.dueDate < store.todayStr.value).length
+)
+const todayDueCount = computed(
+  () => store.allActions.value.filter(t => !t.done && t.dueDate === store.todayStr.value).length
+)
 
 const filteredTasks = computed(() => {
-  if (taskTab.value === 'pending') return store.allActions.value.filter(t => !t.done)
-  if (taskTab.value === 'done') return store.allActions.value.filter(t => t.done)
-  return store.allActions.value
+  const q = taskKeyword.value.trim().toLowerCase()
+  const today = store.todayStr.value
+  return store.allActions.value.filter(t => {
+    if (taskTab.value === 'pending' && t.done) return false
+    if (taskTab.value === 'done' && !t.done) return false
+    if (taskTab.value === 'overdue' && (t.done || !t.dueDate || t.dueDate >= today)) return false
+    if (taskTab.value === 'today' && (t.done || t.dueDate !== today)) return false
+    if (taskTab.value === 'nodate' && (t.done || !!t.dueDate)) return false
+    if (q && !`${t.text} ${t.sourceTitle} ${t.priority ?? ''}`.toLowerCase().includes(q)) return false
+    return true
+  })
 })
+
+function isOverdue(dueDate?: string, done?: boolean) {
+  return !done && !!dueDate && dueDate < store.todayStr.value
+}
+
+function getLinkedNoteTitle(noteId?: string | null) {
+  if (!noteId) return ''
+  const n = store.knowledgeNotes.value.find(item => item.id === noteId)
+  return n ? store.getNoteDisplayTitle(n) : '原笔记已移出'
+}
+
+function toggleSelectTask(id: string) {
+  if (selectedTaskIds.value.includes(id)) {
+    selectedTaskIds.value = selectedTaskIds.value.filter(x => x !== id)
+  } else {
+    selectedTaskIds.value.push(id)
+  }
+}
+
+function selectAllFiltered() {
+  selectedTaskIds.value = filteredTasks.value.map(t => t.id)
+}
+
+function runBatchAction(type: 'done' | 'pending' | 'reschedule' | 'clear-date') {
+  const targets = store.allActions.value
+    .filter(t => selectedTaskIds.value.includes(t.id))
+    .map(t => ({ id: t.id, sourceReviewId: t.sourceReviewId }))
+  if (!targets.length) return
+  if (type === 'done') store.batchUpdateTasks(targets, { done: true })
+  else if (type === 'pending') store.batchUpdateTasks(targets, { done: false })
+  else if (type === 'reschedule') store.batchUpdateTasks(targets, { dueDate: batchDateInput.value })
+  else if (type === 'clear-date') store.batchUpdateTasks(targets, { dueDate: undefined })
+  selectedTaskIds.value = []
+}
+
+function applyCustomMinutes() {
+  const m = Math.max(1, Math.min(240, Math.round(Number(customMinutesInput.value) || 25)))
+  customMinutesInput.value = m
+  store.resetTimer(m, 'countdown')
+}
+
+function openCorrection(log: (typeof store.focusSessions.value)[number]) {
+  correctingLogId.value = log.id
+  const toLocalInput = (ms: number) => {
+    const d = new Date(ms)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+  correctStartStr.value = toLocalInput(log.startedAt)
+  correctEndStr.value = toLocalInput(log.endedAt)
+  correctReason.value = log.correctionReason ?? ''
+}
+
+function saveCorrection(logId: string) {
+  const sMs = new Date(correctStartStr.value).getTime()
+  const eMs = new Date(correctEndStr.value).getTime()
+  if (Number.isNaN(sMs) || Number.isNaN(eMs)) {
+    store.showToast('请输入有效的起止时间', 'warning')
+    return
+  }
+  if (store.correctFocusSession(logId, sMs, eMs, correctReason.value)) {
+    correctingLogId.value = null
+  }
+}
 
 const timerDisplay = computed(() => {
   const mode = store.activeTimer.value.mode
@@ -48,18 +146,15 @@ const progressPct = computed(() => {
 const ringCircumference = 2 * Math.PI * 66
 const ringDashOffset = computed(() => ringCircumference * (1 - progressPct.value / 100))
 
-const recentSessions = computed(() => store.focusSessions.value.slice(0, 5))
-
-function formatDuration(sec: number): string {
-  const m = Math.floor(sec / 60)
-  const s = sec % 60
-  if (m === 0) return `${s} 秒`
-  return s === 0 ? `${m} 分钟` : `${m} 分 ${s} 秒`
-}
+const recentSessions = computed(() => store.focusSessions.value.slice(0, 8))
 
 function submitTask() {
   if (!newTaskText.value.trim()) return
-  store.addStandaloneTask(newTaskText.value, store.todayStr.value)
+  store.addStandaloneTask(newTaskText.value, {
+    dueDate: newTaskDueDate.value || undefined,
+    priority: newTaskPriority.value,
+    plannedMinutes: newTaskPlannedMin.value
+  })
   newTaskText.value = ''
 }
 
@@ -93,24 +188,70 @@ function bindTaskToFocus(id: string, text: string) {
             <button type="button" class="zh-filter-chip" :class="{ active: taskTab === 'pending' }" @click="taskTab = 'pending'">
               待完成 <span class="chip-count">{{ store.pendingActionsCount.value }}</span>
             </button>
+            <button type="button" class="zh-filter-chip" :class="{ active: taskTab === 'overdue' }" @click="taskTab = 'overdue'">
+              逾期 <span class="chip-count">{{ overdueCount }}</span>
+            </button>
+            <button type="button" class="zh-filter-chip" :class="{ active: taskTab === 'today' }" @click="taskTab = 'today'">
+              今日到期 <span class="chip-count">{{ todayDueCount }}</span>
+            </button>
+            <button type="button" class="zh-filter-chip" :class="{ active: taskTab === 'nodate' }" @click="taskTab = 'nodate'">
+              无日期
+            </button>
             <button type="button" class="zh-filter-chip" :class="{ active: taskTab === 'done' }" @click="taskTab = 'done'">
               已完成 <span class="chip-count">{{ store.doneActionsCount.value }}</span>
             </button>
             <button type="button" class="zh-filter-chip" :class="{ active: taskTab === 'all' }" @click="taskTab = 'all'">
-              全部 <span class="chip-count">{{ store.allActions.value.length }}</span>
+              全部
             </button>
           </div>
-          <span class="completion-badge tnum">
-            {{ store.actionCompletionRate.value !== null ? `达成率 ${store.actionCompletionRate.value}%` : '暂无任务' }}
-          </span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <button
+              type="button"
+              class="mini-action-btn"
+              :class="{ active: batchMode }"
+              @click="batchMode = !batchMode; selectedTaskIds = []"
+            >
+              {{ batchMode ? '退出批量' : '批量管理' }}
+            </button>
+            <span class="completion-badge tnum">
+              {{ store.actionCompletionRate.value !== null ? `达成率 ${store.actionCompletionRate.value}%` : '暂无任务' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="task-search-row">
+          <input
+            v-model="taskKeyword"
+            type="search"
+            class="zh-input task-search-input"
+            placeholder="按任务名称、来源或优先级筛选…"
+          />
+        </div>
+
+        <div v-if="batchMode" class="batch-bar">
+          <span class="tnum">已选 <strong>{{ selectedTaskIds.length }}</strong> 项</span>
+          <button type="button" class="mini-action-btn" @click="selectAllFiltered">全选当前</button>
+          <button type="button" class="mini-action-btn" @click="selectedTaskIds = []">清空</button>
+          <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('done')">批量完成</button>
+          <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('pending')">恢复待办</button>
+          <input v-model="batchDateInput" type="date" class="zh-input batch-date" />
+          <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('reschedule')">改期</button>
+          <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('clear-date')">取消日期</button>
         </div>
 
         <form class="quick-add-form" @submit.prevent="submitTask">
           <input
             v-model="newTaskText"
             type="text"
-            placeholder="快速添加一条今日行动项，按回车保存…"
+            placeholder="快速添加行动项（可设优先级、截止日与预计分钟）…"
           />
+          <select v-model="newTaskPriority" class="zh-input quick-select" aria-label="优先级">
+            <option value="普通">普通</option>
+            <option value="重要">重要</option>
+            <option value="紧急">紧急</option>
+          </select>
+          <input v-model="newTaskDueDate" type="date" class="zh-input quick-date" aria-label="截止日期" />
+          <input v-model.number="newTaskPlannedMin" type="number" min="5" max="240" class="zh-input quick-min" placeholder="分钟" aria-label="计划耗时" />
           <button type="submit" class="zh-btn-primary">添加</button>
         </form>
 
@@ -118,56 +259,160 @@ function bindTaskToFocus(id: string, text: string) {
           <div
             v-for="task in filteredTasks"
             :key="task.id"
-            class="task-row"
-            :class="{ done: task.done }"
+            class="task-card-wrap"
+            :class="{ done: task.done, overdue: isOverdue(task.dueDate, task.done) }"
           >
-            <label class="task-check-wrap">
+            <div class="task-row" :class="{ done: task.done }">
               <input
+                v-if="batchMode"
                 type="checkbox"
-                :checked="task.done"
-                @change="store.toggleActionItem(task.id, task.sourceReviewId)"
+                :checked="selectedTaskIds.includes(task.id)"
+                @change="toggleSelectTask(task.id)"
               />
-              <span class="task-box">
-                <ZhIcon v-if="task.done" name="check" :size="12" />
-              </span>
-            </label>
+              <label class="task-check-wrap">
+                <input
+                  type="checkbox"
+                  :checked="task.done"
+                  @change="store.toggleActionItem(task.id, task.sourceReviewId)"
+                />
+                <span class="task-box">
+                  <ZhIcon v-if="task.done" name="check" :size="12" />
+                </span>
+              </label>
 
-            <div class="task-body">
-              <div class="task-text">{{ task.text }}</div>
-              <div class="task-meta">
+              <div class="task-body">
+                <div class="task-title-line">
+                  <span
+                    v-if="task.priority && task.priority !== '普通'"
+                    class="prio-badge"
+                    :class="task.priority === '紧急' ? 'urgent' : 'important'"
+                  >
+                    {{ task.priority }}
+                  </span>
+                  <span class="task-text">{{ task.text }}</span>
+                </div>
+                <div class="task-meta">
+                  <button
+                    v-if="task.sourceReviewId"
+                    type="button"
+                    class="task-source-link"
+                    @click="store.openReviewDetail(task.sourceReviewId)"
+                  >
+                    来自复盘：{{ task.sourceTitle }}
+                  </button>
+                  <button
+                    v-else-if="task.linkedNoteId"
+                    type="button"
+                    class="task-source-link"
+                    @click="store.openNoteDetail(task.linkedNoteId, false)"
+                  >
+                    来源笔记：{{ getLinkedNoteTitle(task.linkedNoteId) }}
+                  </button>
+                  <span v-else class="task-source-plain">日常待办</span>
+                  <span v-if="task.dueDate" class="task-due tnum" :class="{ overdue: isOverdue(task.dueDate, task.done) }">
+                    {{ isOverdue(task.dueDate, task.done) ? '已逾期 ' : '截止 ' }}{{ task.dueDate }}{{ task.dueTime ? ` ${task.dueTime}` : '' }}
+                  </span>
+                  <span v-if="task.plannedMinutes" class="task-due tnum">计划 {{ task.plannedMinutes }}m</span>
+                  <span v-if="task.reminderAt" class="task-due tnum">提醒 {{ task.reminderAt.slice(5) }}</span>
+                </div>
+              </div>
+
+              <div class="task-row-actions">
                 <button
-                  v-if="task.sourceReviewId"
                   type="button"
-                  class="task-source-link"
-                  @click="store.openReviewDetail(task.sourceReviewId)"
+                  class="mini-action-btn"
+                  title="展开计划与详情"
+                  @click="expandedTaskId = expandedTaskId === task.id ? null : task.id"
                 >
-                  来自复盘：{{ task.sourceTitle }}
+                  <ZhIcon name="sliders" :size="13" />
                 </button>
-                <span v-else class="task-source-plain">日常待办</span>
-                <span v-if="task.dueDate" class="task-due tnum">截止 {{ task.dueDate }}</span>
+                <button
+                  v-if="!task.done"
+                  type="button"
+                  class="mini-action-btn"
+                  title="设为当前专注目标"
+                  @click="bindTaskToFocus(task.id, task.text)"
+                >
+                  <ZhIcon name="timer" :size="14" />
+                  <span>计时</span>
+                </button>
+                <button
+                  v-if="!task.sourceReviewId"
+                  type="button"
+                  class="mini-del-btn"
+                  title="移入回收站（可恢复）"
+                  @click="store.removeStandaloneTask(task.id)"
+                >
+                  <ZhIcon name="trash" :size="14" />
+                </button>
               </div>
             </div>
 
-            <div class="task-row-actions">
-              <button
-                v-if="!task.done"
-                type="button"
-                class="mini-action-btn"
-                title="设为当前专注目标"
-                @click="bindTaskToFocus(task.id, task.text)"
-              >
-                <ZhIcon name="timer" :size="14" />
-                <span>计时</span>
-              </button>
-              <button
-                v-if="!task.sourceReviewId"
-                type="button"
-                class="mini-del-btn"
-                title="删除待办"
-                @click="store.removeStandaloneTask(task.id)"
-              >
-                <ZhIcon name="trash" :size="14" />
-              </button>
+            <!-- 展开的任务计划与关联编辑区 -->
+            <div v-if="expandedTaskId === task.id" class="task-detail-drawer">
+              <label>
+                <span>优先级</span>
+                <select
+                  :value="task.priority ?? '普通'"
+                  class="zh-input sm-field"
+                  @change="store.updateTask(task.id, task.sourceReviewId, { priority: ($event.target as HTMLSelectElement).value as TaskPriority })"
+                >
+                  <option value="普通">普通</option>
+                  <option value="重要">重要</option>
+                  <option value="紧急">紧急</option>
+                </select>
+              </label>
+              <label>
+                <span>截止日期</span>
+                <input
+                  type="date"
+                  :value="task.dueDate ?? ''"
+                  class="zh-input sm-field"
+                  @change="store.updateTask(task.id, task.sourceReviewId, { dueDate: ($event.target as HTMLInputElement).value || undefined })"
+                />
+              </label>
+              <label>
+                <span>计划开始</span>
+                <input
+                  type="time"
+                  :value="task.plannedStart ?? ''"
+                  class="zh-input sm-field"
+                  @change="store.updateTask(task.id, task.sourceReviewId, { plannedStart: ($event.target as HTMLInputElement).value || undefined })"
+                />
+              </label>
+              <label>
+                <span>计划结束</span>
+                <input
+                  type="time"
+                  :value="task.plannedEnd ?? ''"
+                  class="zh-input sm-field"
+                  @change="store.updateTask(task.id, task.sourceReviewId, { plannedEnd: ($event.target as HTMLInputElement).value || undefined })"
+                />
+              </label>
+              <label>
+                <span>预计分钟</span>
+                <input
+                  type="number"
+                  min="5"
+                  max="300"
+                  :value="task.plannedMinutes ?? ''"
+                  class="zh-input sm-field"
+                  @change="store.updateTask(task.id, task.sourceReviewId, { plannedMinutes: Number(($event.target as HTMLInputElement).value) || undefined })"
+                />
+              </label>
+              <label>
+                <span>关联知识笔记</span>
+                <select
+                  :value="task.linkedNoteId ?? ''"
+                  class="zh-input sm-field"
+                  @change="store.updateTask(task.id, task.sourceReviewId, { linkedNoteId: ($event.target as HTMLSelectElement).value || null })"
+                >
+                  <option value="">无关联笔记</option>
+                  <option v-for="n in store.knowledgeNotes.value" :key="n.id" :value="n.id">
+                    {{ store.getNoteDisplayTitle(n) }}
+                  </option>
+                </select>
+              </label>
             </div>
           </div>
 
@@ -245,6 +490,29 @@ function bindTaskToFocus(id: string, text: string) {
             >
               {{ m }} 分钟
             </button>
+            <div class="custom-min-wrap">
+              <input
+                v-model.number="customMinutesInput"
+                type="number"
+                min="1"
+                max="240"
+                :disabled="store.isTimerActive.value"
+                class="zh-input custom-min-input"
+              />
+              <button type="button" class="preset-btn" :disabled="store.isTimerActive.value" @click="applyCustomMinutes">
+                自定义
+              </button>
+            </div>
+          </div>
+
+          <!-- 倒计时到点三种动作提示条 -->
+          <div v-if="store.isTimerDuePromptVisible.value" class="due-prompt-card" role="alert">
+            <strong>目标时长已到达，请选择下一步动作：</strong>
+            <div class="due-prompt-btns">
+              <button type="button" class="zh-btn-soft sm-btn" @click="store.finishTimerSession(false)">结束并保留待办</button>
+              <button type="button" class="zh-btn-primary sm-btn" @click="store.finishTimerSession(true)">结束并完成任务</button>
+              <button type="button" class="zh-btn-soft sm-btn" @click="store.continueTimerOvertime()">继续计时（记超时）</button>
+            </div>
           </div>
 
           <div class="timer-controls">
@@ -274,19 +542,48 @@ function bindTaskToFocus(id: string, text: string) {
           </button>
         </section>
 
-        <!-- 真实执行历史（替代静态空话提示） -->
+        <!-- 真实执行历史（精确到秒、含暂停/总跨度/计划差异/更正原因） -->
         <section class="zh-card history-card">
           <div class="history-head">
-            <h3>近期有效计时记录</h3>
-            <span class="tnum">{{ store.focusSessions.value.length }} 条</span>
+            <h3>执行履历与时间更正</h3>
+            <span class="tnum">本周 {{ store.weekFocusMinutes.value }}m · 共 {{ store.focusSessions.value.length }} 条</span>
           </div>
           <div v-if="recentSessions.length" class="history-list">
-            <div v-for="log in recentSessions" :key="log.id" class="history-row">
-              <div class="history-main">
-                <div class="history-task">{{ log.taskText }}</div>
-                <div class="history-sub tnum">{{ log.date }} · {{ log.mode === 'countdown' ? '倒计时' : '正计时' }}</div>
+            <div v-for="log in recentSessions" :key="log.id" class="history-item-box">
+              <div class="history-row">
+                <div class="history-main">
+                  <div class="history-task">{{ log.taskText }}</div>
+                  <div class="history-sub tnum">
+                    {{ log.date }} · {{ formatTimeHMS(log.startedAt).slice(0, 5) }}–{{ formatTimeHMS(log.endedAt).slice(0, 5) }}
+                    · 暂停 {{ formatDurationExact(log.pausedSeconds ?? 0) }}
+                    <span v-if="log.plannedMinutes"> · 计划 {{ log.plannedMinutes }}m</span>
+                  </div>
+                  <div v-if="log.correctionReason" class="correction-tag">
+                    已更正：{{ log.correctionReason }}
+                  </div>
+                </div>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+                  <span class="zh-pill zh-pill-neutral tnum">{{ formatDurationExact(log.effectiveSeconds) }}</span>
+                  <button type="button" class="correct-link-btn" @click="openCorrection(log)">更正时间</button>
+                </div>
               </div>
-              <span class="zh-pill zh-pill-neutral tnum">{{ formatDuration(log.effectiveSeconds) }}</span>
+
+              <div v-if="correctingLogId === log.id" class="correction-form">
+                <div class="corr-grid">
+                  <label>开始 <input v-model="correctStartStr" type="datetime-local" class="zh-input sm-field" /></label>
+                  <label>结束 <input v-model="correctEndStr" type="datetime-local" class="zh-input sm-field" /></label>
+                </div>
+                <input
+                  v-model="correctReason"
+                  type="text"
+                  class="zh-input sm-field"
+                  placeholder="必填：填写时间更正原因（如：忘记暂停离席 5 分钟）…"
+                />
+                <div style="display: flex; gap: 6px; justify-content: flex-end;">
+                  <button type="button" class="zh-btn-soft sm-btn" @click="correctingLogId = null">取消</button>
+                  <button type="button" class="zh-btn-primary sm-btn" @click="saveCorrection(log.id)">保存更正</button>
+                </div>
+              </div>
             </div>
           </div>
           <p v-else class="history-empty">尚未记录有效专注时长，点击上方“开始计时”体验。</p>
@@ -733,6 +1030,204 @@ function bindTaskToFocus(id: string, text: string) {
 .history-empty {
   font-size: 12.5px;
   color: var(--zh-muted);
+}
+
+.task-search-row {
+  margin-bottom: 10px;
+}
+
+.task-search-input {
+  width: 100%;
+  height: 34px;
+  font-size: 12.5px;
+}
+
+.batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--zh-accent-soft);
+  border: 1px solid var(--zh-accent-border);
+  font-size: 12px;
+}
+
+.batch-date {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  width: 132px;
+}
+
+.quick-select {
+  width: 78px;
+  height: 38px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+.quick-date {
+  width: 132px;
+  height: 38px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.quick-min {
+  width: 68px;
+  height: 38px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+.task-card-wrap {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+}
+
+.task-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.prio-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.prio-badge.urgent {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+
+.prio-badge.important {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.task-due.overdue {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.task-detail-drawer {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--zh-panel-soft);
+  border: 1px solid var(--zh-border);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.task-detail-drawer label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--zh-ink-muted);
+}
+
+.sm-field {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+  width: 100%;
+}
+
+.custom-min-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.custom-min-input {
+  width: 58px;
+  height: 28px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.due-prompt-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.due-prompt-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sm-btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.history-item-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.correction-tag {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--zh-accent-deep);
+}
+
+.correct-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--zh-ink-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.correct-link-btn:hover {
+  color: var(--zh-accent);
+  text-decoration: underline;
+}
+
+.correction-form {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--zh-panel-soft);
+  border: 1px solid var(--zh-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.corr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.corr-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--zh-ink-muted);
 }
 
 @media (max-width: 960px) {
