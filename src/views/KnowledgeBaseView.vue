@@ -26,11 +26,14 @@ const batchTargetCat = ref('')
 const batchTargetDate = ref(store.todayStr.value)
 const batchAppendTag = ref('')
 
-// 分类新建 / 重命名
+// 分类与标签集中管理
 const showCategoryMgr = ref(false)
 const newCatName = ref('')
 const renameOldCat = ref('')
 const renameNewCat = ref('')
+const renameOldTag = ref('')
+const renameNewTag = ref('')
+const removeTagTarget = ref('')
 
 // 常用筛选保存
 const showSaveFilter = ref(false)
@@ -146,6 +149,34 @@ function handleRenameCategory() {
   renameNewCat.value = ''
 }
 
+function handleRenameTag() {
+  if (!renameOldTag.value || !renameNewTag.value.trim()) {
+    store.showToast('请选择原标签并填写新名称', 'warning')
+    return
+  }
+  const affected = store.knowledgeNotes.value.filter(n => n.tags.includes(renameOldTag.value)).length
+  if (!window.confirm(`确定将标签 #${renameOldTag.value} 改名为 #${renameNewTag.value.trim()} 吗？将同步更新 ${affected} 条关联笔记。`)) {
+    return
+  }
+  const count = store.renameTag(renameOldTag.value, renameNewTag.value)
+  if (selectedTag.value === renameOldTag.value) selectedTag.value = renameNewTag.value.trim()
+  store.showToast(`标签已改名，已同步更新 ${count} 条笔记`, 'success')
+  renameOldTag.value = ''
+  renameNewTag.value = ''
+}
+
+function handleRemoveTag() {
+  if (!removeTagTarget.value) return
+  const affected = store.knowledgeNotes.value.filter(n => n.tags.includes(removeTagTarget.value)).length
+  if (!window.confirm(`确定从全部笔记中移除标签 #${removeTagTarget.value} 吗？预计影响 ${affected} 条笔记（不删除笔记正文）。`)) {
+    return
+  }
+  const count = store.removeTag(removeTagTarget.value)
+  if (selectedTag.value === removeTagTarget.value) selectedTag.value = ''
+  store.showToast(`已从 ${count} 条笔记移除标签 #${removeTagTarget.value}`, 'info')
+  removeTagTarget.value = ''
+}
+
 function saveCurrentFilter() {
   const name = newFilterName.value.trim()
   if (!name) return
@@ -202,7 +233,7 @@ function resetAllFilters() {
       <div class="header-actions">
         <button type="button" class="zh-btn-soft" @click="showCategoryMgr = !showCategoryMgr">
           <ZhIcon name="folder" :size="14" />
-          <span>分类管理</span>
+          <span>分类与标签</span>
         </button>
         <button type="button" class="zh-btn-soft" :class="{ active: batchMode }" @click="batchMode = !batchMode; selectedIds = []">
           <ZhIcon name="check-square" :size="14" />
@@ -298,6 +329,8 @@ function resetAllFilters() {
             <button type="button" @click="applySavedFilter(sf.id)">
               <ZhIcon v-if="sf.pinned" name="pin" :size="11" /> {{ sf.name }}
             </button>
+            <button type="button" title="前移排序" @click="store.moveSavedFilterOrder(sf.id, -1)">‹</button>
+            <button type="button" title="后移排序" @click="store.moveSavedFilterOrder(sf.id, 1)">›</button>
             <button type="button" title="置顶/取消" @click="store.togglePinSavedFilter(sf.id)"><ZhIcon name="pin" :size="11" /></button>
             <button type="button" title="移除常用搜索（不删除笔记）" @click="store.removeSavedFilter(sf.id)">×</button>
           </span>
@@ -319,7 +352,7 @@ function resetAllFilters() {
       </div>
     </section>
 
-    <!-- 分类管理面板 -->
+    <!-- 分类与标签集中管理面板 -->
     <section v-if="showCategoryMgr" class="zh-card mgr-panel">
       <div class="mgr-row">
         <strong>新建分类：</strong>
@@ -334,6 +367,23 @@ function resetAllFilters() {
         </select>
         <input v-model="renameNewCat" type="text" class="zh-input sm-input" placeholder="输入新名称（同步更新关联记录）…" />
         <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameCategory">确认改名</button>
+      </div>
+      <div class="mgr-row">
+        <strong>标签改名：</strong>
+        <select v-model="renameOldTag" class="zh-input sm-input">
+          <option value="">选择已有标签…</option>
+          <option v-for="[t, c] in allTags" :key="t" :value="t">#{{ t }} ({{ c }})</option>
+        </select>
+        <input v-model="renameNewTag" type="text" class="zh-input sm-input" placeholder="输入新标签名…" />
+        <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameTag">批量改名</button>
+      </div>
+      <div class="mgr-row">
+        <strong>移除标签：</strong>
+        <select v-model="removeTagTarget" class="zh-input sm-input">
+          <option value="">选择要批量移除的标签…</option>
+          <option v-for="[t, c] in allTags" :key="t" :value="t">#{{ t }}（影响 {{ c }} 篇）</option>
+        </select>
+        <button type="button" class="zh-btn-danger sm-btn" :disabled="!removeTagTarget" @click="handleRemoveTag">确认移除标签</button>
       </div>
     </section>
 

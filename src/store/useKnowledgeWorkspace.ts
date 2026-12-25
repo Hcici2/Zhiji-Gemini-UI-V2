@@ -598,6 +598,41 @@ function renameCategory(oldName: string, newName: string): number {
   return count
 }
 
+function renameTag(oldTag: string, newTag: string): number {
+  const trimmed = newTag.trim()
+  if (!oldTag || !trimmed || oldTag === trimmed) return 0
+  let count = 0
+  for (const n of knowledgeNotes.value) {
+    if (n.tags.includes(oldTag)) {
+      n.tags = [...new Set(n.tags.map(t => (t === oldTag ? trimmed : t)))]
+      count += 1
+    }
+  }
+  return count
+}
+
+function removeTag(tag: string): number {
+  if (!tag) return 0
+  let count = 0
+  for (const n of knowledgeNotes.value) {
+    if (n.tags.includes(tag)) {
+      n.tags = n.tags.filter(t => t !== tag)
+      count += 1
+    }
+  }
+  return count
+}
+
+function importCustomTemplates(items: Omit<ReviewTemplate, 'id' | 'createdAt' | 'isBuiltin'>[]): number {
+  let added = 0
+  for (const tpl of items) {
+    if (!tpl.name?.trim() || !Array.isArray(tpl.sections)) continue
+    saveCustomTemplate(tpl)
+    added += 1
+  }
+  return added
+}
+
 function permanentlyDeleteTrashItems(ids: string[]) {
   const set = new Set(ids)
   trashItems.value = trashItems.value.filter(item => !set.has(item.id))
@@ -716,10 +751,13 @@ export function useKnowledgeWorkspace() {
     removeSavedFilter,
     createCategory,
     renameCategory,
+    renameTag,
+    removeTag,
     permanentlyDeleteTrashItems,
     takeTrashItemForRestore,
     saveCustomTemplate,
     deleteCustomTemplate,
+    importCustomTemplates,
     resetKnowledgeSpace,
     clearKnowledgeSpace
   }

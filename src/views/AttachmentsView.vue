@@ -14,6 +14,49 @@ const sortBy = ref<'time' | 'name' | 'size'>('time')
 const displayMode = ref<'grid' | 'list'>('grid')
 const previewItem = ref<AttachmentFile | null>(null)
 const linkTargetNoteId = ref<string>('')
+const batchMode = ref(false)
+const selectedAttIds = ref<string[]>([])
+
+function toggleAttSelect(id: string) {
+  if (selectedAttIds.value.includes(id)) {
+    selectedAttIds.value = selectedAttIds.value.filter(x => x !== id)
+  } else {
+    selectedAttIds.value.push(id)
+  }
+}
+
+function batchDownloadManifest() {
+  const chosen = store.attachments.value.filter(a => selectedAttIds.value.includes(a.id))
+  if (!chosen.length) return
+  const lines = [
+    `# 知己附件批量打包清单（${store.todayStr.value}）`,
+    `共 ${chosen.length} 个文件：`,
+    '',
+    ...chosen.map((a, i) => `${i + 1}. ${a.fileName} | ${formatSize(a.sizeBytes)} | ${statusLabel(a.syncStatus)} | ${a.checksum}`)
+  ]
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `zhiji-attachments-batch-${store.todayStr.value}.txt`
+  a.click()
+  URL.revokeObjectURL(url)
+  store.showToast(`已打包导出 ${chosen.length} 个附件清单`, 'success')
+}
+
+function batchMoveToTrash() {
+  if (!selectedAttIds.value.length) return
+  if (!window.confirm(`确定将选中的 ${selectedAttIds.value.length} 个附件移入附件回收站吗？可随时在回收站手动恢复。`)) {
+    return
+  }
+  const ids = [...selectedAttIds.value]
+  for (const id of ids) {
+    if (previewItem.value?.id === id) previewItem.value = null
+    store.moveAttachmentToTrash(id)
+  }
+  selectedAttIds.value = []
+  store.showToast(`已将 ${ids.length} 个附件移入附件回收站`, 'info')
+}
 
 const filteredAttachments = computed(() => {
   const q = keyword.value.trim().toLowerCase()
@@ -150,6 +193,9 @@ function handleCleanupOrphans() {
         </p>
       </div>
       <div class="header-actions">
+        <button type="button" class="zh-btn-soft" :class="{ active: batchMode }" @click="batchMode = !batchMode; selectedAttIds = []">
+          <ZhIcon name="check-square" :size="14" /> {{ batchMode ? '退出批量' : '批量处理' }}
+        </button>
         <button type="button" class="zh-btn-soft" @click="handleCleanupOrphans">
           <ZhIcon name="archive" :size="14" /> 清理无引用 ({{ store.orphanAttachmentsCount.value }})
         </button>
@@ -160,6 +206,18 @@ function handleCleanupOrphans() {
         </label>
       </div>
     </header>
+
+    <section v-if="batchMode" class="batch-strip">
+      <span class="tnum">已选 <strong>{{ selectedAttIds.length }}</strong> 个文件</span>
+      <button type="button" class="zh-btn-soft sm-btn" @click="selectedAttIds = filteredAttachments.map(a => a.id)">全选结果</button>
+      <button type="button" class="zh-btn-soft sm-btn" @click="selectedAttIds = []">清空</button>
+      <button type="button" class="zh-btn-primary sm-btn" :disabled="!selectedAttIds.length" @click="batchDownloadManifest">
+        批量打包导出
+      </button>
+      <button type="button" class="zh-btn-danger sm-btn" :disabled="!selectedAttIds.length" @click="batchMoveToTrash">
+        移入附件回收站
+      </button>
+    </section>
 
     <!-- 筛选栏 -->
     <section class="zh-card filter-bar">
@@ -260,7 +318,15 @@ function handleCleanupOrphans() {
     <!-- 网格视图 -->
     <section v-else-if="displayMode === 'grid'" class="att-grid">
       <article v-for="att in filteredAttachments" :key="att.id" class="zh-card att-card">
-        <div class="att-thumb" @click="previewItem = att">
+        <div class="att-thumb" @click="batchMode ? toggleAttSelect(att.id) : (previewItem = att)">
+          <input
+            v-if="batchMode"
+            type="checkbox"
+            class="att-check"
+            :checked="selectedAttIds.includes(att.id)"
+            @click.stop
+            @change="toggleAttSelect(att.id)"
+          />
           <img v-if="att.previewDataUrl && att.syncStatus === 'ready'" :src="att.previewDataUrl" :alt="att.fileName" />
           <div v-else class="thumb-icon">
             <ZhIcon :name="kindIcon(att.fileType)" :size="28" />
@@ -294,6 +360,12 @@ function handleCleanupOrphans() {
     <!-- 列表视图 -->
     <section v-else class="zh-card att-list">
       <div v-for="att in filteredAttachments" :key="att.id" class="att-list-row">
+        <input
+          v-if="batchMode"
+          type="checkbox"
+          :checked="selectedAttIds.includes(att.id)"
+          @change="toggleAttSelect(att.id)"
+        />
         <ZhIcon :name="kindIcon(att.fileType)" :size="16" />
         <strong class="att-list-name" @click="previewItem = att">{{ att.fileName }}</strong>
         <span class="zh-pill zh-pill-neutral tnum">{{ formatSize(att.sizeBytes) }}</span>
@@ -359,6 +431,9 @@ function handleCleanupOrphans() {
 .sm-field { height: 32px; font-size: 12px; padding: 0 8px; width: 180px; }
 .sm-btn { height: 30px; padding: 0 10px; font-size: 12px; }
 .muted { font-size: 12px; color: var(--zh-muted); }
+
+.batch-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-border); font-size: 12.5px; }
+.att-check { position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; z-index: 2; }
 
 @media (max-width: 1100px) { .att-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .att-grid { grid-template-columns: 1fr; } }

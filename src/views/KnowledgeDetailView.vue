@@ -74,6 +74,111 @@ watch([editTitle, editBody, editCategory, editTagsInput, editArchiveDate, editSo
 
 const liveChars = computed(() => countRealCharacters(`${editTitle.value}${editBody.value}`))
 
+const noteHeadings = computed(() => {
+  if (!note.value) return []
+  return note.value.body
+    .split('\n')
+    .filter(line => /^#{1,3}\s+/.test(line.trim()))
+    .map((line, idx) => ({
+      id: `heading-${idx}`,
+      level: line.trim().startsWith('###') ? 3 : line.trim().startsWith('##') ? 2 : 1,
+      text: line.trim().replace(/^#{1,3}\s+/, '')
+    }))
+})
+
+const currentNoteIndex = computed(() =>
+  note.value ? store.knowledgeNotes.value.findIndex(n => n.id === note.value!.id) : -1
+)
+const prevNote = computed(() =>
+  currentNoteIndex.value > 0 ? store.knowledgeNotes.value[currentNoteIndex.value - 1] : null
+)
+const nextNote = computed(() =>
+  currentNoteIndex.value >= 0 && currentNoteIndex.value < store.knowledgeNotes.value.length - 1
+    ? store.knowledgeNotes.value[currentNoteIndex.value + 1]
+    : null
+)
+
+async function copyNoteText(mode: 'markdown' | 'plain') {
+  if (!note.value) return
+  const raw = `# ${store.getNoteDisplayTitle(note.value)}\n\n${note.value.body}`
+  const text = mode === 'plain' ? raw.replace(/[#>*`]/g, '') : raw
+  try {
+    await navigator.clipboard.writeText(text)
+    store.showToast(mode === 'plain' ? '已复制纯文本到剪贴板' : '已复制 Markdown 原文', 'success')
+  } catch {
+    store.showToast('剪贴板受限，可使用导出功能保存', 'warning')
+  }
+}
+
+function downloadNoteTxt() {
+  if (!note.value) return
+  const plain = `${store.getNoteDisplayTitle(note.value)}\n归档日：${note.value.archiveDate}\n\n${note.value.body.replace(/[#>*`]/g, '')}`
+  const blob = new Blob([plain], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${note.value.archiveDate}-${note.value.id}.txt`
+  a.click()
+  URL.revokeObjectURL(url)
+  store.showToast('已导出纯文本 .txt', 'success')
+}
+
+async function handleDirectUploadAttachment(e: Event) {
+  if (!note.value) return
+  const input = e.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  for (const f of files) {
+    const kind = f.type.startsWith('image/')
+      ? 'image'
+      : f.type.startsWith('video/')
+        ? 'video'
+        : f.type === 'application/pdf' || f.name.endsWith('.pdf')
+          ? 'pdf'
+          : f.type.startsWith('text/') || /\.(md|txt)$/i.test(f.name)
+            ? 'doc'
+            : 'other'
+    let previewDataUrl: string | undefined
+    if (kind === 'image' && f.size < 2 * 1024 * 1024) {
+      previewDataUrl = await new Promise<string | undefined>(resolve => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined)
+        reader.onerror = () => resolve(undefined)
+        reader.readAsDataURL(f)
+      })
+    }
+    store.addAttachmentFile({
+      fileName: f.name,
+      fileType: kind,
+      mimeType: f.type || 'application/octet-stream',
+      sizeBytes: f.size,
+      linkedNoteIds: [note.value.id],
+      previewDataUrl
+    })
+  }
+  if (files.length) store.showToast(`已随笔记上传并关联 ${files.length} 个附件`, 'success')
+  input.value = ''
+}
+
+function downloadNoteAttachmentsBundle() {
+  if (!note.value || !attachedFiles.value.length) return
+  const manifest = [
+    `# 笔记附件清单：${store.getNoteDisplayTitle(note.value)}`,
+    `导出时间：${store.todayStr.value}`,
+    '',
+    ...attachedFiles.value.map(
+      (a, i) => `${i + 1}. ${a.fileName} (${Math.max(1, Math.round(a.sizeBytes / 1024))} KB · ${a.syncStatus} · ${a.checksum})`
+    )
+  ].join('\n')
+  const blob = new Blob([manifest], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${note.value.archiveDate}-attachments-bundle.txt`
+  a.click()
+  URL.revokeObjectURL(url)
+  store.showToast(`已打包导出本笔记 ${attachedFiles.value.length} 个附件清单`, 'success')
+}
+
 const linkedNotes = computed(() => {
   if (!note.value) return []
   return store.knowledgeNotes.value.filter(n => note.value!.linkedNoteIds.includes(n.id))
@@ -256,8 +361,27 @@ function downloadNoteMd() {
             <ZhIcon name="history" :size="14" /> 历史版本 ({{ note.versions.length }})
           </button>
           <button type="button" class="zh-btn-soft" @click="handleDuplicate">创建副本</button>
+          <button type="button" class="zh-btn-soft" @click="copyNoteText('markdown')">复制 MD</button>
+          <button type="button" class="zh-btn-soft" @click="copyNoteText('plain')">复制纯文本</button>
           <button type="button" class="zh-btn-soft" @click="downloadNoteMd">
-            <ZhIcon name="download" :size="14" /> 导出 .md
+            <ZhIcon name="download" :size="14" /> .md
+          </button>
+          <button type="button" class="zh-btn-soft" @click="downloadNoteTxt">.txt</button>
+          <button
+            type="button"
+            class="zh-icon-btn"
+            title="减小阅读字号"
+            @click="store.preferences.value.readingFontSize = Math.max(14, store.preferences.value.readingFontSize - 0.5)"
+          >
+            A-
+          </button>
+          <button
+            type="button"
+            class="zh-icon-btn"
+            title="增大阅读字号"
+            @click="store.preferences.value.readingFontSize = Math.min(20, store.preferences.value.readingFontSize + 0.5)"
+          >
+            A+
           </button>
           <button type="button" class="zh-icon-btn" title="移入回收站" @click="handleMoveToTrash">
             <ZhIcon name="trash" :size="15" />
@@ -316,6 +440,19 @@ function downloadNoteMd() {
             <span v-for="t in note.tags" :key="t" class="zh-pill zh-pill-neutral">#{{ t }}</span>
           </div>
           <pre class="note-prose">{{ note.body }}</pre>
+
+          <!-- 前后条知识切换 -->
+          <nav v-if="prevNote || nextNote" class="note-pn-bar" aria-label="前后知识笔记">
+            <button v-if="prevNote" type="button" class="pn-btn" @click="store.openNoteDetail(prevNote.id, false)">
+              <ZhIcon name="chevron-left" :size="14" />
+              <span>上一条：{{ store.getNoteDisplayTitle(prevNote) }}</span>
+            </button>
+            <span v-else />
+            <button v-if="nextNote" type="button" class="pn-btn" @click="store.openNoteDetail(nextNote.id, false)">
+              <span>下一条：{{ store.getNoteDisplayTitle(nextNote) }}</span>
+              <ZhIcon name="chevron-right" :size="14" />
+            </button>
+          </nav>
         </template>
 
         <template v-else>
@@ -371,6 +508,21 @@ function downloadNoteMd() {
 
       <!-- 右侧知识关联、附件与来源任务栏（专注写作时隐藏） -->
       <aside v-if="!focusWriting" class="detail-side">
+        <!-- 自动提取正文目录 TOC -->
+        <section v-if="noteHeadings.length" class="zh-card side-card">
+          <h3>文章目录 · TOC</h3>
+          <div class="toc-list">
+            <div
+              v-for="h in noteHeadings"
+              :key="h.id"
+              class="toc-item"
+              :class="`lv-${h.level}`"
+            >
+              {{ h.text }}
+            </div>
+          </div>
+        </section>
+
         <!-- 双向关联笔记 -->
         <section class="zh-card side-card">
           <h3>双向关联笔记 ({{ linkedNotes.length }})</h3>
@@ -404,7 +556,23 @@ function downloadNoteMd() {
 
         <!-- 笔记附件 -->
         <section class="zh-card side-card">
-          <h3>关联附件 ({{ attachedFiles.length }})</h3>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+            <h3>关联附件 ({{ attachedFiles.length }})</h3>
+            <div style="display: flex; gap: 4px;">
+              <label class="mini-pill-btn">
+                + 上传
+                <input type="file" multiple hidden @change="handleDirectUploadAttachment" />
+              </label>
+              <button
+                v-if="attachedFiles.length"
+                type="button"
+                class="mini-pill-btn"
+                @click="downloadNoteAttachmentsBundle"
+              >
+                打包清单
+              </button>
+            </div>
+          </div>
           <div v-if="attachedFiles.length" class="side-list">
             <div v-for="att in attachedFiles" :key="att.id" class="rel-row">
               <button type="button" class="rel-link" @click="store.navigateTo('attachments')">
@@ -512,6 +680,16 @@ function downloadNoteMd() {
 .sm-field { height: 32px; font-size: 12px; padding: 0 8px; flex: 1; }
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; white-space: nowrap; }
 .muted { font-size: 12px; color: var(--zh-muted); }
+
+.toc-list { display: flex; flex-direction: column; gap: 5px; }
+.toc-item { font-size: 12.5px; color: var(--zh-ink-secondary); padding: 3px 6px; border-left: 2px solid var(--zh-accent-border); }
+.toc-item.lv-3 { margin-left: 12px; font-size: 12px; color: var(--zh-muted); }
+.mini-pill-btn { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); color: var(--zh-ink-secondary); cursor: pointer; }
+.mini-pill-btn:hover { border-color: var(--zh-accent-border); color: var(--zh-accent-deep); }
+.note-pn-bar { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--zh-border); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pn-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--zh-border); background: var(--zh-panel-soft); color: var(--zh-ink); font-size: 12.5px; max-width: 48%; }
+.pn-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-btn:hover { border-color: var(--zh-accent-border); }
 
 @media (max-width: 1020px) {
   .detail-layout, .conflict-compare { grid-template-columns: 1fr; }

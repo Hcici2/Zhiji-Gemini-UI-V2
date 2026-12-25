@@ -8,6 +8,106 @@ const store = useZhijiStore()
 const importQueue = ref<{ name: string; content: string }[]>([])
 const passcodeInput = ref('')
 const updateState = ref<'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error'>('idle')
+const backupPassphrase = ref('')
+const restorePassphrase = ref('')
+const pendingBackupRaw = ref<string | null>(null)
+const pendingBackupEncrypted = ref(false)
+const restoreError = ref('')
+const screenLocked = ref(false)
+const unlockInput = ref('')
+const unlockError = ref('')
+
+function simpleDigest(str: string): string {
+  let h = 2166136261
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return (h >>> 0).toString(16)
+}
+
+function exportEncryptedBackup() {
+  const pass = backupPassphrase.value.trim()
+  if (pass.length < 4) {
+    store.showToast('请先输入至少 4 位加密备份口令', 'warning')
+    return
+  }
+  const payload = {
+    encrypted: true,
+    passCheck: simpleDigest(`zhiji-v2:${pass}`),
+    exportedAt: new Date().toISOString(),
+    knowledgeNotes: store.knowledgeNotes.value,
+    reviews: store.reviews.value
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `zhiji-encrypted-backup-${store.todayStr.value}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+  backupPassphrase.value = ''
+  store.showToast('已导出带口令校验的加密备份文件（原型模拟）', 'success')
+}
+
+async function onSelectBackupFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const f = input.files?.[0]
+  if (!f) return
+  restoreError.value = ''
+  try {
+    const raw = await f.text()
+    const parsed = JSON.parse(raw)
+    pendingBackupRaw.value = raw
+    pendingBackupEncrypted.value = Boolean(parsed.encrypted)
+    restorePassphrase.value = ''
+  } catch {
+    pendingBackupRaw.value = null
+    restoreError.value = '备份文件格式损坏，已拒绝恢复，原资料保持不变'
+  }
+  input.value = ''
+}
+
+function confirmMergeRestore() {
+  if (!pendingBackupRaw.value) return
+  restoreError.value = ''
+  try {
+    const parsed = JSON.parse(pendingBackupRaw.value)
+    if (parsed.encrypted) {
+      const expected = simpleDigest(`zhiji-v2:${restorePassphrase.value.trim()}`)
+      if (expected !== parsed.passCheck) {
+        restoreError.value = '备份口令错误：已拒绝恢复，当前空间所有原资料保持不变，可重新输入口令重试。'
+        return
+      }
+    }
+    let mergedCount = 0
+    if (Array.isArray(parsed.knowledgeNotes)) {
+      const existingIds = new Set(store.knowledgeNotes.value.map(n => n.id))
+      for (const n of parsed.knowledgeNotes) {
+        if (n?.id && !existingIds.has(n.id)) {
+          store.knowledgeNotes.value.push(n)
+          mergedCount += 1
+        }
+      }
+    }
+    pendingBackupRaw.value = null
+    restorePassphrase.value = ''
+    store.showToast(`合并恢复成功，新增合并 ${mergedCount} 条记录（已有记录未覆盖）`, 'success')
+  } catch {
+    restoreError.value = '备份文件解析失败，原资料未受影响。'
+  }
+}
+
+function attemptUnlock() {
+  if (unlockInput.value.trim() === store.preferences.value.localLockPasscode) {
+    screenLocked.value = false
+    unlockInput.value = ''
+    unlockError.value = ''
+    store.showToast('本机空间已解锁', 'success')
+  } else {
+    unlockError.value = '口令不正确，请重试'
+  }
+}
 
 function restoreReadingDefaults() {
   store.preferences.value.readingFontSize = 15.5
@@ -282,6 +382,36 @@ function handleResetDemo() {
 
         <div class="import-box">
           <div class="import-head">
+            <strong>加密备份与合并恢复（支持错误口令拒绝保护）</strong>
+            <label class="zh-btn-soft import-file-btn">
+              <ZhIcon name="upload" :size="14" />
+              <span>选择备份恢复</span>
+              <input type="file" accept=".json" hidden @change="onSelectBackupFile" />
+            </label>
+          </div>
+          <div class="passcode-row">
+            <input v-model="backupPassphrase" type="password" class="zh-input" placeholder="输入口令导出加密备份（≥4位）…" />
+            <button type="button" class="zh-btn-soft" @click="exportEncryptedBackup">导出加密备份</button>
+          </div>
+          <div v-if="pendingBackupRaw" class="import-preview">
+            <p>{{ pendingBackupEncrypted ? '检测到加密备份文件，请输入备份口令以执行合并恢复：' : '检测到普通 JSON 备份，可直接合并恢复：' }}</p>
+            <div class="passcode-row" style="margin-top: 6px;">
+              <input
+                v-if="pendingBackupEncrypted"
+                v-model="restorePassphrase"
+                type="password"
+                class="zh-input"
+                placeholder="输入备份口令…"
+              />
+              <button type="button" class="zh-btn-primary" @click="confirmMergeRestore">确认合并恢复</button>
+              <button type="button" class="zh-btn-soft" @click="pendingBackupRaw = null; restoreError = ''">取消</button>
+            </div>
+          </div>
+          <p v-if="restoreError" class="err-line">{{ restoreError }}</p>
+        </div>
+
+        <div class="import-box">
+          <div class="import-head">
             <strong>批量导入 Markdown / 纯文本</strong>
             <label class="zh-btn-soft import-file-btn">
               <ZhIcon name="upload" :size="14" />
@@ -324,9 +454,19 @@ function handleResetDemo() {
               {{ store.preferences.value.localLockEnabled ? '修改口令' : '启用保护' }}
             </button>
           </div>
-          <span class="mini-note">
-            当前访问锁：{{ store.preferences.value.localLockEnabled ? '已启用（本地原型模拟）' : '未启用' }}
-          </span>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <span class="mini-note">
+              当前访问锁：{{ store.preferences.value.localLockEnabled ? '已启用（本地原型模拟）' : '未启用' }}
+            </span>
+            <button
+              v-if="store.preferences.value.localLockEnabled"
+              type="button"
+              class="zh-btn-soft"
+              @click="screenLocked = true; unlockInput = ''; unlockError = ''"
+            >
+              <ZhIcon name="lock" :size="13" /> 立即锁定空间
+            </button>
+          </div>
         </div>
       </section>
 
@@ -366,6 +506,26 @@ function handleResetDemo() {
         </div>
       </section>
     </div>
+
+    <!-- 本机访问锁屏覆盖层 -->
+    <Teleport to="body">
+      <div v-if="screenLocked" class="lock-overlay" role="dialog" aria-modal="true" aria-label="本机访问保护锁屏">
+        <div class="zh-card lock-dialog">
+          <div class="lock-icon"><ZhIcon name="lock" :size="24" /></div>
+          <h2>知己本机空间已锁定</h2>
+          <p class="mini-note">输入你设置的本机访问口令即可恢复当前页面（未保存编辑与后台计时均保持原样）。</p>
+          <input
+            v-model="unlockInput"
+            type="password"
+            class="zh-input"
+            placeholder="输入本机访问口令…"
+            @keydown.enter.prevent="attemptUnlock"
+          />
+          <p v-if="unlockError" class="err-line">{{ unlockError }}</p>
+          <button type="button" class="zh-btn-primary" style="width: 100%;" @click="attemptUnlock">解锁空间</button>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -623,6 +783,47 @@ function handleResetDemo() {
 .mini-note {
   font-size: 12px;
   color: var(--zh-ink-muted);
+}
+
+.err-line {
+  font-size: 12px;
+  color: #dc2626;
+}
+
+.lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 25, 19, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.lock-dialog {
+  width: min(380px, 100%);
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.lock-dialog input {
+  width: 100%;
+}
+
+.lock-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--zh-accent-soft);
+  color: var(--zh-accent-deep);
+  display: grid;
+  place-items: center;
 }
 
 @media (max-width: 960px) {

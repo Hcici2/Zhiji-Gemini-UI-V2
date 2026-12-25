@@ -54,6 +54,7 @@ const preTemplateSnapshot = ref<{
 } | null>(null)
 const showSaveTplBox = ref(false)
 const newTplName = ref('')
+const pendingImportTemplates = ref<Omit<ReviewTemplate, 'id' | 'createdAt' | 'isBuiltin'>[]>([])
 
 const liveWordCount = computed(() => {
   const parts: string[] = [title.value, insight.value]
@@ -279,6 +280,47 @@ function saveCurrentAsCustomTemplate() {
   store.showToast(`已另存个人模板「${name}」（不影响当前正文）`, 'success')
 }
 
+function exportCustomTemplatesJson() {
+  const list = store.customTemplates.value
+  if (!list.length) {
+    store.showToast('当前暂无个人自建模板可导出', 'info')
+    return
+  }
+  const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `zhiji-templates-${store.todayStr.value}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+  store.showToast(`已导出 ${list.length} 个个人模板`, 'success')
+}
+
+async function onSelectTemplateImport(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    const parsed = JSON.parse(await file.text())
+    const arr = Array.isArray(parsed) ? parsed : [parsed]
+    const valid = arr.filter(x => x && typeof x.name === 'string' && Array.isArray(x.sections))
+    if (!valid.length) {
+      store.showToast('未识别到有效的个人模板结构', 'warning')
+    } else {
+      pendingImportTemplates.value = valid
+    }
+  } catch {
+    store.showToast('模板 JSON 文件格式损坏，无法解析', 'error')
+  }
+  input.value = ''
+}
+
+function confirmImportTemplates() {
+  const count = store.importCustomTemplates(pendingImportTemplates.value)
+  pendingImportTemplates.value = []
+  store.showToast(`已确认导入 ${count} 个个人模板`, 'success')
+}
+
 function addAction(event?: KeyboardEvent) {
   if (event?.isComposing) return
   const txt = newActionText.value.trim()
@@ -472,6 +514,18 @@ function handleKeydown(e: KeyboardEvent) {
                 >
                   另存为个人模板
                 </button>
+                <button type="button" class="draft-btn" @click="exportCustomTemplatesJson">导出模板</button>
+                <label class="draft-btn" style="cursor: pointer;">
+                  导入模板
+                  <input type="file" accept=".json" hidden @change="onSelectTemplateImport" />
+                </label>
+              </div>
+            </div>
+            <div v-if="pendingImportTemplates.length" class="draft-banner" style="margin-top: 6px;">
+              <span>待导入 {{ pendingImportTemplates.length }} 个模板：{{ pendingImportTemplates.map(t => t.name).join('、') }}</span>
+              <div class="draft-banner-btns">
+                <button type="button" class="draft-btn primary" @click="confirmImportTemplates">确认导入</button>
+                <button type="button" class="draft-btn" @click="pendingImportTemplates = []">取消</button>
               </div>
             </div>
             <div v-if="showSaveTplBox" style="display: flex; gap: 8px; margin-top: 6px;">
@@ -486,16 +540,27 @@ function handleKeydown(e: KeyboardEvent) {
               <button type="button" class="draft-btn primary" @click="saveCurrentAsCustomTemplate">保存模板</button>
             </div>
             <div class="template-chips">
-              <button
+              <div
                 v-for="tpl in store.allReviewTemplates.value"
                 :key="tpl.id"
-                type="button"
                 class="tpl-chip"
+                style="display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer;"
                 @click="applyTemplate(tpl)"
               >
-                <strong>{{ tpl.name }}{{ tpl.isBuiltin ? '' : '（自建）' }}</strong>
-                <span>{{ tpl.period }}</span>
-              </button>
+                <div>
+                  <strong>{{ tpl.name }}{{ tpl.isBuiltin ? '' : '（自建）' }}</strong>
+                  <span style="display: block; font-size: 11px; color: var(--zh-muted); margin-top: 2px;">{{ tpl.period }}</span>
+                </div>
+                <button
+                  v-if="!tpl.isBuiltin"
+                  type="button"
+                  class="draft-btn"
+                  title="删除个人模板"
+                  @click.stop="store.deleteCustomTemplate(tpl.id); store.showToast('已删除个人模板', 'info')"
+                >
+                  ×
+                </button>
+              </div>
             </div>
           </div>
 
