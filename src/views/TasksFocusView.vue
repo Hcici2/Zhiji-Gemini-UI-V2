@@ -1150,6 +1150,10 @@ function bindTaskToFocus(id: string, text: string) {
   gap: 4px;
 }
 
+.custom-min-wrap .preset-btn {
+  white-space: nowrap;
+}
+
 .custom-min-input {
   width: 58px;
   height: 28px;

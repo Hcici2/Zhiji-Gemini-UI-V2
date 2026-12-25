@@ -5,26 +5,41 @@
 - **当前开发目录**：`E:\AIProjects\Zhiji-Gemini-UI-V2`
 - **第一阶段基线**：`zhiji-ui-v2-checkpoint1.zip`（31 文件，SHA-256: `614912f5928784c2d7b462c85812f60f647907271ac5e78c900b031217030161`）
 - **当前 Git 分支**：`feature/ui-v2-checkpoint2`
-- **基线 Git 检查点**：`9ae3f8e`（Tag: `ui-v2-checkpoint1`，`baseline: Zhiji UI V2 checkpoint 1`）
+- **基线 Git 检查点**：`9ae3f8e`（Tag: `ui-v2-checkpoint1`）
+- **第二阶段完成检查点**：已全部完成 **UI-03（8 个既有模块深化）+ UI-04（6 个全新业务页面）+ 导航/构建/浏览器实测**
 
-## 已完成的功能（第一阶段继承）
-- **UI-01 基础修复（14 项）**：动态本地日期与跨午夜更新、日历跨月跨年、闰年/53 周完整热力图、100% 真实统计与字数计算、结构化子章节编辑保护、`safeClone` 响应式对象安全拷贝、主动清空后刷新不恢复演示数据、存储异常横幅提示、未保存草稿恢复与 `Escape` 关闭保护、跨页面时间戳持久化计时器。
-- **UI-02 全局设计系统**：森林绿/牛油果绿与浅薄荷暖白设计变量、浅色/深色双主题、新版可折叠侧边栏与确认版一级导航、统一顶部操作栏（全局搜索/新建菜单/活动计时条/主题切换）、移动端 5 栏底部导航、统一线性图标 `ZhIcon.vue`、空状态与诚实占位页。
+## 已完成的功能
 
-## 第二阶段目标
-1. **UI-03 深化现有 8 个模块**：`DashboardHome.vue`、`ReviewLibrary.vue`、`ReviewDetail.vue`、`ReviewEditorModal.vue`、`TasksFocusView.vue`、`GrowthAnalytics.vue`、`SettingsView.vue`、`CommandSearchModal.vue`，完成后打包 `zhiji-ui-v2-checkpoint2A.zip`。
-2. **UI-04 自主设计实现 6 个新模块**：我的知识库、知识详情及专注编辑、网站与工具、附件管理、回收站、个人账号与同步状态面板。
-3. **第二次视觉验收交付**：多分辨率与交互全量核对、实际页面截图、`zhiji-ui-v2-checkpoint2.zip` 与 `checkpoint2_report.md`。
+### 第一阶段（UI-01 & UI-02）
+- **UI-01 基础修复（14 项）**：动态本地日期与跨午夜更新、日历跨月跨年、闰年/53 周完整热力图、100% 真实统计与字数计算、结构化子章节编辑保护、`safeClone` 安全深拷贝、清空不复活演示数据、存储异常横幅提示、草稿保护与 `Escape` 拦截、跨页面时间戳持久化计时器。
+- **UI-02 全局设计系统**：森林绿/牛油果绿与浅薄荷暖白设计变量、浅色/深色双主题、可折叠侧边栏与确认版一级导航、统一顶栏、移动端 5 栏底部导航、统一线性 SVG 图标 `ZhIcon.vue`。
 
-## 最后修改内容
-- 从 `zhiji-ui-v2-checkpoint1.zip` 干净恢复 31 个源码文件至 `E:\AIProjects\Zhiji-Gemini-UI-V2`。
-- 初始化本地 Git 仓库，打上 `ui-v2-checkpoint1` 标签并切出 `feature/ui-v2-checkpoint2` 分支。
-- 建立 `GEMINI.md` 与 `DEVELOPMENT_STATUS.md` 永久断点恢复文档。
+### 第二阶段（UI-03 & UI-04 · 本次断点恢复完成）
+1. **统一数据模型与多空间状态层**：
+   - 扩展 `src/types.ts`、`src/utils/date.ts`（6 周月历、跨日专注分摊、精确分秒格式化）、`src/components/ZhIcon.vue`（新增 30+ 线性图标）。
+   - 新增 `src/services/mock/knowledgeSeedService.ts` 与 `src/store/useKnowledgeWorkspace.ts`，实现本机空间与两个账号空间的彻底隔离存储，内置 Codex 贯通虚构场景（“观测手记”含跨端并发冲突、关联“镜头清单”、夜空 SVG 原件、今日到期任务）。
+2. **UI-03 深化现有 8 个核心模块**：
+   - `DashboardHome.vue`：新增资料空间真实概览条（区分知识库总量与收集箱/置顶视图切片）、6 周（42 格）完整月历、日期跳转与当日复盘/笔记直达入口。
+   - `ReviewLibrary.vue`：全文检索（含章节与子要点）、日期范围筛选（含起止反向校验）、常用筛选保存/置顶/移除。
+   - `ReviewDetail.vue`：正文查找计数、前后篇翻阅、当日专注与任务快照、导出 `.txt`、一键转为独立知识库笔记（保护已有笔记草稿）。
+   - `ReviewEditorModal.vue`：支持内置 + 个人模板、已有正文时自动追加提纲且支持一键撤回套用、另存为个人模板。
+   - `TasksFocusView.vue`：逾期/今日到期/无日期筛选、优先级徽章、批量管理（完成/恢复/改期/取消日期）、任务计划详情抽屉（关联笔记跳转）、自定义倒计时、倒计时到点三种动作提示条、精确到秒含暂停/计划差异的执行履历及必填原因的时间更正。
+   - `GrowthAnalytics.vue`：新增今日/本周/本月跨日分摊有效专注统计（排除暂停）与透明统计口径。
+   - `SettingsView.vue`：阅读密度与版宽及恢复默认、Markdown/Word/CSV/JSON 四种导出、`.md/.txt` 批量导入预览与确认、本机附件目录与 30 天回收策略、本机访问口令、关闭窗口托盘计时策略与桌面更新检查原型面板。
+   - `CommandSearchModal.vue`：升级为跨知识库、复盘全文、待办任务、网站工具、附件的五域全局检索。
+3. **UI-04 自主设计并落地 6 个全新页面**：
+   - `KnowledgeBaseView.vue`（我的知识库：收集箱/置顶/近7天/待裁决冲突切片、分类管理、常用搜索、卡片/分栏/列表三视图、批量整理与移入回收站）
+   - `KnowledgeDetailView.vue`（独立知识阅读与专注写作：专注写作模式、格式工具栏与查找替换、草稿保护、跨端冲突左右对照裁决、双向关联跳转与回溯、附件引用管理、历史版本预览恢复、从笔记发起任务）
+   - `BookmarksView.vue`（网站与工具：阅读说明与访问外链明确分离、无有效网址仍可读说明、置顶与编辑）
+   - `AttachmentsView.vue`（附件管理：按名称/类型/是否关联筛选、网格/列表切换、原件内嵌预览、明确区分等待 Wi-Fi/缺失/不支持预览、解除引用与移入附件回收站、清理无引用）
+   - `TrashView.vue`（回收站：严格区分笔记/复盘 30 天保留策略与独立附件仅手动永久删除策略、批量恢复、永久删除二次确认及取消分支）
+   - `AccountSyncView.vue`（个人账号与资料空间：多空间真实隔离切换、账号同步事实分层与离线/授权失效模拟、已授权设备撤销、局域网配对服务与传输历史）
 
-## 下一步任务
-- 扩展统一数据模型（`src/types.ts`、合成种子数据服务与 `useZhijiStore.ts`），支撑知识库、网站、附件、回收站、账号空间切换及任务/复盘深度业务闭环。
-- 按序实施 **UI-03**（01 `DashboardHome.vue` → 08 `CommandSearchModal.vue`）。
+## 验证结果
+- **生产构建（`vue-tsc -b && vite build`）**：0 错误，76 modules，耗时 ~1.35s。
+- **浏览器实测（`http://127.0.0.1:5174/`）**：桌面端 `1440×900`（浅色 & 深色）与移动端 `390×844` 全量页面交互实测通过，**0 控制台报错**，移动端 **0 横向溢出**。
 
-## 已知问题
-- 5 个一级导航页（`knowledge`、`bookmarks`、`attachments`、`trash`、`account`）当前仍为第一阶段 `PagePlaceholder`，将在 UI-04 全部替换为真实可交互页面。
-- 任务执行历史当前以分钟简表展示，将在 UI-03 `TasksFocusView.vue` 中升级为精确到秒、含暂停/跨度/计划差异/更正原因及三种到时动作的完整履历。
+## 交付物
+- 本地 Git 分支 `feature/ui-v2-checkpoint2` 完整增量提交记录与标签 `ui-v2-checkpoint2`。
+- 完整源码归档：`releases/zhiji-ui-v2-checkpoint2.zip`（已排除 `node_modules`、`dist`、`.git`）。
+- 验收报告：`checkpoint2_report.md`。
