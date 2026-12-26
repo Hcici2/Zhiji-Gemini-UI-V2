@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppTopbar from './components/AppTopbar.vue'
 import StorageAlertBanner from './components/StorageAlertBanner.vue'
@@ -44,6 +44,27 @@ let stopAutoSync: (() => void) | null = null
 let unlistenQuickCapture: (() => void) | null = null
 
 const ROOT_TABS = new Set(['home', 'knowledge', 'focus', 'reviews', 'mine'])
+const KEEP_ALIVE_TABS = ['DashboardHome', 'KnowledgeBaseView', 'TasksFocusView', 'ReviewLibrary', 'MobileMineView']
+
+const PAGE_COMPONENTS: Record<string, Component> = {
+  home: DashboardHome,
+  knowledge: KnowledgeBaseView,
+  'note-detail': KnowledgeDetailView,
+  bookmarks: BookmarksView,
+  attachments: AttachmentsView,
+  reviews: ReviewLibrary,
+  detail: ReviewDetail,
+  'review-editor': ReviewEditorModal,
+  focus: TasksFocusView,
+  analytics: GrowthAnalytics,
+  trash: TrashView,
+  settings: SettingsView,
+  account: AccountSyncView,
+  mine: MobileMineView
+}
+
+const activePageComponent = computed(() => PAGE_COMPONENTS[store.activePage.value] ?? DashboardHome)
+const activeTransitionName = computed(() => (navTransitionName.value === 'ios-tab' ? '' : navTransitionName.value))
 
 watch(
   () => store.activePage.value,
@@ -233,22 +254,11 @@ onBeforeUnmount(() => {
         <div class="workspace-inner">
           <StorageAlertBanner />
 
-          <!-- 全量 14 个页面路由（移动端自动带 iOS Push / Pop / Tab 弹簧转场） -->
-          <Transition :name="navTransitionName" mode="out-in">
-            <DashboardHome v-if="store.activePage.value === 'home'" key="home" />
-            <KnowledgeBaseView v-else-if="store.activePage.value === 'knowledge'" key="knowledge" />
-            <KnowledgeDetailView v-else-if="store.activePage.value === 'note-detail'" key="note-detail" />
-            <BookmarksView v-else-if="store.activePage.value === 'bookmarks'" key="bookmarks" />
-            <AttachmentsView v-else-if="store.activePage.value === 'attachments'" key="attachments" />
-            <ReviewLibrary v-else-if="store.activePage.value === 'reviews'" key="reviews" />
-            <ReviewDetail v-else-if="store.activePage.value === 'detail'" key="detail" />
-            <ReviewEditorModal v-else-if="store.activePage.value === 'review-editor'" key="review-editor" />
-            <TasksFocusView v-else-if="store.activePage.value === 'focus'" key="focus" />
-            <GrowthAnalytics v-else-if="store.activePage.value === 'analytics'" key="analytics" />
-            <TrashView v-else-if="store.activePage.value === 'trash'" key="trash" />
-            <SettingsView v-else-if="store.activePage.value === 'settings'" key="settings" />
-            <AccountSyncView v-else-if="store.activePage.value === 'account'" key="account" />
-            <MobileMineView v-else-if="store.activePage.value === 'mine'" key="mine" />
+          <!-- 全量 14 个页面路由（主 Tab 启用 KeepAlive 零重建秒切，子页带轻量 GPU 推入/返回转场） -->
+          <Transition :name="activeTransitionName" :mode="activeTransitionName ? 'out-in' : undefined">
+            <KeepAlive :include="KEEP_ALIVE_TABS">
+              <component :is="activePageComponent" :key="store.activePage.value" />
+            </KeepAlive>
           </Transition>
         </div>
       </main>

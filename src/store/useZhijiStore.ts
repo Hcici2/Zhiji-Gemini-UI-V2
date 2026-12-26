@@ -219,11 +219,45 @@ function applyThemeAndTypography() {
 
 applyThemeAndTypography()
 
+// 仅在主题或阅读排版真正变更时更新 :root，避免每次点击待办/计时触发全页样式重算
+watch(
+  [
+    () => preferences.value.theme,
+    () => preferences.value.readingFontSize,
+    () => preferences.value.readingLineHeight
+  ],
+  () => {
+    applyThemeAndTypography()
+  }
+)
+
+let persistTimer: number | null = null
+function schedulePersistWorkspace() {
+  if (persistTimer !== null) window.clearTimeout(persistTimer)
+  persistTimer = window.setTimeout(() => {
+    persistTimer = null
+    persistWorkspace()
+  }, 260)
+}
+
+if (typeof window !== 'undefined') {
+  const flushPersist = () => {
+    if (persistTimer !== null) {
+      window.clearTimeout(persistTimer)
+      persistTimer = null
+      persistWorkspace()
+    }
+  }
+  window.addEventListener('pagehide', flushPersist)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPersist()
+  })
+}
+
 watch(
   [reviews, standaloneTasks, focusSessions, activeTimer, preferences, dataSourceMode],
   () => {
-    applyThemeAndTypography()
-    persistWorkspace()
+    schedulePersistWorkspace()
   },
   { deep: true }
 )

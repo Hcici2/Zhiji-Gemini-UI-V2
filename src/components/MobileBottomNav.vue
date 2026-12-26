@@ -190,8 +190,9 @@ function openNewReview() {
     border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.09));
     box-shadow: var(--ios-glass-shadow, 0 10px 30px -6px rgba(15, 32, 21, 0.14)),
       inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.85));
-    backdrop-filter: saturate(200%) blur(28px);
-    -webkit-backdrop-filter: saturate(200%) blur(28px);
+    backdrop-filter: saturate(140%) blur(10px);
+    -webkit-backdrop-filter: saturate(140%) blur(10px);
+    transform: translateZ(0);
   }
 
   .mobile-tab-btn {
@@ -252,8 +253,7 @@ function openNewReview() {
     position: fixed;
     inset: 0;
     z-index: 55;
-    background: rgba(15, 23, 18, 0.32);
-    backdrop-filter: blur(4px);
+    background: rgba(15, 23, 18, 0.42);
     display: flex;
     align-items: flex-end;
   }
@@ -263,10 +263,8 @@ function openNewReview() {
     width: 100%;
     padding: var(--m-sp-12, 12px) var(--m-sp-16, 16px) calc(80px + env(safe-area-inset-bottom, 0px));
     border-radius: var(--m-r-28, 28px) var(--m-r-28, 28px) 0 0;
-    background: var(--zh-popover-bg, var(--zh-panel));
+    background: var(--zh-panel);
     border-top: 1px solid var(--zh-border);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
     display: flex;
     flex-direction: column;
     gap: var(--m-sp-12, 12px);

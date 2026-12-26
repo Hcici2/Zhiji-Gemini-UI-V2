@@ -1153,8 +1153,6 @@ function handleKeydown(e: KeyboardEvent) {
     inset: 0;
     z-index: 80;
     background: rgba(12, 20, 15, 0.45);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
     display: flex;
     align-items: flex-end;
     justify-content: center;
@@ -1213,8 +1211,9 @@ function handleKeydown(e: KeyboardEvent) {
     background: var(--ios-glass-surface, rgba(252, 254, 252, 0.88));
     box-shadow: var(--ios-glass-shadow, 0 12px 32px -6px rgba(15, 32, 21, 0.18)),
       inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.88));
-    backdrop-filter: saturate(200%) blur(26px);
-    -webkit-backdrop-filter: saturate(200%) blur(26px);
+    backdrop-filter: saturate(140%) blur(10px);
+    -webkit-backdrop-filter: saturate(140%) blur(10px);
+    transform: translateZ(0);
   }
   .modal-foot button {
     flex: 1;

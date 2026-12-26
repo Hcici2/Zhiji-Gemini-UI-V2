@@ -15,9 +15,9 @@
     --zh-shadow-sm: 0 2px 10px -4px rgba(14, 28, 19, 0.055);
     --zh-shadow-md: 0 10px 28px -10px rgba(14, 28, 19, 0.11);
 
-    /* iOS 26 Liquid Glass Material Tokens */
-    --ios-glass-surface: rgba(252, 254, 252, 0.74);
-    --ios-glass-pill: rgba(255, 255, 255, 0.78);
+    /* iOS 26 Liquid Glass Material Tokens（兼顾 60fps GPU 帧率与通透磨砂质感） */
+    --ios-glass-surface: rgba(252, 254, 252, 0.86);
+    --ios-glass-pill: rgba(255, 255, 255, 0.86);
     --ios-glass-rim: rgba(255, 255, 255, 0.85);
     --ios-glass-edge: rgba(20, 40, 28, 0.09);
     --ios-glass-shadow: 0 10px 30px -6px rgba(15, 32, 21, 0.14), 0 2px 8px -2px rgba(15, 32, 21, 0.06);
@@ -66,8 +66,8 @@
     --zh-divider: rgba(255, 255, 255, 0.08);
     --zh-shadow-sm: 0 2px 12px -4px rgba(0, 0, 0, 0.4);
 
-    --ios-glass-surface: rgba(22, 32, 26, 0.76);
-    --ios-glass-pill: rgba(30, 43, 35, 0.8);
+    --ios-glass-surface: rgba(22, 32, 26, 0.88);
+    --ios-glass-pill: rgba(30, 43, 35, 0.88);
     --ios-glass-rim: rgba(255, 255, 255, 0.16);
     --ios-glass-edge: rgba(255, 255, 255, 0.12);
     --ios-glass-shadow: 0 14px 36px -6px rgba(0, 0, 0, 0.55), 0 2px 10px -2px rgba(0, 0, 0, 0.35);
@@ -86,6 +86,39 @@
     -webkit-tap-highlight-color: transparent;
     background: var(--zh-bg);
     overscroll-behavior: none !important;
+  }
+
+  /* 全站移动端触控零延迟（禁用双击缩放等待）与卡片渲染隔离 */
+  button,
+  a,
+  [role='button'],
+  input,
+  select,
+  .task-row,
+  .kb-card,
+  .review-card,
+  .bm-card,
+  .mine-row {
+    touch-action: manipulation;
+  }
+
+  .kb-card,
+  .review-card,
+  .task-card-wrap,
+  .bm-card,
+  .att-card,
+  .history-item-box {
+    contain: layout style;
+  }
+
+  .zh-btn-primary:active,
+  .zh-btn-soft:active,
+  .zh-btn-ghost:active,
+  .zh-icon-btn:active,
+  .zh-filter-chip:active,
+  .mine-row:active {
+    transform: scale(0.97);
+    transition: transform 80ms ease;
   }
 
   /* 1. 全站移动端工作区留白（严格 8px 网格 + 防 390px 横向滚动 + 禁用拉伸回弹变形） */
@@ -315,8 +348,9 @@
     border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.1));
     box-shadow: var(--ios-glass-shadow, 0 12px 32px -6px rgba(15, 32, 21, 0.18)),
       inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.88));
-    backdrop-filter: saturate(200%) blur(26px);
-    -webkit-backdrop-filter: saturate(200%) blur(26px);
+    backdrop-filter: saturate(140%) blur(10px);
+    -webkit-backdrop-filter: saturate(140%) blur(10px);
+    transform: translateZ(0);
   }
 
   .mobile-thumb-bar .thumb-primary {
@@ -329,8 +363,6 @@
     inset: 0;
     z-index: 65;
     background: rgba(12, 20, 15, 0.42);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
     display: flex;
     align-items: flex-end;
     justify-content: center;
@@ -351,8 +383,12 @@
     .cmd-overlay,
     .sc-overlay,
     .lock-overlay
-  ),
-  body:has(
+  ) {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+
+  html:has(
     .mobile-sheet-overlay,
     .mobile-sheet-backdrop,
     .timer-sheet-wrap.is-mobile-open,
@@ -364,12 +400,8 @@
     .cmd-overlay,
     .sc-overlay,
     .lock-overlay
-  ) {
-    overflow: hidden !important;
-    overscroll-behavior: none !important;
-  }
-
-  body:has(
+  ) body,
+  html:has(
     .mobile-sheet-overlay,
     .mobile-sheet-backdrop,
     .timer-sheet-wrap.is-mobile-open,
@@ -412,7 +444,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--m-sp-16);
-    animation: iosSheetUp 220ms var(--ios-spring-sheet);
+    animation: iosSheetUp 180ms var(--ios-spring-sheet);
+    will-change: transform;
   }
 
   .timer-sheet-wrap.is-mobile-open .timer-card,
@@ -427,11 +460,11 @@
 
   @keyframes iosSheetUp {
     from {
-      transform: translateY(28px);
-      opacity: 0.6;
+      transform: translate3d(0, 24px, 0);
+      opacity: 0.72;
     }
     to {
-      transform: translateY(0);
+      transform: translate3d(0, 0, 0);
       opacity: 1;
     }
   }
@@ -534,7 +567,7 @@
     color: var(--zh-ink-secondary) !important;
     font-weight: 500 !important;
     min-height: var(--m-size-32);
-    transition: all 220ms var(--ios-spring-snappy) !important;
+    transition: transform 120ms var(--ios-spring-snappy), opacity 120ms ease, background-color 120ms ease !important;
   }
 
   .view-switcher button.active,
@@ -674,8 +707,8 @@
     border: 0.5px solid rgba(255, 255, 255, 0.16) !important;
     background: rgba(18, 24, 20, 0.92) !important;
     color: #ffffff !important;
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.26) !important;
     font-size: 13px !important;
     white-space: nowrap;
@@ -688,41 +721,35 @@
     color: #101913 !important;
   }
 
-  /* 13. iOS 原生 Push / Pop / Tab 弹簧页面转场动画 */
+  /* 13. 轻量 GPU 推入/返回转场（主 Tab 走 KeepAlive 秒切，子页 150ms 顺滑推进） */
   .ios-push-enter-active,
+  .ios-pop-enter-active {
+    transition: transform 150ms var(--ios-spring-sheet), opacity 130ms ease;
+    will-change: transform, opacity;
+  }
+
   .ios-push-leave-active,
-  .ios-pop-enter-active,
-  .ios-pop-leave-active,
-  .ios-tab-enter-active,
-  .ios-tab-leave-active {
-    transition: transform 240ms var(--ios-spring-sheet), opacity 200ms ease;
+  .ios-pop-leave-active {
+    transition: transform 80ms ease-out, opacity 80ms ease-out;
     will-change: transform, opacity;
   }
 
   .ios-push-enter-from {
     opacity: 0;
-    transform: translateX(26px);
+    transform: translate3d(18px, 0, 0);
   }
   .ios-push-leave-to {
     opacity: 0;
-    transform: translateX(-14px);
+    transform: translate3d(-10px, 0, 0);
   }
 
   .ios-pop-enter-from {
     opacity: 0;
-    transform: translateX(-22px);
+    transform: translate3d(-16px, 0, 0);
   }
   .ios-pop-leave-to {
     opacity: 0;
-    transform: translateX(22px);
-  }
-
-  .ios-tab-enter-from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  .ios-tab-leave-to {
-    opacity: 0;
+    transform: translate3d(16px, 0, 0);
   }
 
   /* ========================================================================

@@ -163,10 +163,33 @@ function persistKnowledgeSpace(): boolean {
   return true
 }
 
+let kbPersistTimer: number | null = null
+function schedulePersistKnowledgeSpace() {
+  if (kbPersistTimer !== null) window.clearTimeout(kbPersistTimer)
+  kbPersistTimer = window.setTimeout(() => {
+    kbPersistTimer = null
+    persistKnowledgeSpace()
+  }, 260)
+}
+
+if (typeof window !== 'undefined') {
+  const flushKbPersist = () => {
+    if (kbPersistTimer !== null) {
+      window.clearTimeout(kbPersistTimer)
+      kbPersistTimer = null
+      persistKnowledgeSpace()
+    }
+  }
+  window.addEventListener('pagehide', flushKbPersist)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushKbPersist()
+  })
+}
+
 watch(
   [knowledgeCategories, knowledgeNotes, bookmarks, attachments, trashItems, savedFilters, customTemplates, accountSync, lanSync],
   () => {
-    persistKnowledgeSpace()
+    schedulePersistKnowledgeSpace()
   },
   { deep: true }
 )

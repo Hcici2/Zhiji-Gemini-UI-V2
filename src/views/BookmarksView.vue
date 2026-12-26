@@ -333,8 +333,6 @@ function handleOpenCreate() {
     inset: 0;
     z-index: 65;
     background: rgba(12, 20, 15, 0.42);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
     display: flex;
     align-items: flex-end;
     justify-content: center;

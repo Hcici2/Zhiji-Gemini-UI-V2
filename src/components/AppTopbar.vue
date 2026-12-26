@@ -437,9 +437,10 @@ function handleMobileBack() {
 
 @media (max-width: 768px) {
   .zh-topbar {
-    background: var(--ios-glass-surface, rgba(242, 245, 243, 0.78));
-    backdrop-filter: saturate(200%) blur(24px);
-    -webkit-backdrop-filter: saturate(200%) blur(24px);
+    background: var(--ios-glass-surface, rgba(242, 245, 243, 0.86));
+    backdrop-filter: saturate(140%) blur(10px);
+    -webkit-backdrop-filter: saturate(140%) blur(10px);
+    transform: translateZ(0);
     border-bottom: 0.5px solid var(--zh-border);
   }
   .create-wrap {
