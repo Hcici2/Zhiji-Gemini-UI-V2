@@ -101,6 +101,19 @@ async function handleDelete(bm: WebBookmark) {
   store.deleteBookmark(bm.id)
   store.showToast('已移除该网站收藏', 'info')
 }
+
+const mobileSearchOpen = ref(false)
+
+function toggleBmSearch() {
+  const next = !mobileSearchOpen.value
+  mobileSearchOpen.value = next
+  if (next) showForm.value = false
+}
+
+function handleOpenCreate() {
+  mobileSearchOpen.value = false
+  openCreateForm()
+}
 </script>
 
 <template>
@@ -109,9 +122,20 @@ async function handleDelete(bm: WebBookmark) {
       <div>
         <h1 class="page-title">网站与工具</h1>
       </div>
-      <button type="button" class="zh-btn-primary" @click="openCreateForm">
-        <ZhIcon name="plus" :size="15" /> 新增网站收藏
-      </button>
+      <div class="bm-header-actions">
+        <button
+          type="button"
+          class="zh-icon-btn bm-mobile-search-btn"
+          :class="{ active: mobileSearchOpen || !!keyword.trim() }"
+          aria-label="搜索网站"
+          @click="toggleBmSearch"
+        >
+          <ZhIcon name="search" :size="16" />
+        </button>
+        <button type="button" class="zh-btn-primary bm-create-btn" @click="handleOpenCreate">
+          <ZhIcon name="plus" :size="15" /> <span class="bm-create-label">新增网站收藏</span>
+        </button>
+      </div>
     </header>
 
     <!-- 筛选与搜索 -->
@@ -128,28 +152,39 @@ async function handleDelete(bm: WebBookmark) {
           {{ cat }}
         </button>
       </div>
-      <div class="search-box">
+      <div class="search-box" :class="{ 'mobile-search-visible': mobileSearchOpen || !!keyword.trim() }">
         <ZhIcon name="search" :size="15" />
         <input v-model="keyword" type="search" placeholder="搜索网站名称、域名或说明…" />
       </div>
     </section>
 
-    <!-- 新建/编辑表单 -->
-    <section v-if="showForm" class="zh-card form-card">
-      <h3>{{ editingId ? '编辑网站收藏' : '新增网站与工具' }}</h3>
-      <div class="form-grid">
-        <input v-model="formName" type="text" class="zh-input" placeholder="网站或工具名称…" />
-        <input v-model="formUrl" type="url" class="zh-input" placeholder="网址（可留空，无网址仍可读说明）…" />
-        <input v-model="formCategory" type="text" class="zh-input" placeholder="分类（如：效率工具）…" />
-        <input v-model="formTags" type="text" class="zh-input" placeholder="标签（逗号分隔）…" />
-      </div>
-      <input v-model="formDesc" type="text" class="zh-input" placeholder="一句话摘要…" />
-      <textarea v-model="formNoteBody" class="zh-input" rows="3" placeholder="详细使用说明、踩坑笔记或收藏理由…" />
-      <div style="display: flex; gap: 8px; justify-content: flex-end;">
-        <button type="button" class="zh-btn-soft" @click="showForm = false">取消</button>
-        <button type="button" class="zh-btn-primary" @click="submitBookmark">保存收藏</button>
-      </div>
-    </section>
+    <!-- 新建/编辑表单（桌面端内联，移动端自动升格为底部弹层） -->
+    <div v-if="showForm" class="bm-form-sheet-wrap" @click.self="showForm = false">
+      <section class="zh-card form-card">
+        <div class="bm-mobile-sheet-top">
+          <div class="mobile-sheet-grabber" />
+          <div class="mobile-sheet-header">
+            <h3>{{ editingId ? '编辑网站收藏' : '新增网站与工具' }}</h3>
+            <button type="button" class="sheet-close-btn" aria-label="关闭" @click="showForm = false">
+              <ZhIcon name="close" :size="16" />
+            </button>
+          </div>
+        </div>
+        <h3 class="bm-desktop-form-title">{{ editingId ? '编辑网站收藏' : '新增网站与工具' }}</h3>
+        <div class="form-grid">
+          <input v-model="formName" type="text" class="zh-input" placeholder="网站或工具名称…" />
+          <input v-model="formUrl" type="url" class="zh-input" placeholder="网址（可留空，无网址仍可读说明）…" />
+          <input v-model="formCategory" type="text" class="zh-input" placeholder="分类（如：效率工具）…" />
+          <input v-model="formTags" type="text" class="zh-input" placeholder="标签（逗号分隔）…" />
+        </div>
+        <input v-model="formDesc" type="text" class="zh-input" placeholder="一句话摘要…" />
+        <textarea v-model="formNoteBody" class="zh-input" rows="3" placeholder="详细使用说明、踩坑笔记或收藏理由…" />
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" class="zh-btn-soft" @click="showForm = false">取消</button>
+          <button type="button" class="zh-btn-primary" @click="submitBookmark">保存收藏</button>
+        </div>
+      </section>
+    </div>
 
     <!-- 网站说明阅读抽屉 -->
     <section v-if="readingBookmark" class="zh-card reader-card">
@@ -280,6 +315,37 @@ async function handleDelete(bm: WebBookmark) {
 .bm-actions { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--zh-border); display: flex; gap: 8px; flex-wrap: wrap; }
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; }
 
+.bm-header-actions { display: flex; align-items: center; gap: 8px; }
+.bm-mobile-search-btn, .bm-mobile-sheet-top { display: none; }
+
 @media (max-width: 1100px) { .bm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .bm-grid, .form-grid { grid-template-columns: 1fr; } .search-box { width: 100%; } }
+@media (max-width: 768px) {
+  .bm-mobile-search-btn { display: inline-flex !important; }
+  .bm-create-label { display: none; }
+  .bm-create-btn { width: 44px; height: 44px; padding: 0 !important; justify-content: center; }
+  .search-box:not(.mobile-search-visible) { display: none !important; }
+  .bm-grid, .form-grid { grid-template-columns: 1fr; }
+  .search-box { width: 100%; }
+  .bm-desktop-form-title { display: none; }
+  .bm-mobile-sheet-top { display: flex; flex-direction: column; gap: 8px; }
+  .bm-form-sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(12, 20, 15, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .bm-form-sheet-wrap .form-card {
+    width: 100%;
+    max-height: 85vh;
+    overflow-y: auto;
+    border-radius: 28px 28px 0 0 !important;
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    animation: iosSheetUp 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
 </style>

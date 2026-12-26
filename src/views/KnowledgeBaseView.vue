@@ -51,10 +51,55 @@ const renameOldTag = ref('')
 const renameNewTag = ref('')
 const removeTagTarget = ref('')
 
-// 常用筛选与高级筛选抽屉
+// 常用筛选与高级筛选抽屉（移动端全部工具互斥显隐）
 const showAdvancedFilter = ref(false)
 const showSaveFilter = ref(false)
 const newFilterName = ref('')
+const mobileSearchOpen = ref(false)
+
+function toggleKbSearch() {
+  const next = !mobileSearchOpen.value
+  mobileSearchOpen.value = next
+  if (next) {
+    showAdvancedFilter.value = false
+    showCategoryMgr.value = false
+    batchMode.value = false
+    selectedIds.value = []
+  }
+}
+
+function toggleKbFilter() {
+  const next = !showAdvancedFilter.value
+  showAdvancedFilter.value = next
+  if (next) {
+    mobileSearchOpen.value = false
+    showCategoryMgr.value = false
+    batchMode.value = false
+    selectedIds.value = []
+  }
+}
+
+function toggleKbCategoryMgr() {
+  const next = !showCategoryMgr.value
+  showCategoryMgr.value = next
+  if (next) {
+    mobileSearchOpen.value = false
+    showAdvancedFilter.value = false
+    batchMode.value = false
+    selectedIds.value = []
+  }
+}
+
+function toggleKbBatch() {
+  const next = !batchMode.value
+  batchMode.value = next
+  selectedIds.value = []
+  if (next) {
+    mobileSearchOpen.value = false
+    showAdvancedFilter.value = false
+    showCategoryMgr.value = false
+  }
+}
 
 const activeFilterCount = computed(() => {
   let c = 0
@@ -299,11 +344,32 @@ function resetAllFilters() {
       <div class="header-actions">
         <button
           type="button"
+          class="zh-icon-btn kb-mobile-search-btn"
+          :class="{ active: mobileSearchOpen || !!keyword.trim() }"
+          title="搜索笔记"
+          aria-label="搜索笔记"
+          @click="toggleKbSearch"
+        >
+          <ZhIcon name="search" :size="16" />
+        </button>
+        <button
+          type="button"
+          class="zh-icon-btn kb-mobile-filter-icon"
+          :class="{ active: showAdvancedFilter || activeFilterCount > 0 }"
+          title="筛选与排序"
+          aria-label="筛选与排序"
+          @click="toggleKbFilter"
+        >
+          <ZhIcon name="filter" :size="16" />
+          <span v-if="activeFilterCount > 0" class="icon-badge-dot tnum">{{ activeFilterCount }}</span>
+        </button>
+        <button
+          type="button"
           class="zh-icon-btn"
           :class="{ active: showCategoryMgr }"
           title="分类与标签管理"
           aria-label="分类与标签管理"
-          @click="showCategoryMgr = !showCategoryMgr"
+          @click="toggleKbCategoryMgr"
         >
           <ZhIcon name="folder" :size="16" />
         </button>
@@ -313,13 +379,13 @@ function resetAllFilters() {
           :class="{ active: batchMode }"
           :title="batchMode ? '退出批量整理' : '批量整理笔记'"
           aria-label="批量整理笔记"
-          @click="batchMode = !batchMode; selectedIds = []"
+          @click="toggleKbBatch"
         >
           <ZhIcon name="check-square" :size="16" />
         </button>
-        <button type="button" class="zh-btn-primary" @click="createNewNote">
+        <button type="button" class="zh-btn-primary kb-create-btn" @click="createNewNote">
           <ZhIcon name="plus" :size="15" />
-          <span>新建笔记</span>
+          <span class="kb-create-label">新建笔记</span>
         </button>
       </div>
     </header>
@@ -366,7 +432,7 @@ function resetAllFilters() {
         </button>
       </div>
 
-      <div class="toolbar-right">
+      <div class="toolbar-right" :class="{ 'mobile-search-visible': mobileSearchOpen || !!keyword.trim() }">
         <div class="search-wrap compact">
           <ZhIcon name="search" :size="14" />
           <input v-model="keyword" type="search" placeholder="搜索笔记…" aria-label="搜索知识库" />
@@ -376,7 +442,7 @@ function resetAllFilters() {
           type="button"
           class="zh-btn-soft filter-toggle-btn"
           :class="{ active: showAdvancedFilter || activeFilterCount > 0 }"
-          @click="showAdvancedFilter = !showAdvancedFilter"
+          @click="toggleKbFilter"
         >
           <ZhIcon name="filter" :size="14" />
           <span>筛选</span>
@@ -492,35 +558,49 @@ function resetAllFilters() {
       </section>
     </div>
 
-    <!-- 分类与标签集中管理面板 -->
-    <section v-if="showCategoryMgr" class="zh-card mgr-panel">
-      <div class="mgr-row">
-        <strong>新建分类：</strong>
-        <input v-model="newCatName" type="text" class="zh-input sm-input" placeholder="输入新分类名…" />
-        <button type="button" class="zh-btn-primary sm-btn" @click="handleCreateCategory">添加</button>
-      </div>
-      <div class="mgr-row">
-        <strong>重命名分类：</strong>
-        <ZhSelect v-model="renameOldCat" :options="renameCatOptions" placeholder="选择原分类…" size="sm" min-width="150px" />
-        <input v-model="renameNewCat" type="text" class="zh-input sm-input" placeholder="输入新名称…" />
-        <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameCategory">确认改名</button>
-      </div>
-      <div class="mgr-row">
-        <strong>标签改名：</strong>
-        <ZhSelect v-model="renameOldTag" :options="renameTagOptions" placeholder="选择已有标签…" size="sm" min-width="150px" />
-        <input v-model="renameNewTag" type="text" class="zh-input sm-input" placeholder="输入新标签名…" />
-        <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameTag">批量改名</button>
-      </div>
-      <div class="mgr-row">
-        <strong>移除标签：</strong>
-        <ZhSelect v-model="removeTagTarget" :options="removeTagOptions" placeholder="选择要移除的标签…" size="sm" min-width="170px" />
-        <button type="button" class="zh-btn-danger sm-btn" :disabled="!removeTagTarget" @click="handleRemoveTag">确认移除标签</button>
-      </div>
-    </section>
+    <!-- 分类与标签集中管理面板（桌面端内联，移动端自动升格为底部弹层） -->
+    <div v-if="showCategoryMgr" class="kb-mgr-sheet-wrap" @click.self="showCategoryMgr = false">
+      <section class="zh-card mgr-panel">
+        <div class="mobile-only-sheet-top">
+          <div class="mobile-sheet-grabber" />
+          <div class="mobile-sheet-header">
+            <h3>分类与标签管理</h3>
+            <button type="button" class="sheet-close-btn" aria-label="关闭" @click="showCategoryMgr = false">
+              <ZhIcon name="close" :size="16" />
+            </button>
+          </div>
+        </div>
+        <div class="mgr-row">
+          <strong>新建分类：</strong>
+          <input v-model="newCatName" type="text" class="zh-input sm-input" placeholder="输入新分类名…" />
+          <button type="button" class="zh-btn-primary sm-btn" @click="handleCreateCategory">添加</button>
+        </div>
+        <div class="mgr-row">
+          <strong>重命名分类：</strong>
+          <ZhSelect v-model="renameOldCat" :options="renameCatOptions" placeholder="选择原分类…" size="sm" min-width="150px" />
+          <input v-model="renameNewCat" type="text" class="zh-input sm-input" placeholder="输入新名称…" />
+          <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameCategory">确认改名</button>
+        </div>
+        <div class="mgr-row">
+          <strong>标签改名：</strong>
+          <ZhSelect v-model="renameOldTag" :options="renameTagOptions" placeholder="选择已有标签…" size="sm" min-width="150px" />
+          <input v-model="renameNewTag" type="text" class="zh-input sm-input" placeholder="输入新标签名…" />
+          <button type="button" class="zh-btn-soft sm-btn" @click="handleRenameTag">批量改名</button>
+        </div>
+        <div class="mgr-row">
+          <strong>移除标签：</strong>
+          <ZhSelect v-model="removeTagTarget" :options="removeTagOptions" placeholder="选择要移除的标签…" size="sm" min-width="170px" />
+          <button type="button" class="zh-btn-danger sm-btn" :disabled="!removeTagTarget" @click="handleRemoveTag">确认移除标签</button>
+        </div>
+      </section>
+    </div>
 
-    <!-- 批量整理工具条 -->
-    <section v-if="batchMode" class="batch-toolbar">
-      <span class="tnum">已选择 <strong>{{ selectedIds.length }}</strong> 条</span>
+    <!-- 批量整理工具条（移动端固定在屏幕底部弹出，不挤压列表） -->
+    <section v-if="batchMode" class="batch-toolbar mobile-bottom-batch-dock">
+      <div class="batch-dock-head">
+        <span class="tnum">已选择 <strong>{{ selectedIds.length }}</strong> 条</span>
+        <button type="button" class="batch-dock-close" @click="batchMode = false; selectedIds = []">完成</button>
+      </div>
       <button type="button" class="zh-btn-soft sm-btn" @click="selectedIds = filteredNotes.map(n => n.id)">全选结果</button>
       <button type="button" class="zh-btn-soft sm-btn" @click="selectedIds = []">清空</button>
       <ZhSelect v-model="batchTargetCat" :options="batchCatOptions" size="sm" min-width="140px" />
@@ -763,8 +843,31 @@ function resetAllFilters() {
 .load-more-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
 
 .mobile-only-sheet-top,
-.mobile-only-sheet-foot {
+.mobile-only-sheet-foot,
+.kb-mobile-search-btn,
+.kb-mobile-filter-icon {
   display: none;
+}
+
+.kb-mobile-filter-icon {
+  position: relative;
+}
+
+.icon-badge-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--zh-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 @media (hover: none) {
@@ -778,8 +881,33 @@ function resetAllFilters() {
   .kb-cards-grid, .kb-split-layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 768px) {
+  .kb-mobile-search-btn,
+  .kb-mobile-filter-icon {
+    display: inline-flex !important;
+  }
+
+  .kb-create-label {
+    display: none;
+  }
+
+  .kb-create-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0 !important;
+    flex: none !important;
+    justify-content: center;
+  }
+
+  .page-kb .header-actions {
+    width: auto !important;
+  }
+
   /* 移动端隐藏桌面端分栏/表格视图切换，统一卡片阅读体验 */
   .view-switcher {
+    display: none !important;
+  }
+
+  .toolbar-right:not(.mobile-search-visible) {
     display: none !important;
   }
 
@@ -788,14 +916,36 @@ function resetAllFilters() {
     flex-wrap: nowrap;
   }
 
+  .toolbar-right .filter-toggle-btn {
+    display: none !important;
+  }
+
   .search-wrap.compact {
     flex: 1;
     width: auto;
     min-width: 0;
   }
 
-  .filter-toggle-btn {
-    flex-shrink: 0;
+  /* 分类与标签管理升格为底部弹层 */
+  .kb-mgr-sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(12, 20, 15, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .kb-mgr-sheet-wrap .mgr-panel {
+    width: 100%;
+    max-height: 82vh;
+    overflow-y: auto;
+    border-radius: 28px 28px 0 0 !important;
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    animation: iosSheetUp 220ms cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   /* 筛选条件收进底部弹层 */

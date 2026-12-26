@@ -215,6 +215,36 @@ async function confirmRemoveTask(task: (typeof store.allActions.value)[number]) 
 const mobileSearchOpen = ref(false)
 const mobileAddSheetOpen = ref(false)
 
+function toggleMobileSearch() {
+  const next = !mobileSearchOpen.value
+  mobileSearchOpen.value = next
+  if (next) {
+    batchMode.value = false
+    selectedTaskIds.value = []
+    mobileAddSheetOpen.value = false
+    showQuickPlanOpts.value = false
+  }
+}
+
+function toggleBatchMode() {
+  const next = !batchMode.value
+  batchMode.value = next
+  selectedTaskIds.value = []
+  if (next) {
+    mobileSearchOpen.value = false
+    mobileAddSheetOpen.value = false
+    showQuickPlanOpts.value = false
+  }
+}
+
+function openMobileAddSheet() {
+  mobileSearchOpen.value = false
+  batchMode.value = false
+  selectedTaskIds.value = []
+  showQuickPlanOpts.value = false
+  mobileAddSheetOpen.value = true
+}
+
 function submitTask() {
   if (!newTaskText.value.trim()) return
   store.addStandaloneTask(newTaskText.value, {
@@ -267,7 +297,7 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
           :class="{ active: mobileSearchOpen || !!taskKeyword.trim() }"
           aria-label="筛选待办"
           title="筛选待办"
-          @click="mobileSearchOpen = !mobileSearchOpen"
+          @click="toggleMobileSearch"
         >
           <ZhIcon name="search" :size="17" />
         </button>
@@ -277,7 +307,7 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
           :class="{ active: batchMode }"
           aria-label="批量管理"
           title="批量管理"
-          @click="batchMode = !batchMode; selectedTaskIds = []"
+          @click="toggleBatchMode"
         >
           <ZhIcon name="check-square" :size="17" />
         </button>
@@ -286,7 +316,7 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
           class="zh-btn-primary mobile-add-trigger"
           aria-label="新建待办"
           title="新建待办"
-          @click="mobileAddSheetOpen = true"
+          @click="openMobileAddSheet"
         >
           <ZhIcon name="plus" :size="17" />
         </button>
@@ -375,8 +405,11 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
           />
         </div>
 
-        <div v-if="batchMode" class="batch-bar">
-          <span class="tnum">已选 <strong>{{ selectedTaskIds.length }}</strong> 项</span>
+        <div v-if="batchMode" class="batch-bar mobile-bottom-batch-dock">
+          <div class="batch-dock-head">
+            <span class="tnum">已选 <strong>{{ selectedTaskIds.length }}</strong> 项</span>
+            <button type="button" class="batch-dock-close" @click="batchMode = false; selectedTaskIds = []">完成</button>
+          </div>
           <button type="button" class="mini-action-btn" @click="selectAllFiltered">全选当前</button>
           <button type="button" class="mini-action-btn" @click="selectedTaskIds = []">清空</button>
           <button type="button" class="mini-action-btn" :disabled="!selectedTaskIds.length" @click="runBatchAction('done')">批量完成</button>

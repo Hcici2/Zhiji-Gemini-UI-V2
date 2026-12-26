@@ -21,6 +21,37 @@ const linkTargetNoteId = ref<string>('')
 const batchMode = ref(false)
 const selectedAttIds = ref<string[]>([])
 const showMobileFilter = ref(false)
+const mobileSearchOpen = ref(false)
+
+function toggleAttSearch() {
+  const next = !mobileSearchOpen.value
+  mobileSearchOpen.value = next
+  if (next) {
+    showMobileFilter.value = false
+    batchMode.value = false
+    selectedAttIds.value = []
+  }
+}
+
+function toggleAttFilter() {
+  const next = !showMobileFilter.value
+  showMobileFilter.value = next
+  if (next) {
+    mobileSearchOpen.value = false
+    batchMode.value = false
+    selectedAttIds.value = []
+  }
+}
+
+function toggleAttBatch() {
+  const next = !batchMode.value
+  batchMode.value = next
+  selectedAttIds.value = []
+  if (next) {
+    mobileSearchOpen.value = false
+    showMobileFilter.value = false
+  }
+}
 
 const activeFilterCount = computed(() => {
   let c = 0
@@ -276,22 +307,44 @@ async function handleCleanupOrphans() {
         </p>
       </div>
       <div class="header-actions">
-        <button type="button" class="zh-btn-soft" :class="{ active: batchMode }" @click="batchMode = !batchMode; selectedAttIds = []">
-          <ZhIcon name="check-square" :size="14" /> {{ batchMode ? '退出批量' : '批量处理' }}
+        <button
+          type="button"
+          class="zh-icon-btn att-mobile-icon"
+          :class="{ active: mobileSearchOpen || !!keyword.trim() }"
+          aria-label="搜索附件"
+          @click="toggleAttSearch"
+        >
+          <ZhIcon name="search" :size="16" />
         </button>
-        <button type="button" class="zh-btn-soft" @click="handleCleanupOrphans">
-          <ZhIcon name="archive" :size="14" /> 清理无引用 ({{ store.orphanAttachmentsCount.value }})
+        <button
+          type="button"
+          class="zh-icon-btn att-mobile-icon att-filter-icon-btn"
+          :class="{ active: showMobileFilter || activeFilterCount > 0 }"
+          aria-label="筛选附件"
+          @click="toggleAttFilter"
+        >
+          <ZhIcon name="filter" :size="16" />
+          <span v-if="activeFilterCount > 0" class="att-icon-badge tnum">{{ activeFilterCount }}</span>
+        </button>
+        <button type="button" class="zh-btn-soft att-batch-btn" :class="{ active: batchMode }" @click="toggleAttBatch">
+          <ZhIcon name="check-square" :size="14" /> <span class="att-desktop-label">{{ batchMode ? '退出批量' : '批量处理' }}</span>
+        </button>
+        <button type="button" class="zh-btn-soft att-orphan-btn" @click="handleCleanupOrphans">
+          <ZhIcon name="archive" :size="14" /> <span class="att-desktop-label">清理无引用 ({{ store.orphanAttachmentsCount.value }})</span>
         </button>
         <label class="zh-btn-primary upload-btn">
           <ZhIcon name="upload" :size="15" />
-          <span>添加本地附件</span>
+          <span class="att-desktop-label">添加本地附件</span>
           <input type="file" multiple hidden @change="handleUploadFiles" />
         </label>
       </div>
     </header>
 
-    <section v-if="batchMode" class="batch-strip">
-      <span class="tnum">已选 <strong>{{ selectedAttIds.length }}</strong> 个文件</span>
+    <section v-if="batchMode" class="batch-strip mobile-bottom-batch-dock">
+      <div class="batch-dock-head">
+        <span class="tnum">已选 <strong>{{ selectedAttIds.length }}</strong> 个文件</span>
+        <button type="button" class="batch-dock-close" @click="batchMode = false; selectedAttIds = []">完成</button>
+      </div>
       <button type="button" class="zh-btn-soft sm-btn" @click="selectedAttIds = filteredAttachments.map(a => a.id)">全选结果</button>
       <button type="button" class="zh-btn-soft sm-btn" @click="selectedAttIds = []">清空</button>
       <button type="button" class="zh-btn-primary sm-btn" :disabled="!selectedAttIds.length" @click="batchDownloadManifest">
@@ -302,8 +355,8 @@ async function handleCleanupOrphans() {
       </button>
     </section>
 
-    <!-- 筛选栏（桌面端内联下拉，移动端只留搜索框 + 筛选按钮角标，筛选条件收进底部弹层） -->
-    <section class="zh-card filter-bar">
+    <!-- 筛选栏（桌面端内联下拉，移动端按需点击右上角搜索图标展开） -->
+    <section class="zh-card filter-bar" :class="{ 'mobile-search-visible': mobileSearchOpen || !!keyword.trim() }">
       <div class="search-wrap">
         <ZhIcon name="search" :size="15" />
         <input v-model="keyword" type="search" placeholder="按文件名、类型或校验标识搜索…" />
@@ -569,14 +622,24 @@ async function handleCleanupOrphans() {
 .pill-x { border: none; background: transparent; color: inherit; cursor: pointer; padding: 0 0 0 4px; font-size: 13px; }
 .att-sheet-field { display: flex; flex-direction: column; gap: 6px; }
 
+.att-mobile-icon { display: none; }
+.att-filter-icon-btn { position: relative; }
+.att-icon-badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--zh-accent); color: #fff; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+
 @media (max-width: 1100px) { .att-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 768px) {
+  .att-mobile-icon { display: inline-flex !important; }
+  .att-desktop-label { display: none; }
+  .att-orphan-btn { display: none !important; }
+  .att-batch-btn, .upload-btn { width: 44px; height: 44px; padding: 0 !important; flex: none !important; justify-content: center; }
+  .page-att .header-actions { width: auto !important; }
+  .filter-bar:not(.mobile-search-visible) { display: none !important; }
   .att-grid { grid-template-columns: 1fr; }
   .att-thumb { height: auto; aspect-ratio: 16 / 9; }
   .att-thumb img { width: 100%; height: 100%; object-fit: cover; }
   .preview-img { width: 100%; height: auto; max-height: 260px; object-fit: contain; }
   .desktop-att-filters { display: none !important; }
-  .mobile-att-filter-btn { display: inline-flex !important; flex-shrink: 0; }
+  .mobile-att-filter-btn { display: none !important; }
   .filter-bar { flex-wrap: nowrap; }
   .search-wrap { min-width: 0; }
   .att-list-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 8px; }

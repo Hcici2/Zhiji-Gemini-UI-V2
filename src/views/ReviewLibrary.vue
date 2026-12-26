@@ -43,6 +43,19 @@ const customDateError = ref('')
 const saveFilterName = ref('')
 const showSaveFilterBox = ref(false)
 const mobileFiltersOpen = ref(false)
+const mobileSearchOpen = ref(false)
+
+function toggleMobileSearch() {
+  const next = !mobileSearchOpen.value
+  mobileSearchOpen.value = next
+  if (next) mobileFiltersOpen.value = false
+}
+
+function toggleMobileFilters() {
+  const next = !mobileFiltersOpen.value
+  mobileFiltersOpen.value = next
+  if (next) mobileSearchOpen.value = false
+}
 
 const activeFilterCount = computed(() => {
   let c = 0
@@ -232,7 +245,30 @@ function resetFilters() {
         </p>
       </div>
 
-      <div class="header-tools">
+      <!-- 移动端右上角极简图标（搜索与筛选互斥，点击才展开，不常驻占屏） -->
+      <div class="rev-mobile-header-icons">
+        <button
+          type="button"
+          class="zh-icon-btn"
+          :class="{ active: mobileSearchOpen || !!filters.keyword.trim() }"
+          aria-label="筛选复盘"
+          @click="toggleMobileSearch"
+        >
+          <ZhIcon name="search" :size="16" />
+        </button>
+        <button
+          type="button"
+          class="zh-icon-btn rev-filter-icon-btn"
+          :class="{ active: mobileFiltersOpen || activeFilterCount > 0 }"
+          aria-label="条件筛选"
+          @click="toggleMobileFilters"
+        >
+          <ZhIcon name="filter" :size="16" />
+          <span v-if="activeFilterCount > 0" class="rev-icon-badge tnum">{{ activeFilterCount }}</span>
+        </button>
+      </div>
+
+      <div class="header-tools" :class="{ 'mobile-search-visible': mobileSearchOpen || !!filters.keyword.trim() }">
         <div class="inline-search">
           <ZhIcon name="search" :size="15" />
           <input
@@ -1257,13 +1293,49 @@ function resetFilters() {
   margin-top: 4px;
 }
 
+.rev-mobile-header-icons {
+  display: none;
+}
+
+.rev-filter-icon-btn {
+  position: relative;
+}
+
+.rev-icon-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--zh-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 @media (max-width: 768px) {
+  .rev-mobile-header-icons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .cards-grid {
     grid-template-columns: 1fr;
+  }
+  .header-tools:not(.mobile-search-visible) {
+    display: none !important;
   }
   .header-tools {
     width: 100%;
     flex-wrap: nowrap;
+  }
+  .header-tools .mobile-filter-toggle {
+    display: none !important;
   }
   .inline-search {
     flex: 1;
