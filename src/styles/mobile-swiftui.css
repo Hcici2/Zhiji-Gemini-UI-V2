@@ -844,4 +844,117 @@
     width: 100%;
     justify-content: center;
   }
+
+  /* ========================================================================
+     15. 全站视觉对齐精校（统一 16px 左右双基准线 + 单行胶囊条 + 去重对齐）
+     ======================================================================== */
+
+  /* 15a. 顶栏与工作区严格共用 16px 左右对齐线 */
+  .zh-topbar {
+    padding-left: var(--m-sp-16) !important;
+    padding-right: var(--m-sp-16) !important;
+  }
+
+  /* 15b. 全站多胶囊筛选条统一单行横向平滑滚动，消灭参差不齐的 2-4 行折行 */
+  .slice-tabs,
+  .status-tabs,
+  .tab-pills,
+  .filter-strip,
+  .cat-tabs,
+  .tab-row,
+  .home-period-tabs,
+  .filter-pills {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    max-width: 100%;
+    gap: var(--m-sp-8) !important;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .slice-tabs::-webkit-scrollbar,
+  .status-tabs::-webkit-scrollbar,
+  .tab-pills::-webkit-scrollbar,
+  .filter-strip::-webkit-scrollbar,
+  .cat-tabs::-webkit-scrollbar,
+  .tab-row::-webkit-scrollbar,
+  .home-period-tabs::-webkit-scrollbar,
+  .filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .slice-tabs > button,
+  .status-tabs > button,
+  .tab-pills > button,
+  .filter-strip > button,
+  .cat-tabs > button,
+  .tab-row > button,
+  .home-period-tabs > button,
+  .filter-pills > button {
+    flex-shrink: 0 !important;
+    white-space: nowrap;
+  }
+
+  /* 15c. 待办快速添加行：输入框 + 选项图标 + 添加按钮 严格单行左右齐平，不再掉行 */
+  .quick-add-form {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: var(--m-sp-8) !important;
+    width: 100%;
+  }
+
+  .quick-add-form input {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: auto !important;
+  }
+
+  .quick-add-form .zh-icon-btn,
+  .quick-add-form .zh-btn-primary {
+    flex-shrink: 0 !important;
+  }
+
+  /* 15d. 知识库与附件顶栏操作区占满 100% 宽度，主按钮自动右对齐至 16px 右基准线 */
+  .page-kb .header-actions,
+  .page-att .header-actions {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--m-sp-8) !important;
+  }
+
+  .page-kb .header-actions .zh-btn-primary,
+  .page-att .header-actions .upload-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  /* 15e. 详情页顶栏已有原生「< 返回」胶囊，隐藏正文区重复的返回链接，顶部对齐更干净 */
+  .page-detail .back-link,
+  .page-note-detail .back-btn {
+    display: none !important;
+  }
+
+  .page-detail .detail-topbar,
+  .page-note-detail .detail-top {
+    margin-bottom: 0 !important;
+  }
+
+  /* 15f. 首页欢迎标题与副标题严格共用 16px 左基准线 */
+  .hero-greeting,
+  .greeting-row {
+    align-items: center !important;
+    gap: var(--m-sp-8) !important;
+  }
+
+  /* 15g. 全站卡片内底部左右元信息与按钮严格两端对齐 */
+  .card-foot,
+  .kb-card-foot,
+  .att-foot,
+  .bm-actions {
+    align-items: center !important;
+  }
 }
