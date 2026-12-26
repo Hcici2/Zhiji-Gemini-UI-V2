@@ -19,6 +19,7 @@
 - 实现后端核心业务闭环：用户注册登录（`scrypt` 加盐哈希 + JWT / Refresh Token 轮换）、设备列表与远程吊销、Node 24 原生 SQLite 事务存储、`/api/v1/sync/push` & `/api/v1/sync/pull` 增量同步与乐观锁冲突检测、WebSocket 实时唤醒与跨端专注状态广播，通过 7/7 自动化集成测试。
 - 完成 Phase 1 前后端真实联调：新增 `zhijiApiClient.ts`，将 `AccountSyncView` 切接真实云端认证/设备管理/双向增量同步/WebSocket 实时状态，并将 `SettingsView` 升级为真 WebCrypto `AES-256-GCM` 加密备份导出与解密合并恢复（标签 `v2.1.0-phase1-sync`）。
 - 新增全实体无感自动同步引擎 `autoSyncEngine.ts`（笔记/复盘/待办/专注/收藏 2 秒防抖自动 Push + WebSocket/断网恢复自动 Pull）与后端附件真文件 `SHA-256` 去重上传/受控下载接口（`/api/v1/attachments/upload` & `/:id`），全栈 15/15 自动化测试通过。
+- 完成 Phase 2 电脑端桌面软件工程（Tauri 2.0）：新增 `src-tauri/` 宿主（单实例锁、系统托盘、关闭保活计时器、全局快捷键 `Ctrl+Shift+Z` 呼出速记、森林绿 `.png/.ico` 图标）、前端 `desktopBridge.ts` 专注到点原生系统通知，以及 `.github/workflows/desktop-release.yml`（CI 全栈测试 + 云端自动打包 Windows `.exe` 与 macOS `.dmg`）。
 
 ---
 

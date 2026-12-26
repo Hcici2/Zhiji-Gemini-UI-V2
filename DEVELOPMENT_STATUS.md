@@ -32,7 +32,11 @@
 
 ---
 
-## 3. 当前下一阶段：Phase 2（Tauri 2.0 电脑端桌面软件）
-- **Phase 2**：Tauri 2.0 电脑端软件封装（Windows `.exe` / macOS `.dmg` + 本地 SQLite + 系统托盘与全局快捷键）。
-- **Phase 3**：Capacitor 7 手机端 App（iOS / Android 专属底部导航、系统剪藏、后台精准专注计时与电脑端实时互传）。
-- **Phase 4**：自动化 CI/CD 打包签名、安全加固、备份恢复演练与正式发版上架。
+## 3. 已完成阶段：Phase 2（Tauri 2.0 电脑端桌面软件） ✅
+- [x] 初始化标准 Tauri 2.0 桌面端宿主（`src-tauri/`）：含单实例锁、系统托盘菜单、关闭隐藏到托盘保活专注计时器、全局快捷键 `Ctrl+Shift+Z`（macOS `Cmd+Shift+Z`）呼出速记、森林绿知己应用图标（`icon.png` / `icon.ico`）。
+- [x] 新增前端原生桌面桥接层 `src/services/native/desktopBridge.ts`，自动同步关闭托盘偏好、响应全局快捷键并在专注倒计时到点时触发操作系统原生通知。
+- [x] 新增 GitHub Actions 多平台自动化流水线 `.github/workflows/desktop-release.yml`（每次 Push 运行全栈 15 套自动化测试；打 `v*` 标签或手动触发自动云端编译 Windows `.exe` 与 macOS `.dmg` 桌面安装包）。
+
+## 4. 当前下一阶段：Phase 3（Capacitor 7 手机端 App 与双端互传）
+- **Phase 3**：Capacitor 7 手机端 App（iOS / Android 专属底部 5 Tab 导航、单手速记、系统剪藏、后台精准专注计时与本地通知、生物识别锁、电脑↔手机实时双向同步）。
+- **Phase 4**：生产安全加固、数据库自动备份脚本、监控与商店上架准备。

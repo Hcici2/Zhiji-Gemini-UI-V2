@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppTopbar from './components/AppTopbar.vue'
 import StorageAlertBanner from './components/StorageAlertBanner.vue'
@@ -22,11 +22,17 @@ import AccountSyncView from './views/AccountSyncView.vue'
 import { useZhijiStore } from './store/useZhijiStore'
 import { useConfirmDialogState } from './composables/useConfirmDialog'
 import { startAutoSyncEngine } from './services/sync/autoSyncEngine'
+import {
+  listenDesktopQuickCapture,
+  sendSystemNotification,
+  syncDesktopCloseToTray
+} from './services/native/desktopBridge'
 
 const store = useZhijiStore()
 const { state: confirmState } = useConfirmDialogState()
 const shortcutsOpen = ref(false)
 let stopAutoSync: (() => void) | null = null
+let unlistenQuickCapture: (() => void) | null = null
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   if (e.isComposing) return
@@ -76,14 +82,41 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   }
 }
 
+watch(
+  () => store.preferences.value.closeWindowBehavior,
+  behavior => {
+    void syncDesktopCloseToTray(behavior === 'tray-keep-timer')
+  },
+  { immediate: true }
+)
+
+watch(
+  () => store.isTimerDuePromptVisible.value,
+  (due, prev) => {
+    if (due && !prev) {
+      void sendSystemNotification(
+        '知己专注计时已完成',
+        `任务「${store.activeTimer.value.activeTaskText || '专注时段'}」已达到目标时长，可选择结束记录或继续超时专注。`
+      )
+    }
+  }
+)
+
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
   stopAutoSync = startAutoSyncEngine(store)
+  void listenDesktopQuickCapture(() => {
+    store.navigateTo('knowledge')
+    store.showToast('已通过全局快捷键呼出知己', 'info')
+  }).then(unlisten => {
+    unlistenQuickCapture = unlisten
+  })
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
   stopAutoSync?.()
+  unlistenQuickCapture?.()
 })
 </script>
 
