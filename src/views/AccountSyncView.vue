@@ -1,13 +1,251 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import { WORKSPACE_OPTIONS } from '../store/useKnowledgeWorkspace'
 import { formatDateTimeShort } from '../utils/date'
+import { syncQueue } from '../services/storageService'
+import {
+  checkServerHealth,
+  connectCloudSyncWs,
+  detectDefaultDeviceName,
+  fetchCloudDevices,
+  getSavedCloudSession,
+  getSavedServerUrl,
+  loginCloudAccount,
+  logoutCloudAccount,
+  pullCloudSyncChanges,
+  pushCloudSyncOps,
+  registerCloudAccount,
+  revokeCloudDevice,
+  type CloudAuthSession,
+  type CloudDeviceItem
+} from '../services/api/zhijiApiClient'
+import type { KnowledgeNote } from '../types'
 
 const store = useZhijiStore()
+
+// 真实云端同步服务器与账号状态
+const serverUrl = ref(getSavedServerUrl())
+const serverHealthText = ref('')
+const authMode = ref<'login' | 'register'>('login')
+const authEmail = ref('')
+const authPassword = ref('')
+const authDisplayName = ref('')
+const authDeviceName = ref(detectDefaultDeviceName())
+const authBusy = ref(false)
+const cloudSession = ref<CloudAuthSession | null>(getSavedCloudSession())
+const cloudDevices = ref<CloudDeviceItem[]>([])
+const cloudWsStatus = ref<'connected' | 'disconnected'>('disconnected')
+const cloudSyncBusy = ref(false)
+const cloudLastSyncSummary = ref('')
+let disconnectWs: (() => void) | null = null
+
+function setupCloudWs(session: CloudAuthSession) {
+  disconnectWs?.()
+  disconnectWs = connectCloudSyncWs(session, {
+    onStatusChange: status => {
+      cloudWsStatus.value = status
+    },
+    onSyncWake: () => {
+      void runRealCloudSync(true)
+    },
+    onFocusPresence: p => {
+      if (p.active) {
+        store.showToast(`${p.deviceName ?? '其他设备'}正在专注：${p.taskText ?? '番茄计时中'}`, 'info')
+      }
+    },
+    onDeviceRevoked: () => {
+      cloudSession.value = null
+      cloudDevices.value = []
+      cloudWsStatus.value = 'disconnected'
+      store.showToast('当前设备授权已被远程撤销，已退出云端登录（本机资料完好保留）', 'warning')
+    }
+  })
+}
+
+async function handleCheckServer() {
+  serverHealthText.value = '检测中…'
+  const res = await checkServerHealth(serverUrl.value)
+  if (res.ok) {
+    serverHealthText.value = `服务正常（v${res.version} · ${res.dbDriver}）`
+    store.showToast('同步服务器连接正常', 'success')
+  } else {
+    serverHealthText.value = `连接失败：${res.error}`
+    store.showToast(`无法连接服务器：${res.error}`, 'error')
+  }
+}
+
+async function refreshCloudDevices() {
+  if (!cloudSession.value) return
+  try {
+    cloudDevices.value = await fetchCloudDevices()
+  } catch (err) {
+    store.showToast(err instanceof Error ? err.message : '获取设备列表失败', 'warning')
+  }
+}
+
+async function handleCloudAuthSubmit() {
+  if (!authEmail.value.trim() || !authPassword.value) {
+    store.showToast('请填写邮箱与密码', 'warning')
+    return
+  }
+  authBusy.value = true
+  try {
+    const session =
+      authMode.value === 'register'
+        ? await registerCloudAccount({
+            serverUrl: serverUrl.value,
+            email: authEmail.value,
+            password: authPassword.value,
+            displayName: authDisplayName.value || authEmail.value.split('@')[0],
+            deviceName: authDeviceName.value
+          })
+        : await loginCloudAccount({
+            serverUrl: serverUrl.value,
+            email: authEmail.value,
+            password: authPassword.value,
+            deviceName: authDeviceName.value
+          })
+    cloudSession.value = session
+    authPassword.value = ''
+    setupCloudWs(session)
+    await refreshCloudDevices()
+    store.showToast(
+      authMode.value === 'register'
+        ? `注册并登录成功：${session.user.displayName}`
+        : `欢迎回来，${session.user.displayName}`,
+      'success'
+    )
+  } catch (err) {
+    store.showToast(err instanceof Error ? err.message : '账号认证失败', 'error')
+  } finally {
+    authBusy.value = false
+  }
+}
+
+async function handleCloudLogout() {
+  const ok = await askConfirm({
+    title: '退出云端同步登录',
+    message: '退出后将停止与服务器同步，当前本机保存的所有笔记、复盘与待办均完好保留。',
+    confirmText: '退出登录'
+  })
+  if (!ok) return
+  disconnectWs?.()
+  disconnectWs = null
+  await logoutCloudAccount()
+  cloudSession.value = null
+  cloudDevices.value = []
+  cloudWsStatus.value = 'disconnected'
+  store.showToast('已退出云端同步账号', 'info')
+}
+
+async function handleRevokeCloudDevice(dev: CloudDeviceItem) {
+  if (dev.isCurrent) return
+  const ok = await askConfirm({
+    title: '远程撤销设备授权',
+    message: `确定撤销「${dev.deviceName}」的云端同步授权吗？该设备将被立即踢下线且无法继续拉取/推送数据。`,
+    confirmText: '立即撤销',
+    tone: 'danger'
+  })
+  if (!ok) return
+  try {
+    await revokeCloudDevice(dev.id)
+    await refreshCloudDevices()
+    store.showToast(`已远程撤销「${dev.deviceName}」的授权`, 'info')
+  } catch (err) {
+    store.showToast(err instanceof Error ? err.message : '撤销失败', 'error')
+  }
+}
+
+async function runRealCloudSync(silent = false) {
+  const session = cloudSession.value
+  if (!session || cloudSyncBusy.value) return
+  cloudSyncBusy.value = true
+  const spaceId = store.currentWorkspace.value
+  try {
+    const cursor = syncQueue.getCursor(spaceId, session.deviceId)
+    let pending = syncQueue.listPending(spaceId)
+
+    // 若队列为空且尚未同步过，将当前空间知识笔记作为初始基线推送
+    if (pending.length === 0 && cursor.lastSyncSeq === 0) {
+      for (const note of store.knowledgeNotes.value) {
+        syncQueue.enqueue({
+          spaceId,
+          deviceId: session.deviceId,
+          entityType: 'note',
+          entityId: note.id,
+          op: 'upsert',
+          baseVersion: 0,
+          payload: note as unknown as Record<string, unknown>
+        })
+      }
+      pending = syncQueue.listPending(spaceId)
+    }
+
+    let acceptedCount = 0
+    let conflictCount = 0
+    if (pending.length > 0) {
+      const pushRes = await pushCloudSyncOps(spaceId, pending)
+      acceptedCount = pushRes.accepted.length
+      conflictCount = pushRes.conflicts.length
+      syncQueue.acknowledge(
+        spaceId,
+        pushRes.accepted.map(a => a.opId)
+      )
+    }
+
+    const pullRes = await pullCloudSyncChanges(spaceId, cursor.lastSyncSeq, 200)
+    let appliedRemote = 0
+    for (const ch of pullRes.changes) {
+      if (ch.sourceDeviceId === session.deviceId) continue
+      if (ch.entityType === 'note' && ch.op === 'upsert' && ch.payload) {
+        const incoming = ch.payload as unknown as KnowledgeNote
+        const idx = store.knowledgeNotes.value.findIndex(n => n.id === ch.entityId)
+        if (idx >= 0) {
+          store.knowledgeNotes.value[idx] = incoming
+        } else {
+          store.knowledgeNotes.value.unshift(incoming)
+        }
+        appliedRemote += 1
+      }
+    }
+
+    const nowLabel = formatDateTimeShort(Date.now())
+    syncQueue.setCursor({
+      deviceId: session.deviceId,
+      spaceId,
+      lastSyncSeq: Math.max(cursor.lastSyncSeq, pullRes.nextSeq),
+      lastSyncedAt: nowLabel
+    })
+    store.accountSync.value.lastSuccessAt = nowLabel
+    store.accountSync.value.pendingChangesCount = syncQueue.listPending(spaceId).length
+    cloudLastSyncSummary.value = `推送 ${acceptedCount} · 拉取 ${appliedRemote} · 冲突 ${conflictCount} · 游标 #${Math.max(cursor.lastSyncSeq, pullRes.nextSeq)}`
+    if (!silent) {
+      store.showToast(`双向同步完成（${cloudLastSyncSummary.value}）`, conflictCount > 0 ? 'warning' : 'success')
+    }
+    await refreshCloudDevices()
+  } catch (err) {
+    if (!silent) {
+      store.showToast(err instanceof Error ? err.message : '云端同步失败', 'error')
+    }
+  } finally {
+    cloudSyncBusy.value = false
+  }
+}
+
+onMounted(() => {
+  if (cloudSession.value) {
+    setupCloudWs(cloudSession.value)
+    void refreshCloudDevices()
+  }
+})
+
+onBeforeUnmount(() => {
+  disconnectWs?.()
+})
 
 const syncingNow = ref(false)
 const pairingInput = ref('')
@@ -164,6 +402,132 @@ async function unbindLanDevice(scope: 'local-only' | 'both') {
       </div>
       <span class="zh-pill zh-pill-green">当前：{{ store.currentWorkspaceInfo.value.label }}</span>
     </header>
+
+    <!-- 零、真实云端同步服务器与账号接入（对接 Fastify + SQLite/PostgreSQL + WebSocket） -->
+    <section class="zh-card block-card cloud-live-card">
+      <div class="block-head">
+        <div>
+          <h2>云端多端实时同步服务</h2>
+          <p class="muted">
+            {{
+              cloudSession
+                ? `已登录 ${cloudSession.user.displayName}（${cloudSession.user.email}）· 当前设备：${cloudSession.deviceName}`
+                : '未登录时完全离线运行于本机；登录后可与电脑端/手机端双向增量同步并实时唤醒。'
+            }}
+          </p>
+        </div>
+        <div class="cloud-head-actions">
+          <span
+            v-if="cloudSession"
+            class="zh-pill"
+            :class="cloudWsStatus === 'connected' ? 'zh-pill-green' : 'zh-pill-neutral'"
+          >
+            {{ cloudWsStatus === 'connected' ? 'WebSocket 实时在线' : '实时通道重连中' }}
+          </span>
+          <button
+            v-if="cloudSession"
+            type="button"
+            class="zh-btn-primary sm-btn"
+            :disabled="cloudSyncBusy"
+            @click="runRealCloudSync(false)"
+          >
+            <ZhIcon name="refresh" :size="13" />
+            <span>{{ cloudSyncBusy ? '同步中…' : '立即双向同步' }}</span>
+          </button>
+          <button
+            v-if="cloudSession"
+            type="button"
+            class="zh-btn-soft sm-btn"
+            @click="handleCloudLogout"
+          >
+            退出登录
+          </button>
+        </div>
+      </div>
+
+      <div class="cloud-server-row">
+        <input
+          v-model="serverUrl"
+          type="text"
+          class="zh-input sm-field"
+          placeholder="同步服务器地址，例如 http://127.0.0.1:8787"
+          :disabled="Boolean(cloudSession)"
+        />
+        <button type="button" class="zh-btn-soft sm-btn" @click="handleCheckServer">检测连通</button>
+        <span v-if="serverHealthText" class="muted">{{ serverHealthText }}</span>
+      </div>
+
+      <div v-if="!cloudSession" class="cloud-auth-box">
+        <div class="cloud-auth-tabs">
+          <button
+            type="button"
+            class="zh-chip"
+            :class="{ active: authMode === 'login' }"
+            @click="authMode = 'login'"
+          >
+            账号登录
+          </button>
+          <button
+            type="button"
+            class="zh-chip"
+            :class="{ active: authMode === 'register' }"
+            @click="authMode = 'register'"
+          >
+            注册新账号
+          </button>
+        </div>
+        <div class="cloud-auth-grid">
+          <input v-model="authEmail" type="email" class="zh-input sm-field" placeholder="邮箱，例如 linmu@zhiji.app" />
+          <input v-model="authPassword" type="password" class="zh-input sm-field" placeholder="密码（至少 6 位）" />
+          <input
+            v-if="authMode === 'register'"
+            v-model="authDisplayName"
+            type="text"
+            class="zh-input sm-field"
+            placeholder="昵称（例如 林木）"
+          />
+          <input v-model="authDeviceName" type="text" class="zh-input sm-field" placeholder="当前设备名称" />
+          <button
+            type="button"
+            class="zh-btn-primary sm-btn"
+            :disabled="authBusy"
+            @click="handleCloudAuthSubmit"
+          >
+            {{ authBusy ? '提交中…' : authMode === 'register' ? '注册并连接' : '登录并连接' }}
+          </button>
+        </div>
+      </div>
+
+      <div v-else class="cloud-connected-body">
+        <p v-if="cloudLastSyncSummary" class="muted tnum">最近真实同步：{{ cloudLastSyncSummary }}</p>
+        <div class="devices-box" style="border-top: none; padding-top: 0;">
+          <h3>云端已授权设备（{{ cloudDevices.length }}）</h3>
+          <div v-for="dev in cloudDevices" :key="dev.id" class="device-row">
+            <ZhIcon :name="dev.platform === 'ios' || dev.platform === 'android' ? 'smartphone' : 'monitor'" :size="15" />
+            <div class="dev-info">
+              <strong>
+                {{ dev.deviceName }}
+                <em v-if="dev.isCurrent">（当前设备）</em>
+              </strong>
+              <span class="muted tnum">
+                {{ dev.platform }} · 最近活跃 {{ dev.lastSeenAt.slice(0, 19).replace('T', ' ') }}
+              </span>
+            </div>
+            <span class="zh-pill" :class="dev.revokedAt ? 'zh-pill-neutral' : dev.online ? 'zh-pill-green' : 'zh-pill-neutral'">
+              {{ dev.revokedAt ? '已撤销' : dev.online ? '在线' : '离线' }}
+            </span>
+            <button
+              v-if="!dev.isCurrent && !dev.revokedAt"
+              type="button"
+              class="zh-btn-danger sm-btn"
+              @click="handleRevokeCloudDevice(dev)"
+            >
+              撤销授权
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- 一、资料空间切换（真实隔离列表、附件、回收站与草稿） -->
     <section class="zh-card block-card">
@@ -450,6 +814,13 @@ async function unbindLanDevice(scope: 'local-only' | 'both') {
 
 .sm-field { height: 32px; font-size: 12px; padding: 0 10px; flex: 1; min-width: 180px; }
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; }
+
+.cloud-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cloud-server-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cloud-auth-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--zh-field); }
+.cloud-auth-tabs { display: flex; gap: 8px; }
+.cloud-auth-grid { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cloud-connected-body { display: flex; flex-direction: column; gap: 10px; }
 
 @media (max-width: 1000px) {
   .ws-grid, .sync-two-col { grid-template-columns: 1fr; }

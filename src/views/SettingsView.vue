@@ -4,6 +4,11 @@ import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
+import {
+  decryptBackupPayload,
+  encryptBackupPayload,
+  type EncryptedBackupEnvelope
+} from '../services/crypto/backupCrypto'
 
 const store = useZhijiStore()
 
@@ -43,28 +48,33 @@ function simpleDigest(str: string): string {
   return (h >>> 0).toString(16)
 }
 
-function exportEncryptedBackup() {
+async function exportEncryptedBackup() {
   const pass = backupPassphrase.value.trim()
   if (pass.length < 4) {
     store.showToast('请先输入至少 4 位加密备份口令', 'warning')
     return
   }
-  const payload = {
-    encrypted: true,
-    passCheck: simpleDigest(`zhiji-v2:${pass}`),
-    exportedAt: new Date().toISOString(),
-    knowledgeNotes: store.knowledgeNotes.value,
-    reviews: store.reviews.value
+  try {
+    const innerPayload = {
+      exportedAt: new Date().toISOString(),
+      workspace: store.currentWorkspace.value,
+      knowledgeNotes: store.knowledgeNotes.value,
+      reviews: store.reviews.value,
+      bookmarks: store.bookmarks.value
+    }
+    const envelope = await encryptBackupPayload(innerPayload, pass)
+    const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `zhiji-encrypted-backup-${store.todayStr.value}.zhiji-backup.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    backupPassphrase.value = ''
+    store.showToast('已使用 AES-256-GCM 导出真加密备份文件', 'success')
+  } catch (err) {
+    store.showToast(err instanceof Error ? err.message : '加密备份导出失败', 'error')
   }
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `zhiji-encrypted-backup-${store.todayStr.value}.json`
-  a.click()
-  URL.revokeObjectURL(url)
-  backupPassphrase.value = ''
-  store.showToast('已导出加密备份文件', 'success')
 }
 
 async function onSelectBackupFile(e: Event) {
@@ -76,7 +86,8 @@ async function onSelectBackupFile(e: Event) {
     const raw = await f.text()
     const parsed = JSON.parse(raw)
     pendingBackupRaw.value = raw
-    pendingBackupEncrypted.value = Boolean(parsed.encrypted)
+    pendingBackupEncrypted.value =
+      parsed?.format === 'zhiji-encrypted-backup' || Boolean(parsed?.encrypted)
     restorePassphrase.value = ''
   } catch {
     pendingBackupRaw.value = null
@@ -85,12 +96,25 @@ async function onSelectBackupFile(e: Event) {
   input.value = ''
 }
 
-function confirmMergeRestore() {
+async function confirmMergeRestore() {
   if (!pendingBackupRaw.value) return
   restoreError.value = ''
   try {
-    const parsed = JSON.parse(pendingBackupRaw.value)
-    if (parsed.encrypted) {
+    let parsed = JSON.parse(pendingBackupRaw.value)
+    if (parsed?.format === 'zhiji-encrypted-backup') {
+      try {
+        parsed = await decryptBackupPayload(
+          parsed as EncryptedBackupEnvelope,
+          restorePassphrase.value.trim()
+        )
+      } catch (err) {
+        restoreError.value =
+          err instanceof Error
+            ? `${err.message}（当前空间所有原资料保持不变）`
+            : '备份口令错误：已拒绝恢复，原资料保持不变。'
+        return
+      }
+    } else if (parsed.encrypted) {
       const expected = simpleDigest(`zhiji-v2:${restorePassphrase.value.trim()}`)
       if (expected !== parsed.passCheck) {
         restoreError.value = '备份口令错误：已拒绝恢复，当前空间所有原资料保持不变，可重新输入口令重试。'
@@ -109,7 +133,7 @@ function confirmMergeRestore() {
     }
     pendingBackupRaw.value = null
     restorePassphrase.value = ''
-    store.showToast(`合并恢复成功，新增合并 ${mergedCount} 条记录（已有记录未覆盖）`, 'success')
+    store.showToast(`解密合并恢复成功，新增合并 ${mergedCount} 条记录（已有记录未覆盖）`, 'success')
   } catch {
     restoreError.value = '备份文件解析失败，原资料未受影响。'
   }
