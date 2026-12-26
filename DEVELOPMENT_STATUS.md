@@ -41,7 +41,8 @@
 - [x] 开发移动端专属 `MobileBottomNav.vue`（底部 5 Tab 导航：首页 / 知识库 / 待办专注 / 复盘 / 我的 + 单手悬浮 `+` 速记抽屉 + 「我的」6 宫格功能聚合抽屉，适配 iOS Home Bar 安全区与 `44px+` 触控热区），清理 `AppSidebar.vue` 旧版重复底栏。
 - [x] 新增移动端原生桥接 `src/services/native/mobileBridge.ts`（Capacitor 7 触觉震动反馈 Haptics、锁屏/后台防冻结专注倒计时本地通知 `LocalNotifications`、深浅状态栏主题联动），并接入 `App.vue`。
 - [x] 新增 `capacitor.config.ts`（iOS / Android 原生打包配置）与 `public/manifest.webmanifest` + `public/icon-256.png`（PWA 主屏幕安装支持），通过 `390×844` 实机视口浏览器实测（0 报错、0 横向溢出）与全栈 15/15 自动化测试。
-- [x] 已安装 Capacitor Android 核心与 3 大原生插件（`@capacitor/haptics`、`@capacitor/local-notifications`、`@capacitor/status-bar`），生成 `android/` 原生工程（已配置通知/震动权限与本地联调 `usesCleartextTraffic`）并已通过本机 Android Studio 与 `Medium_Phone` 模拟器唤起调试。
+- [x] 已安装 Capacitor Android 核心与 3 大原生插件（`@capacitor/haptics`、`@capacitor/local-notifications`、`@capacitor/status-bar`），生成 `android/` 原生工程（已配置通知/震动权限与本地联调 `usesCleartextTraffic`）并已通过本机 Android Studio 与 `Medium_Phone`（Android 17）模拟器完成全量实机验证。
+- [x] 完成移动端六大适配全面改造（仅作用于 `≤768px`，电脑端零影响）：筛选条件全面收进底部弹层（知识库 / 复盘 / 附件管理，外部只留搜索框 + 带角标筛选按钮 + 可一键点掉小标签）；移动端隐藏桌面端分栏/表格切换统一卡片展示；知识详情/复盘详情/写复盘全面落地液态玻璃底部大拇指操作栏与「更多」底部弹层（详情/编辑页自动让位隐藏 5 Tab 主底栏）；全站强制 `≥16px` 输入字号防放大、`≥44px` 触控热区、触屏端直接显隐原悬停菜单（`.saved-hover-acts`），并在 Android 17 模拟器实机截屏验收通过。
 
 ## 5. 已完成阶段：Phase 4（生产部署、运维备份与全平台上架收官） ✅
 - [x] 新增生产级多阶段构建容器镜像 `server/Dockerfile`、`docker/Dockerfile.web`、`docker/nginx.conf`（含 `/api/` 与 WebSocket 反向代理及安全头）与全栈一键上线编排 `docker/docker-compose.prod.yml`。

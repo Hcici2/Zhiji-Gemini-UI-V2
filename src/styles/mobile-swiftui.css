@@ -136,11 +136,12 @@
     transform: scale(0.985);
   }
 
-  /* 5. iOS 胶囊化按钮体系（iOS 26 标志性圆润胶囊主按钮） */
+  /* 5. iOS 胶囊化按钮体系（iOS 26 标志性圆润胶囊主按钮 · 严格 44px 触控热区） */
   .zh-btn-primary,
   .zh-btn-soft,
-  .zh-btn-danger {
-    min-height: 42px;
+  .zh-btn-danger,
+  .zh-btn-ghost {
+    min-height: 44px !important;
     border-radius: 999px !important;
     font-weight: 600 !important;
     letter-spacing: -0.01em;
@@ -157,16 +158,49 @@
     background: var(--zh-field) !important;
   }
 
-  /* 6. iOS 无框柔和输入框 & 全站搜索框统一 */
+  /* 5b. 图标按钮与次级操作统一保证 >= 44x44px 触控热区（防误触，绝不覆盖 display:none 显隐规则） */
+  .zh-icon-btn,
+  .sm-icon,
+  .icon-del,
+  .pin-btn,
+  .sheet-close-btn,
+  .dp-step {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .sm-btn,
+  .setting-inline-btn,
+  .setting-danger-pill {
+    min-height: 40px !important;
+  }
+
+  .pill-x,
+  .clear-inline-btn {
+    min-width: 28px;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 6. iOS 无框柔和输入框 & 全站输入框强制 >= 16px（彻底杜绝 iOS/WebView 聚焦自动放大） */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
   .zh-input,
   .title-input,
   .search-wrap,
+  .inline-search,
   .quick-add-form input {
-    min-height: 42px;
+    min-height: 44px;
     border-radius: 14px !important;
     border: 1px solid transparent !important;
     background: var(--zh-field) !important;
-    font-size: 15px;
+    font-size: 16px !important;
     transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease !important;
   }
 
@@ -176,6 +210,152 @@
     background: var(--zh-panel) !important;
     border-color: var(--zh-accent) !important;
     box-shadow: 0 0 0 3.5px var(--zh-accent-ring) !important;
+  }
+
+  /* 6b. 悬停才显隐的菜单/按钮在触屏端直接可见，不依赖鼠标 hover */
+  .saved-hover-acts {
+    display: inline-flex !important;
+  }
+
+  /* 6c. 全站统一的移动端底部大拇指操作栏与底部弹层样式 */
+  .mobile-thumb-bar {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 28px;
+    background: var(--ios-glass-surface, rgba(252, 254, 252, 0.86));
+    border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.1));
+    box-shadow: var(--ios-glass-shadow, 0 12px 32px -6px rgba(15, 32, 21, 0.18)),
+      inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.88));
+    backdrop-filter: saturate(200%) blur(26px);
+    -webkit-backdrop-filter: saturate(200%) blur(26px);
+  }
+
+  .mobile-thumb-bar .thumb-primary {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .mobile-sheet-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(12, 20, 15, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .mobile-sheet-panel {
+    width: 100%;
+    max-height: 82vh;
+    overflow-y: auto;
+    padding: 10px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+    border-radius: 26px 26px 0 0;
+    background: var(--zh-panel);
+    border-top: 0.5px solid var(--ios-glass-edge);
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: iosSheetUp 220ms var(--ios-spring-sheet);
+  }
+
+  @keyframes iosSheetUp {
+    from {
+      transform: translateY(28px);
+      opacity: 0.6;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+
+  .mobile-sheet-grabber {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--zh-border-strong, rgba(120, 134, 125, 0.35));
+    margin: 0 auto 2px;
+    flex-shrink: 0;
+  }
+
+  .mobile-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mobile-sheet-header h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--zh-ink);
+  }
+
+  .mobile-sheet-header .sheet-close-btn,
+  .mobile-find-bar .sheet-close-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 999px;
+    border: none;
+    background: var(--zh-field);
+    color: var(--zh-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .mobile-sheet-footer {
+    display: flex;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 0.5px solid var(--zh-divider);
+  }
+
+  .mobile-sheet-footer > button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .mobile-action-sheet-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mobile-action-sheet-item {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 14px;
+    background: var(--zh-field);
+    color: var(--zh-ink);
+    font-size: 15px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+  }
+
+  .mobile-action-sheet-item.danger {
+    color: var(--zh-danger);
+    background: rgba(220, 38, 38, 0.08);
   }
 
   /* 7. iOS SegmentedControl（全站分段控制器统一白胶囊滑块） */

@@ -24,6 +24,11 @@
 - 新增 Android 原生工程 `android/`（集成 Capacitor Android + Haptics / LocalNotifications / StatusBar 插件），补齐 `POST_NOTIFICATIONS` / `VIBRATE` 权限及 `npm run mobile:sync` 快捷命令。
 - 新增移动端独立全屏 `MobileMineView.vue`（取代旧版向上弹出抽屉），完成 13 页移动端深度布局排查并一次性修复 6 处布局与交互问题；在 `Medium_Phone` Android 模拟器实机验收通过并实测 `6.84ms` 直连电脑端同步后端。
 - 完成 Phase 4 生产部署与上架收官（标签 `v2.1.0-release-ready`）：新增 `server/Dockerfile`、`docker/Dockerfile.web`、`docker/nginx.conf`、`docker/docker-compose.prod.yml`、Windows/Linux 自动备份脚本及 `docs/DEPLOYMENT_AND_RELEASE.md`。
+- 完成移动端六大交互与触控体系全面改造（仅 `≤768px` 生效，并在 Android 17 模拟器逐页真机截屏验证）：
+  - 筛选条件收进底部弹层（`KnowledgeBaseView` / `ReviewLibrary` / `AttachmentsView`），外部仅保留搜索框、带数量角标的筛选按钮与可一键点掉的已选条件标签；
+  - 移动端隐藏桌面端分栏/表格视图切换并统一卡片化呈现；
+  - 详情页与编辑页（`KnowledgeDetailView` / `ReviewDetail` / `ReviewEditorModal`）落地悬浮液态玻璃底部大拇指操作栏与「更多」底部操作弹层，并在子页自动让位隐藏 5 Tab 主底栏；
+  - 全局修复手指触控三大雷区：全站输入控件强制 `≥16px` 防聚焦放大、按钮/图标热区 `≥44px`、原悬停显隐操作（`.saved-hover-acts`）在触屏端直接可见，同步修复顶栏 `< 返回` 胶囊防换行与弹层关闭按钮圆角。
 
 ---
 

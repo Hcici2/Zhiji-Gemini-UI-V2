@@ -1142,13 +1142,23 @@ function handleKeydown(e: KeyboardEvent) {
     display: none;
   }
   .modal-body {
-    padding: 16px;
+    padding: 16px 16px 24px;
     overflow: visible;
   }
   .modal-foot {
-    padding: 14px 16px 16px;
-    background: var(--zh-panel);
-    border-radius: 0 0 16px 16px;
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    padding: 8px 10px;
+    border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.1));
+    border-radius: 28px;
+    background: var(--ios-glass-surface, rgba(252, 254, 252, 0.88));
+    box-shadow: var(--ios-glass-shadow, 0 12px 32px -6px rgba(15, 32, 21, 0.18)),
+      inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.88));
+    backdrop-filter: saturate(200%) blur(26px);
+    -webkit-backdrop-filter: saturate(200%) blur(26px);
   }
   .modal-foot button {
     flex: 1;

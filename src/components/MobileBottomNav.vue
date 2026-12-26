@@ -28,6 +28,11 @@ const showFab = computed(
   () => !quickSheetOpen.value && ['home', 'knowledge', 'focus', 'reviews'].includes(store.activePage.value)
 )
 
+// 详情页与全屏编辑器自带底部大拇指操作栏，隐藏主底栏坞以避免双层叠压（符合 iOS 原生 HIG）
+const hideBottomDock = computed(() =>
+  ['note-detail', 'detail', 'review-editor'].includes(store.activePage.value)
+)
+
 watch(
   () => store.editorModalOpen.value,
   opened => {
@@ -142,8 +147,8 @@ function openNewReview() {
       </div>
     </Transition>
 
-    <!-- 底部 5 Tab 导航栏（适配 iOS/Android 安全区） -->
-    <nav class="mobile-bottom-bar" aria-label="移动端主导航">
+    <!-- 底部 5 Tab 导航栏（详情/编辑子页自动让位给底部大拇指操作栏） -->
+    <nav v-if="!hideBottomDock" class="mobile-bottom-bar" aria-label="移动端主导航">
       <button
         v-for="tab in tabs"
         :key="tab.id"

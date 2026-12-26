@@ -463,6 +463,8 @@ function handleMobileBack() {
     font-size: 14.5px;
     font-weight: 600;
     letter-spacing: -0.01em;
+    white-space: nowrap;
+    flex-shrink: 0;
     cursor: pointer;
     transition: opacity 140ms ease, transform 160ms var(--ios-spring-bounce);
   }

@@ -397,80 +397,100 @@ function resetAllFilters() {
       </div>
     </section>
 
-    <!-- 已激活条件轻量展示条（折叠时也能一眼看清当前筛选） -->
-    <div v-if="!showAdvancedFilter && activeFilterCount > 0" class="active-filters-strip">
+    <!-- 已激活条件轻量展示条（折叠时也能一眼看清当前筛选，可一键点掉） -->
+    <div v-if="activeFilterCount > 0" class="active-filters-strip">
       <span v-if="selectedCategory !== '全部'" class="zh-pill zh-pill-green">
         分类：{{ selectedCategory }}
-        <button type="button" class="pill-x" @click="selectedCategory = '全部'">×</button>
+        <button type="button" class="pill-x" aria-label="清除分类筛选" @click="selectedCategory = '全部'">×</button>
       </span>
       <span v-if="selectedTag" class="zh-pill zh-pill-green">
         #{{ selectedTag }}
-        <button type="button" class="pill-x" @click="selectedTag = ''">×</button>
+        <button type="button" class="pill-x" aria-label="清除标签筛选" @click="selectedTag = ''">×</button>
       </span>
       <span v-if="dateFrom || dateTo" class="zh-pill zh-pill-neutral tnum">
         {{ dateFrom || '不限' }} ~ {{ dateTo || '不限' }}
-        <button type="button" class="pill-x" @click="dateFrom = ''; dateTo = ''">×</button>
+        <button type="button" class="pill-x" aria-label="清除日期筛选" @click="dateFrom = ''; dateTo = ''">×</button>
+      </span>
+      <span v-if="sortBy !== 'latest'" class="zh-pill zh-pill-neutral">
+        排序：{{ sortOptions.find(s => s.value === sortBy)?.label }}
+        <button type="button" class="pill-x" aria-label="恢复默认排序" @click="sortBy = 'latest'">×</button>
       </span>
       <button type="button" class="zh-btn-ghost sm-btn" @click="resetAllFilters">清除全部</button>
     </div>
 
-    <!-- 可展开的高级筛选与常用搜索抽屉（默认收起，保持页面清爽呼吸感） -->
-    <section v-if="showAdvancedFilter" class="zh-card filter-panel">
-      <div class="filter-row">
-        <ZhSelect v-model="selectedCategory" :options="categoryFilterOptions" aria-label="按分类筛选" min-width="128px" />
-        <ZhSelect v-model="sortBy" :options="sortOptions" aria-label="排序方式" min-width="124px" />
-        <ZhDatePicker v-model="dateFrom" placeholder="起始日期" min-width="136px" />
-        <span class="muted">至</span>
-        <ZhDatePicker v-model="dateTo" placeholder="结束日期" min-width="136px" />
-        <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilter = !showSaveFilter">
-          <ZhIcon name="bookmark" :size="13" /> 保存筛选
-        </button>
-        <button v-if="activeFilterCount > 0" type="button" class="zh-btn-ghost sm-btn" @click="resetAllFilters">重置</button>
-      </div>
-
-      <div v-if="showSaveFilter" class="inline-bar">
-        <input
-          v-model="newFilterName"
-          type="text"
-          class="zh-input sm-input"
-          placeholder="命名常用筛选…"
-          @keydown.enter.prevent="saveCurrentFilter"
-        />
-        <button type="button" class="zh-btn-primary sm-btn" @click="saveCurrentFilter">保存</button>
-        <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilter = false">取消</button>
-      </div>
-
-      <div class="meta-chips-row">
-        <div v-if="knowledgeSavedFilters.length" class="saved-group">
-          <span class="muted">常用：</span>
-          <span v-for="sf in knowledgeSavedFilters" :key="sf.id" class="saved-chip">
-            <button type="button" class="saved-name-btn" @click="applySavedFilter(sf.id)">
-              <ZhIcon v-if="sf.pinned" name="pin" :size="11" /> {{ sf.name }}
+    <!-- 可展开的高级筛选与常用搜索抽屉（桌面端内联展开，移动端自动切换为底部弹层） -->
+    <div v-if="showAdvancedFilter" class="kb-filter-sheet-wrap" @click.self="showAdvancedFilter = false">
+      <section class="zh-card filter-panel">
+        <div class="mobile-only-sheet-top">
+          <div class="mobile-sheet-grabber" />
+          <div class="mobile-sheet-header">
+            <h3>筛选与排序</h3>
+            <button type="button" class="sheet-close-btn" aria-label="关闭筛选" @click="showAdvancedFilter = false">
+              <ZhIcon name="close" :size="16" />
             </button>
-            <span class="saved-hover-acts">
-              <button type="button" title="前移" @click="store.moveSavedFilterOrder(sf.id, -1)">‹</button>
-              <button type="button" title="后移" @click="store.moveSavedFilterOrder(sf.id, 1)">›</button>
-              <button type="button" title="置顶" @click="store.togglePinSavedFilter(sf.id)"><ZhIcon name="pin" :size="11" /></button>
-              <button type="button" title="移除" @click="store.removeSavedFilter(sf.id)">×</button>
-            </span>
-          </span>
+          </div>
+        </div>
+        <div class="filter-row">
+          <ZhSelect v-model="selectedCategory" :options="categoryFilterOptions" aria-label="按分类筛选" min-width="128px" />
+          <ZhSelect v-model="sortBy" :options="sortOptions" aria-label="排序方式" min-width="124px" />
+          <ZhDatePicker v-model="dateFrom" placeholder="起始日期" min-width="136px" />
+          <span class="muted">至</span>
+          <ZhDatePicker v-model="dateTo" placeholder="结束日期" min-width="136px" />
+          <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilter = !showSaveFilter">
+            <ZhIcon name="bookmark" :size="13" /> 保存筛选
+          </button>
+          <button v-if="activeFilterCount > 0" type="button" class="zh-btn-ghost sm-btn desktop-only-reset" @click="resetAllFilters">重置</button>
         </div>
 
-        <div v-if="allTags.length" class="tag-group">
-          <span class="muted">标签：</span>
-          <button
-            v-for="[tag, count] in allTags.slice(0, 8)"
-            :key="tag"
-            type="button"
-            class="tag-pill"
-            :class="{ active: selectedTag === tag }"
-            @click="selectedTag = selectedTag === tag ? '' : tag"
-          >
-            #{{ tag }} <em class="tnum">{{ count }}</em>
-          </button>
+        <div v-if="showSaveFilter" class="inline-bar">
+          <input
+            v-model="newFilterName"
+            type="text"
+            class="zh-input sm-input"
+            placeholder="命名常用筛选…"
+            @keydown.enter.prevent="saveCurrentFilter"
+          />
+          <button type="button" class="zh-btn-primary sm-btn" @click="saveCurrentFilter">保存</button>
+          <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilter = false">取消</button>
         </div>
-      </div>
-    </section>
+
+        <div class="meta-chips-row">
+          <div v-if="knowledgeSavedFilters.length" class="saved-group">
+            <span class="muted">常用：</span>
+            <span v-for="sf in knowledgeSavedFilters" :key="sf.id" class="saved-chip">
+              <button type="button" class="saved-name-btn" @click="applySavedFilter(sf.id); showAdvancedFilter = false">
+                <ZhIcon v-if="sf.pinned" name="pin" :size="11" /> {{ sf.name }}
+              </button>
+              <span class="saved-hover-acts">
+                <button type="button" title="前移" @click="store.moveSavedFilterOrder(sf.id, -1)">‹</button>
+                <button type="button" title="后移" @click="store.moveSavedFilterOrder(sf.id, 1)">›</button>
+                <button type="button" title="置顶" @click="store.togglePinSavedFilter(sf.id)"><ZhIcon name="pin" :size="11" /></button>
+                <button type="button" title="移除" @click="store.removeSavedFilter(sf.id)">×</button>
+              </span>
+            </span>
+          </div>
+
+          <div v-if="allTags.length" class="tag-group">
+            <span class="muted">标签：</span>
+            <button
+              v-for="[tag, count] in allTags.slice(0, 8)"
+              :key="tag"
+              type="button"
+              class="tag-pill"
+              :class="{ active: selectedTag === tag }"
+              @click="selectedTag = selectedTag === tag ? '' : tag"
+            >
+              #{{ tag }} <em class="tnum">{{ count }}</em>
+            </button>
+          </div>
+        </div>
+
+        <div class="mobile-only-sheet-foot mobile-sheet-footer">
+          <button type="button" class="zh-btn-soft" @click="resetAllFilters">重置条件</button>
+          <button type="button" class="zh-btn-primary" @click="showAdvancedFilter = false">完成 ({{ filteredNotes.length }})</button>
+        </div>
+      </section>
+    </div>
 
     <!-- 分类与标签集中管理面板 -->
     <section v-if="showCategoryMgr" class="zh-card mgr-panel">
@@ -742,8 +762,104 @@ function resetAllFilters() {
 .read-err-icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(220, 38, 38, 0.12); color: var(--zh-danger); display: grid; place-items: center; flex-shrink: 0; }
 .load-more-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
 
+.mobile-only-sheet-top,
+.mobile-only-sheet-foot {
+  display: none;
+}
+
+@media (hover: none) {
+  .saved-hover-acts {
+    display: inline-flex;
+  }
+}
+
 @media (max-width: 1100px) { .kb-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 780px) {
   .kb-cards-grid, .kb-split-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  /* 移动端隐藏桌面端分栏/表格视图切换，统一卡片阅读体验 */
+  .view-switcher {
+    display: none !important;
+  }
+
+  .toolbar-right {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .search-wrap.compact {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .filter-toggle-btn {
+    flex-shrink: 0;
+  }
+
+  /* 筛选条件收进底部弹层 */
+  .kb-filter-sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(12, 20, 15, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .kb-filter-sheet-wrap .filter-panel {
+    width: 100%;
+    max-height: 82vh;
+    overflow-y: auto;
+    border-radius: 26px 26px 0 0 !important;
+    padding: 12px 18px calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 14px;
+    animation: iosSheetUp 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .mobile-only-sheet-top {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mobile-only-sheet-foot {
+    display: flex !important;
+  }
+
+  .desktop-only-reset {
+    display: none;
+  }
+
+  .kb-filter-sheet-wrap .filter-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .saved-hover-acts {
+    display: inline-flex;
+  }
+
+  .saved-chip button {
+    min-height: 36px;
+    padding: 4px 9px;
+  }
+
+  /* 兜底：若从表格模式缩放至移动端，自动转为纵向卡片 */
+  .kb-list-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 14px 12px;
+  }
+
+  .kb-list-title {
+    white-space: normal;
+  }
 }
 </style>

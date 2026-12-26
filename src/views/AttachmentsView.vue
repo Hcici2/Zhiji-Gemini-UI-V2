@@ -20,6 +20,21 @@ const previewItem = ref<AttachmentFile | null>(null)
 const linkTargetNoteId = ref<string>('')
 const batchMode = ref(false)
 const selectedAttIds = ref<string[]>([])
+const showMobileFilter = ref(false)
+
+const activeFilterCount = computed(() => {
+  let c = 0
+  if (kindFilter.value !== 'all') c++
+  if (linkFilter.value !== 'all') c++
+  if (sortBy.value !== 'time') c++
+  return c
+})
+
+function resetAttFilters() {
+  kindFilter.value = 'all'
+  linkFilter.value = 'all'
+  sortBy.value = 'time'
+}
 
 function toggleAttSelect(id: string) {
   if (selectedAttIds.value.includes(id)) {
@@ -287,24 +302,82 @@ async function handleCleanupOrphans() {
       </button>
     </section>
 
-    <!-- 筛选栏 -->
+    <!-- 筛选栏（桌面端内联下拉，移动端只留搜索框 + 筛选按钮角标，筛选条件收进底部弹层） -->
     <section class="zh-card filter-bar">
       <div class="search-wrap">
         <ZhIcon name="search" :size="15" />
         <input v-model="keyword" type="search" placeholder="按文件名、类型或校验标识搜索…" />
       </div>
-      <ZhSelect v-model="kindFilter" :options="kindOptions" aria-label="按类型筛选" min-width="124px" />
-      <ZhSelect v-model="linkFilter" :options="linkStatusOptions" aria-label="按关联状态筛选" min-width="144px" />
-      <ZhSelect v-model="sortBy" :options="sortOptions" aria-label="排序方式" min-width="124px" />
-      <div class="view-switcher">
-        <button type="button" :class="{ active: displayMode === 'grid' }" @click="displayMode = 'grid'">
-          <ZhIcon name="grid" :size="14" />
-        </button>
-        <button type="button" :class="{ active: displayMode === 'list' }" @click="displayMode = 'list'">
-          <ZhIcon name="list" :size="14" />
-        </button>
+      <button
+        type="button"
+        class="zh-btn-soft mobile-att-filter-btn"
+        :class="{ active: showMobileFilter || activeFilterCount > 0 }"
+        @click="showMobileFilter = true"
+      >
+        <ZhIcon name="filter" :size="14" />
+        <span>筛选</span>
+        <span v-if="activeFilterCount > 0" class="att-filter-badge tnum">{{ activeFilterCount }}</span>
+      </button>
+      <div class="desktop-att-filters">
+        <ZhSelect v-model="kindFilter" :options="kindOptions" aria-label="按类型筛选" min-width="124px" />
+        <ZhSelect v-model="linkFilter" :options="linkStatusOptions" aria-label="按关联状态筛选" min-width="144px" />
+        <ZhSelect v-model="sortBy" :options="sortOptions" aria-label="排序方式" min-width="124px" />
+        <div class="view-switcher">
+          <button type="button" :class="{ active: displayMode === 'grid' }" @click="displayMode = 'grid'">
+            <ZhIcon name="grid" :size="14" />
+          </button>
+          <button type="button" :class="{ active: displayMode === 'list' }" @click="displayMode = 'list'">
+            <ZhIcon name="list" :size="14" />
+          </button>
+        </div>
       </div>
     </section>
+
+    <!-- 已选筛选条件可一键点掉的小标签 -->
+    <div v-if="activeFilterCount > 0" class="att-active-chips">
+      <span v-if="kindFilter !== 'all'" class="zh-pill zh-pill-green">
+        类型：{{ kindOptions.find(k => k.value === kindFilter)?.label }}
+        <button type="button" class="pill-x" aria-label="清除类型筛选" @click="kindFilter = 'all'">×</button>
+      </span>
+      <span v-if="linkFilter !== 'all'" class="zh-pill zh-pill-green">
+        {{ linkStatusOptions.find(l => l.value === linkFilter)?.label }}
+        <button type="button" class="pill-x" aria-label="清除关联状态筛选" @click="linkFilter = 'all'">×</button>
+      </span>
+      <span v-if="sortBy !== 'time'" class="zh-pill zh-pill-neutral">
+        排序：{{ sortOptions.find(s => s.value === sortBy)?.label }}
+        <button type="button" class="pill-x" aria-label="恢复默认排序" @click="sortBy = 'time'">×</button>
+      </span>
+      <button type="button" class="zh-btn-ghost sm-btn" @click="resetAttFilters">清除全部</button>
+    </div>
+
+    <!-- 移动端底部筛选弹层 -->
+    <div v-if="showMobileFilter" class="mobile-sheet-overlay" @click.self="showMobileFilter = false">
+      <div class="mobile-sheet-panel">
+        <div class="mobile-sheet-grabber" />
+        <div class="mobile-sheet-header">
+          <h3>筛选附件</h3>
+          <button type="button" class="sheet-close-btn" aria-label="关闭筛选" @click="showMobileFilter = false">
+            <ZhIcon name="close" :size="16" />
+          </button>
+        </div>
+        <div class="att-sheet-field">
+          <span class="muted">文件类型</span>
+          <ZhSelect v-model="kindFilter" :options="kindOptions" aria-label="按类型筛选" min-width="100%" />
+        </div>
+        <div class="att-sheet-field">
+          <span class="muted">关联状态</span>
+          <ZhSelect v-model="linkFilter" :options="linkStatusOptions" aria-label="按关联状态筛选" min-width="100%" />
+        </div>
+        <div class="att-sheet-field">
+          <span class="muted">排序方式</span>
+          <ZhSelect v-model="sortBy" :options="sortOptions" aria-label="排序方式" min-width="100%" />
+        </div>
+        <div class="mobile-sheet-footer">
+          <button type="button" class="zh-btn-soft" @click="resetAttFilters">重置</button>
+          <button type="button" class="zh-btn-primary" @click="showMobileFilter = false">完成 ({{ filteredAttachments.length }})</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 预览与引用管理抽屉 -->
     <section v-if="previewItem" class="zh-card preview-panel">
@@ -489,6 +562,20 @@ async function handleCleanupOrphans() {
 .batch-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--zh-accent-soft); border: 1px solid var(--zh-accent-ring); font-size: 12.5px; }
 .att-check { position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; z-index: 2; }
 
+.desktop-att-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mobile-att-filter-btn { display: none; }
+.att-filter-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--zh-accent); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.att-active-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill-x { border: none; background: transparent; color: inherit; cursor: pointer; padding: 0 0 0 4px; font-size: 13px; }
+.att-sheet-field { display: flex; flex-direction: column; gap: 6px; }
+
 @media (max-width: 1100px) { .att-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .att-grid { grid-template-columns: 1fr; } }
+@media (max-width: 768px) {
+  .att-grid { grid-template-columns: 1fr; }
+  .desktop-att-filters { display: none !important; }
+  .mobile-att-filter-btn { display: inline-flex !important; flex-shrink: 0; }
+  .filter-bar { flex-wrap: nowrap; }
+  .search-wrap { min-width: 0; }
+  .att-list-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 6px; }
+}
 </style>

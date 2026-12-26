@@ -765,6 +765,90 @@ function downloadNoteMd() {
         </section>
       </aside>
     </div>
+
+    <!-- 移动端底部大拇指操作栏（仅 <= 768px 展示，规则 4：只露核心 1-2 项，其余收进更多弹层） -->
+    <div class="mobile-thumb-bar note-mobile-thumb-bar">
+      <template v-if="!editing">
+        <button type="button" class="zh-btn-primary thumb-primary" @click="editing = true; moreMenuOpen = false">
+          <ZhIcon name="pen" :size="15" />
+          <span>编辑笔记</span>
+        </button>
+        <button
+          type="button"
+          class="zh-btn-soft"
+          :class="{ active: showReadFind }"
+          aria-label="正文查找"
+          @click="showReadFind = !showReadFind"
+        >
+          <ZhIcon name="search" :size="15" />
+          <span>查找</span>
+        </button>
+        <button
+          type="button"
+          class="zh-btn-soft"
+          aria-label="更多操作"
+          @click="moreMenuOpen = true"
+        >
+          <ZhIcon name="more" :size="16" />
+          <span>更多</span>
+        </button>
+      </template>
+      <template v-else>
+        <button type="button" class="zh-btn-soft" @click="cancelEdit">取消</button>
+        <button type="button" class="zh-btn-primary thumb-primary" @click="saveChanges">
+          <ZhIcon name="check" :size="15" />
+          <span>保存笔记</span>
+        </button>
+      </template>
+    </div>
+
+    <!-- 移动端「更多」底部操作弹层 -->
+    <div v-if="moreMenuOpen" class="mobile-sheet-overlay note-mobile-more-sheet" @click.self="moreMenuOpen = false">
+      <div class="mobile-sheet-panel">
+        <div class="mobile-sheet-grabber" />
+        <div class="mobile-sheet-header">
+          <h3>更多操作</h3>
+          <button type="button" class="sheet-close-btn" aria-label="关闭" @click="moreMenuOpen = false">
+            <ZhIcon name="close" :size="16" />
+          </button>
+        </div>
+        <div class="mobile-action-sheet-list">
+          <button type="button" class="mobile-action-sheet-item" @click="editing = true; focusWriting = true; moreMenuOpen = false">
+            <ZhIcon name="maximize" :size="16" /> 专注写作模式
+          </button>
+          <button type="button" class="mobile-action-sheet-item" @click="showVersions = !showVersions; moreMenuOpen = false">
+            <ZhIcon name="history" :size="16" /> 历史版本 ({{ note.versions.length }})
+          </button>
+          <button type="button" class="mobile-action-sheet-item" @click="handleDuplicate(); moreMenuOpen = false">
+            <ZhIcon name="copy" :size="16" /> 创建独立副本
+          </button>
+          <div class="mobile-action-sheet-item" style="justify-content: space-between;">
+            <span>阅读字号 ({{ store.preferences.value.readingFontSize }}px)</span>
+            <div style="display: flex; gap: 8px;">
+              <button
+                type="button"
+                class="zh-btn-soft sm-btn"
+                @click="store.preferences.value.readingFontSize = Math.max(14, store.preferences.value.readingFontSize - 0.5)"
+              >A-</button>
+              <button
+                type="button"
+                class="zh-btn-soft sm-btn"
+                @click="store.preferences.value.readingFontSize = Math.min(20, store.preferences.value.readingFontSize + 0.5)"
+              >A+</button>
+            </div>
+          </div>
+          <button type="button" class="mobile-action-sheet-item" @click="copyNoteText('markdown'); moreMenuOpen = false">
+            <ZhIcon name="copy" :size="16" /> 复制 Markdown
+          </button>
+          <button type="button" class="mobile-action-sheet-item" @click="downloadNoteMd(); moreMenuOpen = false">
+            <ZhIcon name="download" :size="16" /> 导出 .md 文件
+          </button>
+          <button type="button" class="mobile-action-sheet-item danger" @click="moreMenuOpen = false; handleMoveToTrash()">
+            <ZhIcon name="trash" :size="16" /> 移入回收站
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -854,9 +938,20 @@ function downloadNoteMd() {
 .pn-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pn-btn:hover { background: var(--zh-field-hover); }
 
+.note-mobile-thumb-bar,
+.note-mobile-more-sheet {
+  display: none;
+}
+
 @media (max-width: 1020px) {
   .detail-layout, .conflict-compare { grid-template-columns: minmax(0, 1fr); }
   .main-canvas, .detail-side, .side-card { min-width: 0; max-width: 100%; }
+}
+
+@media (max-width: 768px) {
+  .top-tools { display: none !important; }
+  .note-mobile-thumb-bar { display: flex !important; }
+  .note-mobile-more-sheet { display: flex !important; }
 }
 
 @media (max-width: 640px) {

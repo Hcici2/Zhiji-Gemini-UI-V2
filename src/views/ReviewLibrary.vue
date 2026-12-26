@@ -44,6 +44,16 @@ const saveFilterName = ref('')
 const showSaveFilterBox = ref(false)
 const mobileFiltersOpen = ref(false)
 
+const activeFilterCount = computed(() => {
+  let c = 0
+  if (filters.value.period !== '全部') c++
+  if (filters.value.topic !== '全部') c++
+  if (filters.value.tag) c++
+  if (filters.value.dateFrom || filters.value.dateTo) c++
+  if (filters.value.sortBy !== 'latest') c++
+  return c
+})
+
 const reviewSavedFilters = computed(() =>
   [...store.savedFilters.value]
     .filter(f => f.scope === 'reviews')
@@ -264,14 +274,118 @@ function resetFilters() {
         <button
           type="button"
           class="zh-filter-chip mobile-filter-toggle"
-          :class="{ active: mobileFiltersOpen }"
+          :class="{ active: mobileFiltersOpen || activeFilterCount > 0 }"
           @click="mobileFiltersOpen = !mobileFiltersOpen"
         >
           <ZhIcon name="filter" :size="14" />
           <span>筛选</span>
+          <span v-if="activeFilterCount > 0" class="mobile-filter-badge tnum">{{ activeFilterCount }}</span>
         </button>
       </div>
     </header>
+
+    <!-- 移动端已激活筛选条件小标签（外部一眼看清，可一键点掉） -->
+    <div v-if="activeFilterCount > 0" class="mobile-active-filter-chips">
+      <span v-if="filters.period !== '全部'" class="zh-pill zh-pill-green">
+        {{ filters.period }}
+        <button type="button" class="pill-x" aria-label="清除周期筛选" @click="filters.period = '全部'">×</button>
+      </span>
+      <span v-if="filters.topic !== '全部'" class="zh-pill zh-pill-green">
+        主题：{{ filters.topic }}
+        <button type="button" class="pill-x" aria-label="清除主题筛选" @click="filters.topic = '全部'">×</button>
+      </span>
+      <span v-if="filters.tag" class="zh-pill zh-pill-green">
+        #{{ filters.tag }}
+        <button type="button" class="pill-x" aria-label="清除标签筛选" @click="filters.tag = ''">×</button>
+      </span>
+      <span v-if="filters.dateFrom || filters.dateTo" class="zh-pill zh-pill-neutral tnum">
+        {{ filters.dateFrom || '不限' }} ~ {{ filters.dateTo || '不限' }}
+        <button type="button" class="pill-x" aria-label="清除日期筛选" @click="selectDatePreset('all')">×</button>
+      </span>
+      <span v-if="filters.sortBy !== 'latest'" class="zh-pill zh-pill-neutral">
+        排序：{{ sortSelectOptions.find(s => s.value === filters.sortBy)?.label }}
+        <button type="button" class="pill-x" aria-label="恢复默认排序" @click="filters.sortBy = 'latest'">×</button>
+      </span>
+      <button type="button" class="zh-btn-ghost sm-btn" @click="resetFilters">清除全部</button>
+    </div>
+
+    <!-- 移动端底部筛选弹层（规则 2：筛选条件收进底部弹层） -->
+    <div v-if="mobileFiltersOpen" class="mobile-sheet-overlay review-mobile-sheet" @click.self="mobileFiltersOpen = false">
+      <div class="mobile-sheet-panel">
+        <div class="mobile-sheet-grabber" />
+        <div class="mobile-sheet-header">
+          <h3>筛选复盘</h3>
+          <button type="button" class="sheet-close-btn" aria-label="关闭筛选" @click="mobileFiltersOpen = false">
+            <ZhIcon name="close" :size="16" />
+          </button>
+        </div>
+
+        <div class="rev-sheet-group">
+          <span class="saved-label">复盘周期</span>
+          <div class="rev-sheet-chips">
+            <button
+              v-for="p in periodTabs"
+              :key="`m-${p}`"
+              type="button"
+              class="zh-filter-chip"
+              :class="{ active: filters.period === p }"
+              @click="filters.period = p"
+            >
+              <span>{{ p }}</span>
+              <span class="chip-count">{{ periodCount(p) }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="rev-sheet-group">
+          <span class="saved-label">主题与排序</span>
+          <ZhSelect v-model="filters.topic" :options="topicSelectOptions" aria-label="按主题筛选" min-width="100%" />
+          <ZhSelect v-model="filters.sortBy" :options="sortSelectOptions" aria-label="排序方式" min-width="100%" />
+        </div>
+
+        <div class="rev-sheet-group">
+          <span class="saved-label">归档日期</span>
+          <div class="rev-sheet-chips">
+            <button
+              v-for="dp in datePresets"
+              :key="`md-${dp.key}`"
+              type="button"
+              class="date-chip"
+              :class="{ active: (filters.datePreset || 'all') === dp.key }"
+              @click="selectDatePreset(dp.key)"
+            >
+              {{ dp.label }}
+            </button>
+          </div>
+          <div v-if="customPickerOpen" class="rev-sheet-custom-date">
+            <ZhDatePicker v-model="draftDateFrom" placeholder="起始日期" min-width="100%" />
+            <ZhDatePicker v-model="draftDateTo" placeholder="结束日期" min-width="100%" />
+            <button type="button" class="zh-btn-primary sm-btn" @click="applyCustomDateRange">应用自定义日期</button>
+            <span v-if="customDateError" class="err-hint">{{ customDateError }}</span>
+          </div>
+        </div>
+
+        <div v-if="reviewSavedFilters.length" class="rev-sheet-group">
+          <span class="saved-label">常用筛选</span>
+          <div class="rev-sheet-chips">
+            <button
+              v-for="sf in reviewSavedFilters"
+              :key="`ms-${sf.id}`"
+              type="button"
+              class="zh-filter-chip"
+              @click="applySavedFilter(sf.id); mobileFiltersOpen = false"
+            >
+              {{ sf.name }}
+            </button>
+          </div>
+        </div>
+
+        <div class="mobile-sheet-footer">
+          <button type="button" class="zh-btn-soft" @click="resetFilters">重置条件</button>
+          <button type="button" class="zh-btn-primary" @click="mobileFiltersOpen = false">完成 ({{ filteredReviews.length }})</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 筛选栏 -->
     <div class="filter-bar" :class="{ 'mobile-filters-open': mobileFiltersOpen }">
@@ -1090,12 +1204,74 @@ function resetFilters() {
   }
 }
 
-@media (max-width: 680px) {
+.mobile-filter-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--zh-accent);
+  color: #fff;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-filter-toggle.active .mobile-filter-badge {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.mobile-active-filter-chips {
+  display: none;
+}
+
+.pill-x {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 0 0 4px;
+  font-size: 13px;
+}
+
+.review-mobile-sheet {
+  display: none;
+}
+
+.rev-sheet-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rev-sheet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rev-sheet-custom-date {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 768px) {
   .cards-grid {
     grid-template-columns: 1fr;
   }
-  .inline-search {
+  .header-tools {
     width: 100%;
+    flex-wrap: nowrap;
+  }
+  .inline-search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .view-switcher {
+    display: none !important;
   }
   .list-row {
     flex-direction: column;
@@ -1111,20 +1287,21 @@ function resetFilters() {
   }
   .mobile-filter-toggle {
     display: inline-flex;
+    flex-shrink: 0;
   }
-  .period-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    max-width: 100%;
-    padding-bottom: 2px;
-    scrollbar-width: none;
+  .mobile-active-filter-chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
-  .period-tabs::-webkit-scrollbar {
-    display: none;
+  .review-mobile-sheet {
+    display: flex;
   }
-  .filter-bar:not(.mobile-filters-open) .filter-selects,
-  .sub-filter-bar:not(.mobile-filters-open) {
-    display: none;
+  /* 移动端筛选条件统一收进底部弹层，外部不堆叠内联筛选条 */
+  .filter-bar,
+  .sub-filter-bar {
+    display: none !important;
   }
 }
 

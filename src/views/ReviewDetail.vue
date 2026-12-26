@@ -136,6 +136,9 @@ async function confirmDelete() {
     store.deleteReview(review.value.id)
   }
 }
+
+const mobileMoreOpen = ref(false)
+const mobileFindOpen = ref(false)
 </script>
 
 <template>
@@ -188,6 +191,16 @@ async function confirmDelete() {
         </button>
       </div>
     </header>
+
+    <!-- 移动端按需展开的正文查找条 -->
+    <div v-if="mobileFindOpen" class="mobile-find-bar">
+      <ZhIcon name="search" :size="15" />
+      <input v-model="findQuery" type="search" placeholder="在复盘正文中查找…" aria-label="在正文查找" />
+      <span v-if="findQuery.trim()" class="find-badge tnum">{{ findMatchCount }} 处</span>
+      <button type="button" class="sheet-close-btn" aria-label="关闭查找" @click="mobileFindOpen = false; findQuery = ''">
+        <ZhIcon name="close" :size="14" />
+      </button>
+    </div>
 
     <!-- 70 / 30 阅读与右侧辅助双栏 -->
     <div class="detail-grid">
@@ -425,6 +438,52 @@ async function confirmDelete() {
           </div>
         </section>
       </aside>
+    </div>
+
+    <!-- 移动端底部大拇指操作栏（规则 4：主操作露出 1-2 个，其余收进「更多」弹层） -->
+    <div class="mobile-thumb-bar review-mobile-thumb-bar">
+      <button type="button" class="zh-btn-primary thumb-primary" @click="store.openEditReviewModal(review.id)">
+        <ZhIcon name="pen" :size="15" />
+        <span>编辑复盘</span>
+      </button>
+      <button type="button" class="zh-btn-soft" @click="store.convertReviewToNote(review)">
+        <ZhIcon name="library" :size="15" />
+        <span>转笔记</span>
+      </button>
+      <button type="button" class="zh-btn-soft" aria-label="更多操作" @click="mobileMoreOpen = true">
+        <ZhIcon name="more" :size="16" />
+        <span>更多</span>
+      </button>
+    </div>
+
+    <!-- 移动端「更多」底部操作弹层 -->
+    <div v-if="mobileMoreOpen" class="mobile-sheet-overlay review-mobile-more-sheet" @click.self="mobileMoreOpen = false">
+      <div class="mobile-sheet-panel">
+        <div class="mobile-sheet-grabber" />
+        <div class="mobile-sheet-header">
+          <h3>更多操作</h3>
+          <button type="button" class="sheet-close-btn" aria-label="关闭" @click="mobileMoreOpen = false">
+            <ZhIcon name="close" :size="16" />
+          </button>
+        </div>
+        <div class="mobile-action-sheet-list">
+          <button type="button" class="mobile-action-sheet-item" @click="store.togglePinReview(review.id); mobileMoreOpen = false">
+            <ZhIcon name="pin" :size="16" /> {{ review.pinned ? '取消置顶' : '置顶复盘' }}
+          </button>
+          <button type="button" class="mobile-action-sheet-item" @click="mobileFindOpen = !mobileFindOpen; mobileMoreOpen = false">
+            <ZhIcon name="search" :size="16" /> 正文查找
+          </button>
+          <button type="button" class="mobile-action-sheet-item" @click="copyShareLink(); mobileMoreOpen = false">
+            <ZhIcon name="copy" :size="16" /> 复制本地双链
+          </button>
+          <button type="button" class="mobile-action-sheet-item" @click="store.downloadMarkdown(review); mobileMoreOpen = false">
+            <ZhIcon name="download" :size="16" /> 导出 Markdown
+          </button>
+          <button type="button" class="mobile-action-sheet-item danger" @click="mobileMoreOpen = false; confirmDelete()">
+            <ZhIcon name="trash" :size="16" /> 删除复盘
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -1031,7 +1090,39 @@ async function confirmDelete() {
   }
 }
 
+.review-mobile-thumb-bar,
+.review-mobile-more-sheet,
+.mobile-find-bar {
+  display: none;
+}
+
 @media (max-width: 768px) {
+  .topbar-actions {
+    display: none !important;
+  }
+  .review-mobile-thumb-bar {
+    display: flex !important;
+  }
+  .review-mobile-more-sheet {
+    display: flex !important;
+  }
+  .mobile-find-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 14px;
+    background: var(--zh-panel);
+    border: 0.5px solid var(--zh-border);
+  }
+  .mobile-find-bar input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--zh-ink);
+  }
   .reading-card {
     padding: 22px 18px;
   }
