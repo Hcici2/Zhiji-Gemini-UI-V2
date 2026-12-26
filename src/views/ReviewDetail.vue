@@ -4,6 +4,7 @@ import ZhIcon from '../components/ZhIcon.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { askConfirm } from '../composables/useConfirmDialog'
 import { formatDurationExact, shiftDateStr } from '../utils/date'
 
 const store = useZhijiStore()
@@ -123,9 +124,15 @@ async function copyShareLink() {
   }
 }
 
-function confirmDelete() {
+async function confirmDelete() {
   if (!review.value) return
-  if (window.confirm(`确定要删除复盘《${review.value.title}》吗？删除后将从当前复盘库移除。`)) {
+  const ok = await askConfirm({
+    title: '删除复盘文章',
+    message: `确定要删除复盘《${review.value.title}》吗？删除后将从当前复盘库移除。`,
+    confirmText: '确认删除',
+    tone: 'danger'
+  })
+  if (ok) {
     store.deleteReview(review.value.id)
   }
 }

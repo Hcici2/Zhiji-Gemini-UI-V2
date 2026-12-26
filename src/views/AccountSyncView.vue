@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { askConfirm } from '../composables/useConfirmDialog'
 import { WORKSPACE_OPTIONS } from '../store/useKnowledgeWorkspace'
 import { formatDateTimeShort } from '../utils/date'
 
@@ -83,10 +84,16 @@ function setConnectionMode(mode: 'online' | 'offline' | 'auth-expired') {
   }
 }
 
-function revokeDevice(devId: string) {
+async function revokeDevice(devId: string) {
   const dev = store.accountSync.value.devices.find(d => d.id === devId)
   if (!dev || dev.isCurrent) return
-  if (!window.confirm(`确定撤销设备「${dev.name}」的同步授权吗？撤销后该设备将无法继续同步此空间。`)) return
+  const ok = await askConfirm({
+    title: '撤销设备授权',
+    message: `确定撤销设备「${dev.name}」的同步授权吗？撤销后该设备将无法继续同步此空间。`,
+    confirmText: '撤销授权',
+    tone: 'danger'
+  })
+  if (!ok) return
   dev.status = 'revoked'
   store.showToast(`已撤销「${dev.name}」的授权`, 'info')
 }
@@ -128,13 +135,19 @@ function submitManualPairing() {
   store.showToast('局域网设备配对成功', 'success')
 }
 
-function unbindLanDevice(scope: 'local-only' | 'both') {
+async function unbindLanDevice(scope: 'local-only' | 'both') {
   if (!store.lanSync.value.pairedDeviceName) return
   const msg =
     scope === 'both'
       ? '确定撤销双端局域网授权吗？双方将不再互相交换记录。'
       : '确定仅解除本机绑定吗？不会删除本机任何已有资料。'
-  if (!window.confirm(msg)) return
+  const ok = await askConfirm({
+    title: scope === 'both' ? '撤销双端局域网授权' : '解除本机绑定',
+    message: msg,
+    confirmText: scope === 'both' ? '撤销授权' : '解除绑定',
+    tone: scope === 'both' ? 'danger' : 'default'
+  })
+  if (!ok) return
   store.lanSync.value.pairedDeviceName = null
   store.showToast(scope === 'both' ? '已撤销双端局域网授权' : '已仅解除本机配对绑定', 'info')
 }

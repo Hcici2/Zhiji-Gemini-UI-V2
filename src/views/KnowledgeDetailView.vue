@@ -7,6 +7,7 @@ import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import ZhRichEditor from '../components/ZhRichEditor.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { askConfirm } from '../composables/useConfirmDialog'
 import { countRealCharacters } from '../utils/date'
 
 const store = useZhijiStore()
@@ -320,9 +321,15 @@ function saveChanges() {
   }
 }
 
-function cancelEdit() {
-  if (isDirty.value && !window.confirm('当前有未保存的编辑内容，确定放弃修改并返回阅读视图吗？')) {
-    return
+async function cancelEdit() {
+  if (isDirty.value) {
+    const ok = await askConfirm({
+      title: '放弃未保存修改',
+      message: '当前有未保存的编辑内容，确定放弃修改并返回阅读视图吗？',
+      confirmText: '放弃修改',
+      tone: 'danger'
+    })
+    if (!ok) return
   }
   syncFromNote()
   store.clearNoteDraft()
@@ -362,17 +369,28 @@ function handleDuplicate() {
   }
 }
 
-function handleMoveToTrash() {
+async function handleMoveToTrash() {
   if (!note.value) return
-  if (!window.confirm(`确定将「${store.getNoteDisplayTitle(note.value)}」移入回收站吗？可在回收站完整恢复。`)) return
+  const ok = await askConfirm({
+    title: '移入回收站',
+    message: `确定将「${store.getNoteDisplayTitle(note.value)}」移入回收站吗？可在回收站完整恢复。`,
+    confirmText: '移入回收站',
+    tone: 'danger'
+  })
+  if (!ok) return
   store.moveNoteToTrash(note.value.id)
   store.showToast('笔记已移入回收站', 'info')
   store.navigateTo('knowledge')
 }
 
-function handleRestoreVersion(versionId: string) {
+async function handleRestoreVersion(versionId: string) {
   if (!note.value) return
-  if (!window.confirm('确定恢复到此历史版本吗？当前正文会先自动保存为新历史快照。')) return
+  const ok = await askConfirm({
+    title: '恢复历史版本',
+    message: '确定恢复到此历史版本吗？当前正文会先自动保存为新历史快照。',
+    confirmText: '确认恢复'
+  })
+  if (!ok) return
   store.restoreNoteVersion(note.value.id, versionId)
   syncFromNote()
   store.showToast('已恢复历史版本', 'success')

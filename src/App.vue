@@ -6,6 +6,7 @@ import StorageAlertBanner from './components/StorageAlertBanner.vue'
 import ReviewEditorModal from './components/ReviewEditorModal.vue'
 import CommandSearchModal from './components/CommandSearchModal.vue'
 import ShortcutsHelpModal from './components/ShortcutsHelpModal.vue'
+import ZhConfirmDialog from './components/ZhConfirmDialog.vue'
 import DashboardHome from './views/DashboardHome.vue'
 import ReviewLibrary from './views/ReviewLibrary.vue'
 import ReviewDetail from './views/ReviewDetail.vue'
@@ -110,6 +111,7 @@ onBeforeUnmount(() => {
     <ReviewEditorModal />
     <CommandSearchModal />
     <ShortcutsHelpModal :open="shortcutsOpen" @close="shortcutsOpen = false" />
+    <ZhConfirmDialog />
 
     <!-- 全局轻提示 Toast -->
     <Transition name="toast-fade">

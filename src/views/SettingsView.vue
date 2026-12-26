@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { askConfirm } from '../composables/useConfirmDialog'
 
 const store = useZhijiStore()
 
@@ -264,14 +265,26 @@ function simulateDownloadUpdate() {
   }, 600)
 }
 
-function handleClearAll() {
-  if (window.confirm('确定清空全部复盘、待办与计时记录吗？清空后刷新页面将保持真实空状态，不会自动恢复演示数据。')) {
+async function handleClearAll() {
+  const ok = await askConfirm({
+    title: '清空全部本地数据',
+    message: '确定清空全部复盘、待办与计时记录吗？清空后刷新页面将保持真实空状态，不会自动恢复演示数据。',
+    confirmText: '确认清空',
+    tone: 'danger'
+  })
+  if (ok) {
     store.clearAllData()
   }
 }
 
-function handleResetDemo() {
-  if (window.confirm('确定恢复初始合成演示数据吗？当前本地记录将被替换为演示集。')) {
+async function handleResetDemo() {
+  const ok = await askConfirm({
+    title: '恢复初始演示数据',
+    message: '确定恢复初始合成演示数据吗？当前本地记录将被替换为演示集。',
+    confirmText: '恢复演示数据',
+    tone: 'danger'
+  })
+  if (ok) {
     store.resetDemoData()
   }
 }

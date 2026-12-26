@@ -5,6 +5,7 @@ import ZhSelect from '../components/ZhSelect.vue'
 import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { askConfirm } from '../composables/useConfirmDialog'
 import type { AttachmentFile, AttachmentKind } from '../types'
 
 const store = useZhijiStore()
@@ -46,11 +47,15 @@ function batchDownloadManifest() {
   store.showToast(`已打包导出 ${chosen.length} 个附件清单`, 'success')
 }
 
-function batchMoveToTrash() {
+async function batchMoveToTrash() {
   if (!selectedAttIds.value.length) return
-  if (!window.confirm(`确定将选中的 ${selectedAttIds.value.length} 个附件移入附件回收站吗？可随时在回收站手动恢复。`)) {
-    return
-  }
+  const ok = await askConfirm({
+    title: '批量移入附件回收站',
+    message: `确定将选中的 ${selectedAttIds.value.length} 个附件移入附件回收站吗？可随时在回收站手动恢复。`,
+    confirmText: '移入回收站',
+    tone: 'danger'
+  })
+  if (!ok) return
   const ids = [...selectedAttIds.value]
   for (const id of ids) {
     if (previewItem.value?.id === id) previewItem.value = null
@@ -185,23 +190,35 @@ function bindPreviewToNote() {
   store.showToast('已关联至目标笔记', 'success')
 }
 
-function handleMoveToTrash(att: AttachmentFile) {
+async function handleMoveToTrash(att: AttachmentFile) {
   const hint = att.linkedNoteIds.length
     ? `该文件当前被 ${att.linkedNoteIds.length} 篇笔记引用，移入回收站后引用将解除，但仍可在回收站手动恢复。`
     : '确定将此文件移入附件回收站吗？附件回收站不会自动永久删除。'
-  if (!window.confirm(hint)) return
+  const ok = await askConfirm({
+    title: '移入附件回收站',
+    message: hint,
+    confirmText: '移入回收站',
+    tone: 'danger'
+  })
+  if (!ok) return
   if (previewItem.value?.id === att.id) previewItem.value = null
   store.moveAttachmentToTrash(att.id)
   store.showToast('已移入附件回收站', 'info')
 }
 
-function handleCleanupOrphans() {
+async function handleCleanupOrphans() {
   const count = store.orphanAttachmentsCount.value
   if (count === 0) {
     store.showToast('当前没有未关联任何笔记的无引用附件', 'info')
     return
   }
-  if (!window.confirm(`检测到 ${count} 个无活跃笔记引用的附件，确定全部移入附件回收站吗？（可随时恢复）`)) return
+  const ok = await askConfirm({
+    title: '清理未关联附件',
+    message: `检测到 ${count} 个无活跃笔记引用的附件，确定全部移入附件回收站吗？（可随时恢复）`,
+    confirmText: '全部移入回收站',
+    tone: 'danger'
+  })
+  if (!ok) return
   const moved = store.cleanupOrphanAttachments()
   store.showToast(`已将 ${moved} 个未关联附件移入附件回收站`, 'success')
 }

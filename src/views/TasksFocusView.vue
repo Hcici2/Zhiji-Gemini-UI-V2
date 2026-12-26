@@ -4,6 +4,7 @@ import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { askConfirm } from '../composables/useConfirmDialog'
 import { formatDurationExact, formatTimeHMS } from '../utils/date'
 import type { TaskPriority } from '../types'
 
@@ -196,7 +197,7 @@ const dialTipPos = computed(() => {
 
 const recentSessions = computed(() => store.focusSessions.value.slice(0, 8))
 
-function confirmRemoveTask(task: (typeof store.allActions.value)[number]) {
+async function confirmRemoveTask(task: (typeof store.allActions.value)[number]) {
   const hasLogs = store.focusSessions.value.some(s => s.taskId === task.id)
   const consequence = [
     `确定将任务「${task.text}」移入任务回收站吗？`,
@@ -206,7 +207,13 @@ function confirmRemoveTask(task: (typeof store.allActions.value)[number]) {
   ]
     .filter(Boolean)
     .join('\n')
-  if (!window.confirm(consequence)) return
+  const ok = await askConfirm({
+    title: '移入任务回收站',
+    message: consequence,
+    confirmText: '移入回收站',
+    tone: 'danger'
+  })
+  if (!ok) return
   store.removeStandaloneTask(task.id)
 }
 

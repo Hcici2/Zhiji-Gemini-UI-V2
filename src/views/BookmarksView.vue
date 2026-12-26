@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { askConfirm } from '../composables/useConfirmDialog'
 import type { WebBookmark } from '../types'
 
 const store = useZhijiStore()
@@ -88,8 +89,14 @@ function openExternalUrl(bm: WebBookmark) {
   window.open(href, '_blank', 'noopener,noreferrer')
 }
 
-function handleDelete(bm: WebBookmark) {
-  if (!window.confirm(`确定移除网站收藏「${bm.name}」吗？`)) return
+async function handleDelete(bm: WebBookmark) {
+  const ok = await askConfirm({
+    title: '移除网站收藏',
+    message: `确定移除网站收藏「${bm.name}」吗？`,
+    confirmText: '确认移除',
+    tone: 'danger'
+  })
+  if (!ok) return
   if (readingBookmark.value?.id === bm.id) readingBookmark.value = null
   store.deleteBookmark(bm.id)
   store.showToast('已移除该网站收藏', 'info')

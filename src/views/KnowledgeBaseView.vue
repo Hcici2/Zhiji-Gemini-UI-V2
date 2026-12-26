@@ -6,6 +6,7 @@ import ZhDatePicker from '../components/ZhDatePicker.vue'
 import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { askConfirm } from '../composables/useConfirmDialog'
 import { shiftDateStr } from '../utils/date'
 import type { KnowledgeViewMode } from '../types'
 
@@ -171,9 +172,15 @@ function applyBatchUpdate() {
   batchAppendTag.value = ''
 }
 
-function batchMoveToTrash() {
+async function batchMoveToTrash() {
   if (!selectedIds.value.length) return
-  if (!window.confirm(`确定将选中的 ${selectedIds.value.length} 条笔记移入回收站吗？移入后仍可在回收站恢复。`)) return
+  const ok = await askConfirm({
+    title: '批量移入回收站',
+    message: `确定将选中的 ${selectedIds.value.length} 条笔记移入回收站吗？移入后仍可在回收站恢复。`,
+    confirmText: '移入回收站',
+    tone: 'danger'
+  })
+  if (!ok) return
   for (const id of [...selectedIds.value]) {
     store.moveNoteToTrash(id)
   }
@@ -201,15 +208,18 @@ function handleRenameCategory() {
   renameNewCat.value = ''
 }
 
-function handleRenameTag() {
+async function handleRenameTag() {
   if (!renameOldTag.value || !renameNewTag.value.trim()) {
     store.showToast('请选择原标签并填写新名称', 'warning')
     return
   }
   const affected = store.knowledgeNotes.value.filter(n => n.tags.includes(renameOldTag.value)).length
-  if (!window.confirm(`确定将标签 #${renameOldTag.value} 改名为 #${renameNewTag.value.trim()} 吗？将同步更新 ${affected} 条关联笔记。`)) {
-    return
-  }
+  const ok = await askConfirm({
+    title: '批量重命名标签',
+    message: `确定将标签 #${renameOldTag.value} 改名为 #${renameNewTag.value.trim()} 吗？将同步更新 ${affected} 条关联笔记。`,
+    confirmText: '确认改名'
+  })
+  if (!ok) return
   const count = store.renameTag(renameOldTag.value, renameNewTag.value)
   if (selectedTag.value === renameOldTag.value) selectedTag.value = renameNewTag.value.trim()
   store.showToast(`标签已改名，已同步更新 ${count} 条笔记`, 'success')
@@ -217,12 +227,16 @@ function handleRenameTag() {
   renameNewTag.value = ''
 }
 
-function handleRemoveTag() {
+async function handleRemoveTag() {
   if (!removeTagTarget.value) return
   const affected = store.knowledgeNotes.value.filter(n => n.tags.includes(removeTagTarget.value)).length
-  if (!window.confirm(`确定从全部笔记中移除标签 #${removeTagTarget.value} 吗？预计影响 ${affected} 条笔记（不删除笔记正文）。`)) {
-    return
-  }
+  const ok = await askConfirm({
+    title: '批量移除标签',
+    message: `确定从全部笔记中移除标签 #${removeTagTarget.value} 吗？预计影响 ${affected} 条笔记（不删除笔记正文）。`,
+    confirmText: '确认移除',
+    tone: 'danger'
+  })
+  if (!ok) return
   const count = store.removeTag(removeTagTarget.value)
   if (selectedTag.value === removeTagTarget.value) selectedTag.value = ''
   store.showToast(`已从 ${count} 条笔记移除标签 #${removeTagTarget.value}`, 'info')

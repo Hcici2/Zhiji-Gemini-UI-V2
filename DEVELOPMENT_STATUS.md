@@ -18,10 +18,10 @@
 
 ## 2. 当前所处阶段：Phase 1（前端底座收口 + 后端核心服务）
 
-### 下一步立即执行任务
+### Phase 1 进度清单
 1. **前端软件化底座收口**：
-   - 新增统一自研确认弹窗 `ZhConfirmDialog.vue`，替换全站 16 处原生 `window.confirm`（确保桌面端与手机端 WebView 零割裂）。
-   - 抽象前端 `StorageAdapter` 与同步状态契约，为 IndexedDB / SQLite 与后端 API 接入做好无痛切换接口。
+   - [x] 新增统一自研确认弹窗 `ZhConfirmDialog.vue` 与 `useConfirmDialog.ts`，替换全站 8 个视图共 16 处原生 `window.confirm`（支持磨砂玻璃浮层、浅深主题、危险态默认聚焦取消、`Esc`/`Enter` 键盘操作与移动端 44px 触控热区）。
+   - [ ] 抽象前端 `StorageAdapter` 与同步状态契约，为 IndexedDB / SQLite 与后端 API 接入做好无痛切换接口。
 2. **后端工程初始化（`server/`）**：
    - 搭建 TypeScript + Fastify + Prisma + PostgreSQL + Redis + Docker Compose 本地可一键启动环境。
    - 实现核心模块：用户注册登录（Argon2id + JWT/Refresh Token）、设备授权与撤销、业务表同步模型、`/api/v1/sync/push` & `/api/v1/sync/pull` 增量同步、WebSocket 实时唤醒与附件预签名接口。
