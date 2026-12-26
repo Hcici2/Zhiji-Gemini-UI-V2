@@ -21,10 +21,12 @@ import TrashView from './views/TrashView.vue'
 import AccountSyncView from './views/AccountSyncView.vue'
 import { useZhijiStore } from './store/useZhijiStore'
 import { useConfirmDialogState } from './composables/useConfirmDialog'
+import { startAutoSyncEngine } from './services/sync/autoSyncEngine'
 
 const store = useZhijiStore()
 const { state: confirmState } = useConfirmDialogState()
 const shortcutsOpen = ref(false)
+let stopAutoSync: (() => void) | null = null
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   if (e.isComposing) return
@@ -76,10 +78,12 @@ function handleGlobalKeydown(e: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
+  stopAutoSync = startAutoSyncEngine(store)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
+  stopAutoSync?.()
 })
 </script>
 

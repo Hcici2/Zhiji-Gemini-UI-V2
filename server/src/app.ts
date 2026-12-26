@@ -1,3 +1,5 @@
+import path from 'node:path'
+import os from 'node:os'
 import Fastify, { type FastifyInstance } from 'fastify'
 import cors from '@fastify/cors'
 import rateLimit from '@fastify/rate-limit'
@@ -7,11 +9,13 @@ import { ZhijiSqliteStore } from './db/sqliteStore.js'
 import { SyncRealtimeHub } from './ws/syncHub.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerSyncRoutes } from './routes/sync.js'
+import { registerAttachmentRoutes } from './routes/attachments.js'
 
 export interface BuildServerOptions {
   config?: Partial<AppConfig>
   logger?: boolean
   sqlitePath?: string
+  blobDir?: string
 }
 
 export async function buildServer(opts: BuildServerOptions = {}): Promise<{
@@ -27,7 +31,8 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<{
   const hub = new SyncRealtimeHub()
 
   const app = Fastify({
-    logger: opts.logger ?? config.NODE_ENV === 'development'
+    logger: opts.logger ?? config.NODE_ENV === 'development',
+    bodyLimit: 22 * 1024 * 1024
   })
 
   app.addHook('onClose', async () => {
@@ -86,6 +91,12 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<{
 
   registerAuthRoutes(app, { store, hub, jwtSecret: config.JWT_SECRET })
   registerSyncRoutes(app, { store, hub, jwtSecret: config.JWT_SECRET })
+  const blobDir =
+    opts.blobDir ??
+    (opts.sqlitePath === ':memory:'
+      ? path.join(os.tmpdir(), 'zhiji-test-blobs')
+      : path.resolve('./data/blobs'))
+  registerAttachmentRoutes(app, { store, jwtSecret: config.JWT_SECRET, blobDir })
 
   return { app, config, store, hub }
 }

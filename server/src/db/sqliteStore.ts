@@ -75,6 +75,17 @@ export interface SyncPullChange {
   sourceDeviceId: string
 }
 
+export interface AttachmentBlobRecord {
+  id: string
+  userId: string
+  sha256: string
+  fileName: string
+  mimeType: string
+  sizeBytes: number
+  storagePath: string
+  createdAt: string
+}
+
 export class ZhijiSqliteStore {
   private db: DatabaseSync
 
@@ -150,6 +161,20 @@ export class ZhijiSqliteStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_sync_changes_pull ON sync_changes(user_id, space_id, seq);
+
+      CREATE TABLE IF NOT EXISTS attachment_blobs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        storage_path TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_att_blobs_user_sha ON attachment_blobs(user_id, sha256);
     `)
   }
 
@@ -500,5 +525,95 @@ export class ZhijiSqliteStore {
     }))
     const nextSeq = changes.length ? changes[changes.length - 1].seq : input.sinceSeq
     return { changes, nextSeq, hasMore }
+  }
+
+  findAttachmentByUserSha(userId: string, sha256: string): AttachmentBlobRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, user_id, sha256, file_name, mime_type, size_bytes, storage_path, created_at
+         FROM attachment_blobs WHERE user_id = ? AND sha256 = ? LIMIT 1`
+      )
+      .get(userId, sha256) as
+      | {
+          id: string
+          user_id: string
+          sha256: string
+          file_name: string
+          mime_type: string
+          size_bytes: number
+          storage_path: string
+          created_at: string
+        }
+      | undefined
+    if (!row) return null
+    return {
+      id: row.id,
+      userId: row.user_id,
+      sha256: row.sha256,
+      fileName: row.file_name,
+      mimeType: row.mime_type,
+      sizeBytes: Number(row.size_bytes),
+      storagePath: row.storage_path,
+      createdAt: row.created_at
+    }
+  }
+
+  findAttachmentById(userId: string, id: string): AttachmentBlobRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, user_id, sha256, file_name, mime_type, size_bytes, storage_path, created_at
+         FROM attachment_blobs WHERE user_id = ? AND id = ? LIMIT 1`
+      )
+      .get(userId, id) as
+      | {
+          id: string
+          user_id: string
+          sha256: string
+          file_name: string
+          mime_type: string
+          size_bytes: number
+          storage_path: string
+          created_at: string
+        }
+      | undefined
+    if (!row) return null
+    return {
+      id: row.id,
+      userId: row.user_id,
+      sha256: row.sha256,
+      fileName: row.file_name,
+      mimeType: row.mime_type,
+      sizeBytes: Number(row.size_bytes),
+      storagePath: row.storage_path,
+      createdAt: row.created_at
+    }
+  }
+
+  createAttachmentBlob(input: {
+    userId: string
+    sha256: string
+    fileName: string
+    mimeType: string
+    sizeBytes: number
+    storagePath: string
+  }): AttachmentBlobRecord {
+    const id = `att_${crypto.randomUUID()}`
+    const now = new Date().toISOString()
+    this.db
+      .prepare(
+        `INSERT INTO attachment_blobs (id, user_id, sha256, file_name, mime_type, size_bytes, storage_path, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, input.userId, input.sha256, input.fileName, input.mimeType, input.sizeBytes, input.storagePath, now)
+    return {
+      id,
+      userId: input.userId,
+      sha256: input.sha256,
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      storagePath: input.storagePath,
+      createdAt: now
+    }
   }
 }

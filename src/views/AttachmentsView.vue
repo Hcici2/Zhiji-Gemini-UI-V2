@@ -6,6 +6,7 @@ import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
+import { getSavedCloudSession, uploadCloudAttachment } from '../services/api/zhijiApiClient'
 import type { AttachmentFile, AttachmentKind } from '../types'
 
 const store = useZhijiStore()
@@ -150,6 +151,28 @@ async function handleUploadFiles(e: Event) {
       previewText = (await f.text()).slice(0, 1200)
     }
 
+    let cloudHint = ''
+    const cloudSession = getSavedCloudSession()
+    if (cloudSession && f.size <= 15 * 1024 * 1024) {
+      try {
+        const buf = await f.arrayBuffer()
+        const bytes = new Uint8Array(buf)
+        let bin = ''
+        const chunk = 0x8000
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunk, bytes.length)))
+        }
+        const uploaded = await uploadCloudAttachment({
+          fileName: f.name,
+          mimeType: f.type || 'application/octet-stream',
+          dataBase64: btoa(bin)
+        })
+        cloudHint = uploaded.deduplicated ? '（云端秒传去重）' : '（已同步云端原件）'
+      } catch {
+        // 离线或服务不可达时静默保留本地附件
+      }
+    }
+
     store.addAttachmentFile({
       fileName: f.name,
       fileType: kind,
@@ -158,8 +181,12 @@ async function handleUploadFiles(e: Event) {
       previewDataUrl,
       previewText
     })
+    if (cloudHint && files.length === 1) {
+      store.showToast(`已上传「${f.name}」${cloudHint}`, 'success')
+    }
   }
-  if (files.length) store.showToast(`已上传 ${files.length} 个附件至当前空间`, 'success')
+  if (files.length > 1) store.showToast(`已上传 ${files.length} 个附件至当前空间`, 'success')
+  else if (files.length === 1 && !getSavedCloudSession()) store.showToast(`已上传 1 个附件至当前空间`, 'success')
   input.value = ''
 }
 

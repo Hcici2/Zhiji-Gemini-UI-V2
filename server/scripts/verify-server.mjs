@@ -215,7 +215,37 @@ try {
   })
   assert.equal(syncB.statusCode, 401)
 
-  console.log('ALL BACKEND SERVER INTEGRATION TESTS PASSED (7/7 suites)')
+  // 8. Attachment SHA-256 upload, dedup & authenticated download
+  const sampleText = '知己附件原件测试内容 2026'
+  const b64 = Buffer.from(sampleText, 'utf8').toString('base64')
+  const up1 = await app.inject({
+    method: 'POST',
+    url: '/api/v1/attachments/upload',
+    headers: { authorization: `Bearer ${refA.json().accessToken}` },
+    payload: { fileName: '观测笔记.txt', mimeType: 'text/plain;charset=utf-8', dataBase64: b64 }
+  })
+  assert.equal(up1.statusCode, 201)
+  assert.equal(up1.json().deduplicated, false)
+
+  const up2 = await app.inject({
+    method: 'POST',
+    url: '/api/v1/attachments/upload',
+    headers: { authorization: `Bearer ${refA.json().accessToken}` },
+    payload: { fileName: '观测笔记副本.txt', mimeType: 'text/plain;charset=utf-8', dataBase64: b64 }
+  })
+  assert.equal(up2.statusCode, 200)
+  assert.equal(up2.json().deduplicated, true)
+  assert.equal(up2.json().id, up1.json().id)
+
+  const dl = await app.inject({
+    method: 'GET',
+    url: `/api/v1/attachments/${up1.json().id}`,
+    headers: { authorization: `Bearer ${refA.json().accessToken}` }
+  })
+  assert.equal(dl.statusCode, 200)
+  assert.equal(dl.body, sampleText)
+
+  console.log('ALL BACKEND SERVER INTEGRATION TESTS PASSED (8/8 suites)')
 } finally {
   await app.close()
 }

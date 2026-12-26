@@ -301,6 +301,36 @@ export async function pullCloudSyncChanges(
   return data as unknown as SyncPullResponse
 }
 
+export async function uploadCloudAttachment(input: {
+  fileName: string
+  mimeType: string
+  dataBase64: string
+}): Promise<{
+  id: string
+  sha256: string
+  fileName: string
+  mimeType: string
+  sizeBytes: number
+  deduplicated: boolean
+  downloadUrl: string
+}> {
+  const { res } = await authedFetch('/api/v1/attachments/upload', {
+    method: 'POST',
+    body: JSON.stringify(input)
+  })
+  const data = await parseJsonSafe(res)
+  if (!res.ok) throw new Error(String(data.message || '附件云端上传失败'))
+  return data as {
+    id: string
+    sha256: string
+    fileName: string
+    mimeType: string
+    sizeBytes: number
+    deduplicated: boolean
+    downloadUrl: string
+  }
+}
+
 export interface SyncWsHandlers {
   onStatusChange?: (status: 'connected' | 'disconnected') => void
   onSyncWake?: (payload: { spaceId: string; latestSeq: number; sourceDeviceId: string }) => void

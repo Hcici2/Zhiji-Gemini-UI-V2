@@ -25,8 +25,10 @@
 2. **后端工程初始化（`server/`）**：
    - [x] 搭建 TypeScript + Fastify 5 + WebSocket + RateLimit + Zod 后端骨架（`server/`）、生产级 Prisma PostgreSQL Schema（`server/prisma/schema.prisma`）与 Docker Compose 编排（PostgreSQL 16 + Redis 7 + MinIO），`/api/v1/health` 与 `/api/v1/meta` 实测 `200 OK` 通过。
    - [x] 实现核心模块：`scrypt` 加盐密码哈希 + HMAC-SHA256 JWT / Refresh Token 轮换、设备授权与远程吊销、Node 24 原生 SQLite 事务存储（WAL 模式）、`/api/v1/sync/push` & `/api/v1/sync/pull` 增量同步与乐观锁冲突检测、WebSocket 实时唤醒与跨端专注状态广播，后端 7/7 集成测试全部通过。
-3. **前后端真实联调与真加密备份**：
-   - [x] 新增 `src/services/api/zhijiApiClient.ts`（自动 Token 刷新、WebSocket 指数退避重连、双向增量同步），接入 `AccountSyncView.vue`（真实服务器连通检测、注册/登录、实时设备授权与远程撤销、真实双向增量同步）与 `SettingsView.vue`（真 `AES-256-GCM` 加密备份导出与解密恢复）。
+3. **前后端真实联调、无感自动同步与附件去重存储**：
+   - [x] 新增 `src/services/api/zhijiApiClient.ts`（自动 Token 刷新、WebSocket 指数退避重连、双向增量同步、云端附件上传），接入 `AccountSyncView.vue`、`AttachmentsView.vue` 与 `SettingsView.vue`（真 `AES-256-GCM` 加密备份）。
+   - [x] 新增前端全实体无感自动同步引擎 `src/services/sync/autoSyncEngine.ts`（监听知识笔记/复盘/待办/专注记录/网站收藏 5 类资产，本地编辑后 2 秒防抖自动推送，收到 WebSocket 唤醒或断网重连自动增量拉取）。
+   - [x] 新增后端附件真文件存储与 `SHA-256` 秒传去重接口（`POST /api/v1/attachments/upload` & `GET /api/v1/attachments/:id`），全栈 15/15 自动化测试全部通过。
 
 ---
 
