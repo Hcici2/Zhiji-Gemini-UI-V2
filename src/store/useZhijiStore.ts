@@ -136,8 +136,11 @@ const activeTimer = ref<ActiveTimerState>(initial.activeTimer)
 const preferences = ref<UserPreferences>(initial.preferences)
 
 // 全局导航与界面状态
+const MOBILE_ROOT_PAGES = new Set<NavPage>(['home', 'knowledge', 'focus', 'reviews', 'mine'])
 const activePage = ref<NavPage>('home')
 const previousPage = ref<NavPage>('home')
+const navHistory = ref<NavPage[]>([])
+const isSubPage = computed(() => !MOBILE_ROOT_PAGES.has(activePage.value))
 const sidebarMobileOpen = ref(false)
 const libraryDisplayMode = ref<LibraryDisplayMode>('grid')
 const selectedReviewId = ref<string>(reviews.value[0]?.id ?? '')
@@ -688,11 +691,35 @@ function toggleSidebarCollapsed() {
   preferences.value.sidebarCollapsed = !preferences.value.sidebarCollapsed
 }
 
+function pushBrowserBackState(page: NavPage) {
+  if (typeof window === 'undefined' || !window.history?.pushState) return
+  try {
+    window.history.pushState({ zhijiPage: page }, '')
+  } catch {
+    // ignore in restricted WebView contexts
+  }
+}
+
+function defaultParentFor(page: NavPage): NavPage {
+  if (page === 'note-detail') return 'knowledge'
+  if (page === 'detail') return 'reviews'
+  if (['analytics', 'bookmarks', 'attachments', 'trash', 'account', 'settings'].includes(page)) {
+    return 'mine'
+  }
+  return 'home'
+}
+
 function navigateTo(
   page: NavPage,
   opts?: { topic?: ReviewTopic | '全部'; period?: ReviewPeriod | '全部'; tag?: string }
 ) {
   pageScrollMap.set(activePage.value, window.scrollY)
+  if (MOBILE_ROOT_PAGES.has(page)) {
+    navHistory.value = []
+  } else if (activePage.value !== page) {
+    navHistory.value.push(activePage.value)
+    pushBrowserBackState(page)
+  }
   if (page !== 'detail') {
     previousPage.value = activePage.value === 'detail' ? previousPage.value : activePage.value
   }
@@ -709,10 +736,28 @@ function navigateTo(
   })
 }
 
+function goBack() {
+  if (activePage.value === 'note-detail' && knowledgeWs.noteNavTrail.value.length > 0) {
+    goBackNoteHistory()
+    return
+  }
+  const popped = navHistory.value.pop()
+  const target = popped && popped !== activePage.value ? popped : defaultParentFor(activePage.value)
+  pageScrollMap.set(activePage.value, window.scrollY)
+  activePage.value = target
+  sidebarMobileOpen.value = false
+  const savedScroll = pageScrollMap.get(target) ?? 0
+  window.requestAnimationFrame(() => {
+    window.scrollTo({ top: savedScroll, behavior: 'auto' })
+  })
+}
+
 function openReviewDetail(id: string) {
   pageScrollMap.set(activePage.value, window.scrollY)
   if (activePage.value !== 'detail') {
+    navHistory.value.push(activePage.value)
     previousPage.value = activePage.value
+    pushBrowserBackState('detail')
   }
   selectedReviewId.value = id
   activePage.value = 'detail'
@@ -769,8 +814,10 @@ function openNoteDetail(noteId: string, pushTrail = true) {
   if (activePage.value === 'note-detail' && pushTrail && knowledgeWs.selectedNoteId.value && knowledgeWs.selectedNoteId.value !== noteId) {
     knowledgeWs.noteNavTrail.value.push(knowledgeWs.selectedNoteId.value)
   } else if (activePage.value !== 'note-detail') {
+    navHistory.value.push(activePage.value)
     previousPage.value = activePage.value
     knowledgeWs.noteNavTrail.value = []
+    pushBrowserBackState('note-detail')
   }
   knowledgeWs.selectedNoteId.value = noteId
   knowledgeWs.markLastReadNote(noteId)
@@ -1110,6 +1157,7 @@ export function useZhijiStore() {
     preferences,
     activePage,
     previousPage,
+    isSubPage,
     sidebarMobileOpen,
     libraryDisplayMode,
     selectedReviewId,
@@ -1159,6 +1207,7 @@ export function useZhijiStore() {
     toggleTheme,
     toggleSidebarCollapsed,
     navigateTo,
+    goBack,
     openReviewDetail,
     openNoteDetail,
     goBackNoteHistory,

@@ -143,8 +143,15 @@ watch(
   }
 )
 
+function handlePopState() {
+  if (store.isSubPage.value) {
+    store.goBack()
+  }
+}
+
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('popstate', handlePopState)
   stopAutoSync = startAutoSyncEngine(store)
   void listenDesktopQuickCapture(() => {
     store.navigateTo('knowledge')
@@ -156,6 +163,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('popstate', handlePopState)
   stopAutoSync?.()
   unlistenQuickCapture?.()
 })

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { triggerHaptic } from '../services/native/mobileBridge'
 import type { NavPage } from '../types'
 
 const store = useZhijiStore()
@@ -70,6 +71,10 @@ function quickGoKnowledge() {
   store.openNoteDetail(created.id, false)
   store.showToast('已在收集箱新建知识笔记', 'success')
 }
+function handleMobileBack() {
+  void triggerHaptic('light')
+  store.goBack()
+}
 </script>
 
 <template>
@@ -86,8 +91,20 @@ function quickGoKnowledge() {
         <ZhIcon name="panel-left" :size="16" />
       </button>
 
-      <!-- 移动端菜单按钮 -->
+      <!-- 移动端二级页面返回上一级按钮（仅 <=768px 且处于子页面时显示） -->
       <button
+        v-if="store.isSubPage.value"
+        type="button"
+        class="zh-icon-btn mobile-back-btn"
+        aria-label="返回上一级"
+        @click="handleMobileBack"
+      >
+        <ZhIcon name="arrow-left" :size="18" />
+      </button>
+
+      <!-- 移动端/平板菜单按钮（子页面时由返回按钮替代，小屏一级 Tab 页隐藏） -->
+      <button
+        v-else
         type="button"
         class="zh-icon-btn mobile-menu-btn"
         aria-label="打开导航菜单"
@@ -217,7 +234,8 @@ function quickGoKnowledge() {
   min-width: 0;
 }
 
-.mobile-menu-btn {
+.mobile-menu-btn,
+.mobile-back-btn {
   display: none;
 }
 
@@ -410,6 +428,15 @@ function quickGoKnowledge() {
 @media (max-width: 768px) {
   .create-wrap {
     display: none;
+  }
+  .mobile-menu-btn {
+    display: none;
+  }
+  .mobile-back-btn {
+    display: inline-flex;
+    width: 38px;
+    height: 38px;
+    color: var(--zh-ink);
   }
 }
 

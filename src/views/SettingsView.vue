@@ -327,7 +327,7 @@ async function handleResetDemo() {
       <!-- 外观主题 -->
       <section class="zh-card settings-card">
         <h2 class="card-heading">外观主题</h2>
-        <p class="card-desc">基于统一 `--zh-*` CSS 变量体系，平滑切换清新浅色与松柏护眼深色模式。</p>
+        <p class="card-desc">支持清新自然浅色与松柏护眼深色模式平滑切换，全站同步生效。</p>
 
         <div class="theme-cards">
           <button

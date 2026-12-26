@@ -42,6 +42,7 @@ const draftDateTo = ref(filters.value.dateTo || '')
 const customDateError = ref('')
 const saveFilterName = ref('')
 const showSaveFilterBox = ref(false)
+const mobileFiltersOpen = ref(false)
 
 const reviewSavedFilters = computed(() =>
   [...store.savedFilters.value]
@@ -259,11 +260,21 @@ function resetFilters() {
             <span>时间轴</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          class="zh-filter-chip mobile-filter-toggle"
+          :class="{ active: mobileFiltersOpen }"
+          @click="mobileFiltersOpen = !mobileFiltersOpen"
+        >
+          <ZhIcon name="filter" :size="14" />
+          <span>筛选</span>
+        </button>
       </div>
     </header>
 
     <!-- 筛选栏 -->
-    <div class="filter-bar">
+    <div class="filter-bar" :class="{ 'mobile-filters-open': mobileFiltersOpen }">
       <div class="period-tabs">
         <button
           v-for="p in periodTabs"
@@ -299,7 +310,7 @@ function resetFilters() {
     </div>
 
     <!-- 日期范围与常用筛选条 -->
-    <div class="sub-filter-bar">
+    <div class="sub-filter-bar" :class="{ 'mobile-filters-open': mobileFiltersOpen }">
       <div class="date-preset-row">
         <button
           v-for="dp in datePresets"
@@ -1095,6 +1106,29 @@ function resetFilters() {
   .list-excerpt {
     white-space: normal;
     word-break: break-word;
+  }
+  .mobile-filter-toggle {
+    display: inline-flex;
+  }
+  .period-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .period-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .filter-bar:not(.mobile-filters-open) .filter-selects,
+  .sub-filter-bar:not(.mobile-filters-open) {
+    display: none;
+  }
+}
+
+@media (min-width: 769px) {
+  .mobile-filter-toggle {
+    display: none;
   }
 }
 </style>
