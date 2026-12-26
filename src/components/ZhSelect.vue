@@ -249,4 +249,34 @@ onBeforeUnmount(() => {
   opacity: 0;
   transform: translateY(-4px);
 }
+
+@media (max-width: 768px) {
+  .zh-select-menu {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    min-width: 0;
+    max-width: none;
+    max-height: 55dvh;
+    padding: 10px;
+    border-radius: 18px;
+    background: var(--zh-panel);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    z-index: 1200;
+    box-shadow: 0 20px 56px rgba(10, 22, 15, 0.34), 0 0 0 100vmax rgba(15, 25, 19, 0.36);
+  }
+  .zh-select-option {
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 14.5px;
+    border-radius: 12px;
+  }
+  .zh-pop-enter-from,
+  .zh-pop-leave-to {
+    transform: translateY(14px);
+  }
+}
 </style>

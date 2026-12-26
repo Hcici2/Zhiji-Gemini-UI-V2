@@ -174,7 +174,7 @@ function openNewReview() {
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 950;
+    z-index: 25;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
@@ -210,7 +210,7 @@ function openNewReview() {
     position: fixed;
     right: 16px;
     bottom: calc(74px + env(safe-area-inset-bottom, 0px));
-    z-index: 960;
+    z-index: 26;
     width: 52px;
     height: 52px;
     border-radius: 999px;
@@ -226,7 +226,7 @@ function openNewReview() {
   .mobile-sheet-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 940;
+    z-index: 55;
     background: rgba(15, 23, 18, 0.32);
     backdrop-filter: blur(4px);
     display: flex;

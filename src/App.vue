@@ -188,6 +188,7 @@ onBeforeUnmount(() => {
           <AttachmentsView v-else-if="store.activePage.value === 'attachments'" />
           <ReviewLibrary v-else-if="store.activePage.value === 'reviews'" />
           <ReviewDetail v-else-if="store.activePage.value === 'detail'" />
+          <ReviewEditorModal v-else-if="store.activePage.value === 'review-editor'" />
           <TasksFocusView v-else-if="store.activePage.value === 'focus'" />
           <GrowthAnalytics v-else-if="store.activePage.value === 'analytics'" />
           <TrashView v-else-if="store.activePage.value === 'trash'" />
@@ -198,7 +199,6 @@ onBeforeUnmount(() => {
       </main>
     </div>
 
-    <ReviewEditorModal />
     <CommandSearchModal />
     <ShortcutsHelpModal :open="shortcutsOpen" @close="shortcutsOpen = false" />
     <ZhConfirmDialog />

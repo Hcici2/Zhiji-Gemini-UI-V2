@@ -235,6 +235,17 @@ function handleEsc(e: KeyboardEvent) {
   z-index: var(--zh-z-command);
 }
 
+@media (max-width: 768px) {
+  .cmd-overlay {
+    padding: calc(16px + env(safe-area-inset-top, 0px)) 12px 16px;
+  }
+  .cmd-dialog {
+    max-height: 82dvh;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
 .cmd-dialog {
   width: min(610px, 100%);
   overflow: hidden;

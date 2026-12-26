@@ -17,6 +17,7 @@ const pageMetaMap: Record<NavPage, { group: string; title: string }> = {
   attachments: { group: '知识管理', title: '附件管理' },
   reviews: { group: '个人成长', title: '个人复盘' },
   detail: { group: '个人复盘', title: '复盘详情' },
+  'review-editor': { group: '个人复盘', title: '写复盘' },
   focus: { group: '个人成长', title: '待办与专注' },
   analytics: { group: '个人成长', title: '成长数据' },
   trash: { group: '系统', title: '回收站' },

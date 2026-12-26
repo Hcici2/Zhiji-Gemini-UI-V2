@@ -702,7 +702,7 @@ function pushBrowserBackState(page: NavPage) {
 
 function defaultParentFor(page: NavPage): NavPage {
   if (page === 'note-detail') return 'knowledge'
-  if (page === 'detail') return 'reviews'
+  if (page === 'detail' || page === 'review-editor') return 'reviews'
   if (['analytics', 'bookmarks', 'attachments', 'trash', 'account', 'settings'].includes(page)) {
     return 'mine'
   }
@@ -741,6 +741,9 @@ function goBack() {
     goBackNoteHistory()
     return
   }
+  if (activePage.value === 'review-editor') {
+    editorModalOpen.value = false
+  }
   const popped = navHistory.value.pop()
   const target = popped && popped !== activePage.value ? popped : defaultParentFor(activePage.value)
   pageScrollMap.set(activePage.value, window.scrollY)
@@ -770,12 +773,22 @@ function openNewReviewModal(opts?: { date?: string; topic?: ReviewTopic }) {
   editorPresetDate.value = opts?.date ?? todayStr.value
   editorPresetTopic.value = opts?.topic ?? null
   editorModalOpen.value = true
+  navigateTo('review-editor')
+  window.scrollTo({ top: 0, behavior: 'auto' })
 }
 
 function openEditReviewModal(id: string) {
   editingReviewId.value = id
   editorModalOpen.value = true
+  navigateTo('review-editor')
+  window.scrollTo({ top: 0, behavior: 'auto' })
 }
+
+watch(editorModalOpen, open => {
+  if (!open && activePage.value === 'review-editor') {
+    goBack()
+  }
+})
 
 function saveEditorDraft(draft: ReviewEditorDraft): boolean {
   savedDraftMeta.value = safeClone(draft)

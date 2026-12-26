@@ -176,7 +176,8 @@ watch(
   () => store.editorModalOpen.value,
   open => {
     if (open) hydrateForm()
-  }
+  },
+  { immediate: true }
 )
 
 // 自动追踪脏状态并暂存草稿（即使暂存失败也保留 editorDirty = true）
@@ -449,26 +450,21 @@ function handleKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      v-if="store.editorModalOpen.value"
-      class="modal-overlay"
-      @click.self="requestClose"
-      @keydown="handleKeydown"
-    >
-      <div class="zh-card editor-modal" role="dialog" aria-modal="true" aria-label="复盘编辑器">
-        <header class="modal-head">
-          <div>
-            <h2>{{ store.editingReviewId.value ? '编辑复盘文章' : '写一篇新复盘' }}</h2>
-            <p class="tnum">
-              当前真实字数 {{ liveWordCount }} 字
-              <span v-if="draftSaveNotice"> · {{ draftSaveNotice }}</span>
-            </p>
-          </div>
-          <button type="button" class="zh-icon-btn" aria-label="关闭编辑器" @click="requestClose">
-            <ZhIcon name="close" :size="17" />
-          </button>
-        </header>
+  <div class="review-editor-page" @keydown="handleKeydown">
+    <div class="zh-card editor-modal" role="region" aria-label="复盘编辑器">
+      <header class="modal-head">
+        <div>
+          <h2>{{ store.editingReviewId.value ? '编辑复盘文章' : '写一篇新复盘' }}</h2>
+          <p class="tnum">
+            当前真实字数 {{ liveWordCount }} 字
+            <span v-if="draftSaveNotice"> · {{ draftSaveNotice }}</span>
+          </p>
+        </div>
+        <button type="button" class="zh-btn-soft editor-back-btn" @click="requestClose">
+          <ZhIcon name="arrow-left" :size="15" />
+          <span>返回</span>
+        </button>
+      </header>
 
         <!-- 草稿恢复提示条 -->
         <div v-if="recoverableDraft" class="draft-banner">
@@ -713,28 +709,26 @@ function handleKeydown(e: KeyboardEvent) {
         </footer>
       </div>
     </div>
-  </Teleport>
 </template>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 25, 19, 0.45);
-  backdrop-filter: blur(4px);
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  z-index: var(--zh-z-modal);
+.review-editor-page {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
 }
 
 .editor-modal {
-  width: min(780px, 100%);
-  max-height: 90vh;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  box-shadow: var(--zh-overlay-shadow);
+  overflow: visible;
+}
+
+.editor-back-btn {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
 }
 
 .modal-head {
@@ -1137,12 +1131,41 @@ function handleKeydown(e: KeyboardEvent) {
   gap: 10px;
 }
 
+@media (max-width: 768px) {
+  .editor-modal {
+    border-radius: 16px;
+  }
+  .modal-head {
+    padding: 16px 16px 12px;
+  }
+  .editor-back-btn {
+    display: none;
+  }
+  .modal-body {
+    padding: 16px;
+    overflow: visible;
+  }
+  .modal-foot {
+    padding: 14px 16px 16px;
+    background: var(--zh-panel);
+    border-radius: 0 0 16px 16px;
+  }
+  .modal-foot button {
+    flex: 1;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .score-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 680px) {
   .template-chips {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .meta-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .tpl-head-row {
