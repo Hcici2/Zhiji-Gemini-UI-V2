@@ -168,9 +168,39 @@ function handlePopState() {
   }
 }
 
+function updateMobileKeyboardState() {
+  if (window.innerWidth > 768) {
+    document.documentElement.classList.remove('mobile-kb-open')
+    return
+  }
+  const vv = window.visualViewport
+  const shrunk = vv ? vv.height < window.innerHeight * 0.78 : false
+  const activeTag = (document.activeElement as HTMLElement | null)?.tagName ?? ''
+  const isTextFocus = ['INPUT', 'TEXTAREA'].includes(activeTag)
+  document.documentElement.classList.toggle('mobile-kb-open', shrunk || isTextFocus)
+}
+
+function handleMobileFocusIn(e: FocusEvent) {
+  if (window.innerWidth > 768) return
+  const target = e.target as HTMLElement | null
+  if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) {
+    document.documentElement.classList.add('mobile-kb-open')
+    window.setTimeout(() => {
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }, 180)
+  }
+}
+
+function handleMobileFocusOut() {
+  window.setTimeout(updateMobileKeyboardState, 120)
+}
+
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('popstate', handlePopState)
+  window.addEventListener('focusin', handleMobileFocusIn)
+  window.addEventListener('focusout', handleMobileFocusOut)
+  window.visualViewport?.addEventListener('resize', updateMobileKeyboardState)
   stopAutoSync = startAutoSyncEngine(store)
   void listenDesktopQuickCapture(() => {
     store.navigateTo('knowledge')
@@ -183,6 +213,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
   window.removeEventListener('popstate', handlePopState)
+  window.removeEventListener('focusin', handleMobileFocusIn)
+  window.removeEventListener('focusout', handleMobileFocusOut)
+  window.visualViewport?.removeEventListener('resize', updateMobileKeyboardState)
+  document.documentElement.classList.remove('mobile-kb-open')
   stopAutoSync?.()
   unlistenQuickCapture?.()
 })

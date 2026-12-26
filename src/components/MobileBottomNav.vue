@@ -226,7 +226,7 @@ function openNewReview() {
     transform: scale(1.06);
   }
 
-  /* 配套悬浮液态镜面 + 速记球（48px 档位，距底栏严格 16px） */
+  /* 配套悬浮 + 速记球（48px 纯主色无多余渐变发光，距底栏严格 16px） */
   .mobile-fab {
     position: fixed;
     right: var(--m-sp-16, 16px);
@@ -235,12 +235,12 @@ function openNewReview() {
     width: var(--m-size-48, 48px);
     height: var(--m-size-48, 48px);
     border-radius: var(--m-r-pill, 999px);
-    border: 0.5px solid rgba(255, 255, 255, 0.35);
-    background: linear-gradient(145deg, var(--zh-accent), var(--zh-accent-deep, #1f5c37));
+    border: none;
+    background: var(--zh-accent);
     color: #fff;
     display: grid;
     place-items: center;
-    box-shadow: 0 10px 26px -4px rgba(31, 92, 55, 0.42), inset 0 1.5px 0 rgba(255, 255, 255, 0.38);
+    box-shadow: 0 4px 14px -2px rgba(31, 92, 55, 0.34);
     transition: transform 180ms var(--ios-spring-bounce), box-shadow 180ms ease;
   }
 

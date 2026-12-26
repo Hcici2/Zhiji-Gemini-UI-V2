@@ -37,13 +37,14 @@
     --m-size-48: 48px;
     --m-touch: 44px;
 
-    /* 2. 间距档位（严格 4 / 8 的倍数） */
+    /* 2. 间距档位（严格 4 / 8 / 16 / 24px，内小外大：4 < 8 < 16 < 24） */
     --m-sp-4: 4px;
     --m-sp-8: 8px;
-    --m-sp-12: 12px;
     --m-sp-16: 16px;
-    --m-sp-20: 20px;
     --m-sp-24: 24px;
+    /* 兼容别名（归档至最近的 8/16 档位） */
+    --m-sp-12: 8px;
+    --m-sp-20: 16px;
 
     /* 3. 圆角档位（支持同心计算：内圆角 = max(0, 外圆角 - 内边距)） */
     --m-r-8: 8px;
@@ -82,16 +83,20 @@
     overscroll-behavior-y: contain;
   }
 
-  /* 1. 全站移动端工作区留白（严格 4/8 倍数，统一 16px 左对齐基准线） */
+  /* 1. 全站移动端工作区留白（严格 8px 网格 + 防 390px 横向滚动 + 16px 左对齐基准线） */
   .zhiji-workspace {
+    max-width: 100%;
+    overflow-x: clip;
     padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .workspace-inner {
+    max-width: 100%;
+    overflow-x: clip;
     padding: var(--m-sp-16) var(--m-sp-16) var(--m-sp-24) !important;
   }
 
-  /* 全站页面顶层纵向容器统一等距 16px，同级元素共用 16px 左对齐线 */
+  /* 内小外大：板块间统一 24px，卡片间 16px，组件内 8px，标签与输入 4px */
   .page-home,
   .page-kb,
   .page-library,
@@ -104,8 +109,8 @@
   .page-settings,
   .page-note-detail,
   .page-detail,
-  .mobile-mine-page {
-    gap: var(--m-sp-16) !important;
+  .page-mine {
+    gap: var(--m-sp-24) !important;
   }
 
   /* 2. iOS Large Title 排版层级（全站 14 页统一左对齐与 8px 节奏） */
@@ -128,12 +133,13 @@
     margin-top: var(--m-sp-4) !important;
   }
 
-  /* 3. iOS Concentric Rounded Cards（外圆角 20px，大留白卡片内子块统一 12px 档位） */
+  /* 3. 克制克净卡片（少渐变发光，纯中性面 + 发丝描边 + 极轻投影） */
   .zh-card {
+    max-width: 100%;
     border-radius: var(--m-r-20) !important;
     border: 0.5px solid var(--zh-border) !important;
     background: var(--zh-panel) !important;
-    box-shadow: var(--zh-shadow-sm), inset 0 0.5px 0 var(--ios-glass-rim) !important;
+    box-shadow: 0 1px 3px rgba(14, 28, 19, 0.05) !important;
   }
 
   /* 卡片内子区块统一 12px 圆角档位（如外 20px - 内边距 8px = 12px 同心） */
@@ -220,7 +226,7 @@
   }
 
   .zh-btn-primary {
-    box-shadow: 0 6px 18px -4px rgba(47, 125, 77, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+    box-shadow: 0 2px 8px -2px rgba(47, 125, 77, 0.28) !important;
   }
 
   .zh-btn-soft {
@@ -644,7 +650,7 @@
      14. 全站 14 页手机端结构网格校准（4/8px 间距 + 统一样式档位 + 左对齐基线）
      ======================================================================== */
 
-  /* 14a. 全站内容卡片统一 16px 内边距与 12px 内部纵向节奏（列表分组卡保留 0 上下紧贴） */
+  /* 14a. 内小外大：卡片内边距 16px、卡片内部子元素间距 8px（< 卡片间距 16px < 板块间距 24px） */
   .hero-card,
   .section-card,
   .kb-card,
@@ -665,10 +671,10 @@
   .reading-card,
   .rail-card {
     padding: var(--m-sp-16) !important;
-    gap: var(--m-sp-12);
+    gap: var(--m-sp-8) !important;
   }
 
-  /* 14b. 全站卡片网格、列表堆叠统一 12px 等距 */
+  /* 14b. 全站同类卡片网格、列表堆叠统一 16px（大于卡片内部 8px 间距，形成清晰分组） */
   .kb-cards-grid,
   .cards-grid,
   .list-stack,
@@ -681,7 +687,35 @@
   .focus-layout,
   .home-grid,
   .analytics-grid {
-    gap: var(--m-sp-12) !important;
+    gap: var(--m-sp-16) !important;
+  }
+
+  /* 14b-2. 表单标签与输入框严格 4px~8px 紧凑配对，禁止固定宽溢出 390px */
+  .field-block,
+  .form-field,
+  .att-sheet-field,
+  .rev-sheet-group {
+    gap: var(--m-sp-4) !important;
+  }
+
+  .zh-input,
+  .sm-input,
+  .sm-field,
+  .sm-input.wide,
+  .search-wrap,
+  .inline-search {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  /* 14b-3. 软键盘弹起防遮挡：自动隐藏底部 5 Tab 栏与悬浮球，避免键盘顶起遮挡输入区 */
+  :root.mobile-kb-open .mobile-bottom-bar,
+  :root.mobile-kb-open .mobile-fab {
+    display: none !important;
+  }
+
+  :root.mobile-kb-open .zhiji-workspace {
+    padding-bottom: var(--m-sp-24) !important;
   }
 
   /* 14c. 顶栏操作区、切片标签条、搜索工具条统一 8px 等距 */

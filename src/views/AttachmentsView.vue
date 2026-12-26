@@ -572,10 +572,13 @@ async function handleCleanupOrphans() {
 @media (max-width: 1100px) { .att-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 768px) {
   .att-grid { grid-template-columns: 1fr; }
+  .att-thumb { height: auto; aspect-ratio: 16 / 9; }
+  .att-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .preview-img { width: 100%; height: auto; max-height: 260px; object-fit: contain; }
   .desktop-att-filters { display: none !important; }
   .mobile-att-filter-btn { display: inline-flex !important; flex-shrink: 0; }
   .filter-bar { flex-wrap: nowrap; }
   .search-wrap { min-width: 0; }
-  .att-list-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 6px; }
+  .att-list-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 8px; }
 }
 </style>
