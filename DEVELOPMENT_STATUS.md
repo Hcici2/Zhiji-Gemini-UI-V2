@@ -1,24 +1,36 @@
-# DEVELOPMENT_STATUS · 知己 ZHIJI UI V2.0
+# 知己 ZHIJI · 开发进度记录（DEVELOPMENT_STATUS）
 
-## 基本信息
-- **项目定位**：知己 ZHIJI · UI V2.0 前端视觉与完整交互原型（Vue 3 + TypeScript + Vite 6）
-- **当前开发目录**：`E:\AIProjects\Zhiji-Gemini-UI-V2`
-- **第一阶段基线**：`zhiji-ui-v2-checkpoint1.zip`（Tag: `ui-v2-checkpoint1`，Commit `9ae3f8e`）
-- **当前 Git 分支**：`feature/ui-v2-checkpoint2`
-- **当前交付状态**：**已完成全量开发、全站视觉精修、自动化校验与 Codex 工程交接准备（Tag: `ui-v2-codex-handoff`）**
+> **主仓库地址**：https://github.com/Hcici2/Zhiji-Gemini-UI-V2  
+> **当前分支**：`main`（已与 `origin/main` 同步）  
+> **同步纪律**：每次有效调整经测试构建通过后，必须立即提交并推送到 GitHub。
 
-## 已完成里程碑总览
-1. **第一阶段（UI-01 & UI-02）**：14 项基础数据与交互修复、动态本地日期与跨午夜同步、闰年 53 周热力图、零硬编码真实统计、森林绿/牛油果绿浅深双主题、四段式可折叠导航与统一顶栏。
-2. **第二阶段（UI-03 & UI-04）**：深化全部 8 个既有核心模块 + 自主设计落地全部 6 个新业务界面（我的知识库、知识阅读与专注编辑、网站与工具、附件管理、回收站、个人账号与同步面板）。
-3. **第三阶段（UI-05 & UI-06 文档全对齐）**：补齐标签批量管理、常用搜索排序、自动目录 TOC 与正文查找、模板 JSON 导入导出、附件批量打包/回收、加密备份口令校验与本机锁屏、跨端重叠计时与删除对修改冲突裁决、读取失败重试态、键盘快捷键面板与 5 组核心算法自动化测试（`npm run test:core`）。
-4. **全站 UI 精修与美学统一**：
-   - 全站 **0 原生 `<select>`**（自研 `ZhSelect.vue`）、**0 原生 `<input type="date">`**（自研 `ZhDatePicker.vue`）、**0 裸奔 Markdown `<pre>`**（`ZhMarkdownView.vue`）、**0 硬编码色值**、**0 开发说教文案**。
-   - 知识编辑器升级为所见即所得直接排版富文本编辑器（`ZhRichEditor.vue`）+ 干净撤销/回撤。
-   - 全站落地三层材质分家（内容卡不透明 / 浮层毛玻璃）、列表左轴像素级对齐、消除“框里套框”色差托底、光学视觉微对齐与 60 格森林绿精密计时表盘。
+---
 
-## Codex 交接交付物
-- **Codex 完整交接手册（含 `06-功能融合核对表` 全量逐项状态、Mock→Real 接通清单与新增创意）**：`CODEX_HANDOFF.md`
-- **最终交付源码归档（干净无 `node_modules`/`dist`/`.git`）**：
-  - `releases/zhiji-ui-v2-codex-handoff.zip`
-  - `releases/zhiji-ui-v2-checkpoint2.zip`（同步更新为最终版）
-- **验收报告**：`checkpoint2_report.md`
+## 1. 已完成里程碑
+
+- [x] **Checkpoint 1（`ui-v2-checkpoint1`）**：核心算法修正、动态日期与 53 周热力图、森林绿浅深主题与四段式导航基线。
+- [x] **Checkpoint 2（`ui-v2-checkpoint2-final`）**：完成全部 12 个业务视图、全站自研组件库（`ZhSelect` / `ZhDatePicker` / `ZhRichEditor` / `ZhMarkdownView`）、60 刻度精密计时器、三方冲突裁决面板、5/5 核心算法测试与 12/12 浏览器端到端全功能实测。
+- [x] **GitHub 主仓库建立与软件文档体系落地**：
+  - 已推送全部代码、分支与里程碑标签至 `Hcici2/Zhiji-Gemini-UI-V2`。
+  - 已锁定 4 项全端架构决策并落盘 `docs/ARCHITECTURE.md`、`docs/PRODUCT_MANUAL.md`、`docs/MOBILE_DESIGN.md`、`CHANGELOG.md`、正式版 `README.md` 与 `GEMINI.md`。
+
+---
+
+## 2. 当前所处阶段：Phase 1（前端底座收口 + 后端核心服务）
+
+### 下一步立即执行任务
+1. **前端软件化底座收口**：
+   - 新增统一自研确认弹窗 `ZhConfirmDialog.vue`，替换全站 16 处原生 `window.confirm`（确保桌面端与手机端 WebView 零割裂）。
+   - 抽象前端 `StorageAdapter` 与同步状态契约，为 IndexedDB / SQLite 与后端 API 接入做好无痛切换接口。
+2. **后端工程初始化（`server/`）**：
+   - 搭建 TypeScript + Fastify + Prisma + PostgreSQL + Redis + Docker Compose 本地可一键启动环境。
+   - 实现核心模块：用户注册登录（Argon2id + JWT/Refresh Token）、设备授权与撤销、业务表同步模型、`/api/v1/sync/push` & `/api/v1/sync/pull` 增量同步、WebSocket 实时唤醒与附件预签名接口。
+3. **前后端真实联调**：
+   - 将前端 4 大 Mock 域平滑切换为真实后端 API，验证双浏览器/多设备实时双向同步与冲突裁决。
+
+---
+
+## 3. 后续阶段预览
+- **Phase 2**：Tauri 2.0 电脑端软件封装（Windows / macOS + 本地 SQLite + 系统托盘与全局快捷键）。
+- **Phase 3**：Capacitor 7 手机端 App（iOS / Android 专属底部导航、系统剪藏、后台精准专注计时与电脑端实时互传）。
+- **Phase 4**：自动化 CI/CD 打包签名、安全加固、备份恢复演练与正式发版上架。

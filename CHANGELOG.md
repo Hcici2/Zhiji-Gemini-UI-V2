@@ -1,0 +1,28 @@
+# 更新日志（Changelog）
+
+本项目遵循语义化版本规范（Semantic Versioning），每次有效功能推进与修复均同步提交并推送至 GitHub。
+
+---
+
+## [Unreleased] - 全端软件化与多端同步阶段
+### Added
+- 确立全端软件化 4 项核心架构决策（TypeScript/Fastify/PostgreSQL + Tauri 2.0 + Capacitor 7 + Offline-First 同步 + 分层加密安全）。
+- 新增正式软件文档体系：
+  - `docs/ARCHITECTURE.md`（系统架构、数据库同步字段规范、Pull/Push 冲突协议与四阶段路线图）
+  - `docs/PRODUCT_MANUAL.md`（面向用户的完整产品使用手册与快捷键指南）
+  - `docs/MOBILE_DESIGN.md`（iOS / Android 手机端交互与原生能力设计规范）
+  - `CHANGELOG.md`（语义化版本更新日志）
+- 更新 `GEMINI.md` 与 `README.md`，确立每次修改验证通过后实时同步至 GitHub 的工程纪律。
+
+---
+
+## [2.0.0-alpha.1] - 2026-12-26 (UI V2.0 前端全功能基线)
+### Added
+- 完成 12 个核心业务视图：`DashboardHome`、`KnowledgeBaseView`、`KnowledgeDetailView`、`BookmarksView`、`AttachmentsView`、`ReviewLibrary`、`ReviewDetail`、`TasksFocusView`、`GrowthAnalytics`、`TrashView`、`AccountSyncView`、`SettingsView`。
+- 自研全站统一视觉组件库：`ZhSelect`、`ZhDatePicker`、`ZhRichEditor`（所见即所得 + 干净撤销/回撤）、`ZhMarkdownView`、`ShortcutsHelpModal`、`CommandSearchModal`、`ReviewEditorModal`。
+- 完成 60 刻度森林绿精密专注计时器（倒计时/正计时 + 呼吸光晕 + 重叠时间裁决）、53 周闰年动态成长热力图、三方冲突裁决面板、批量附件/标签管理与加密备份口令校验。
+- 新增核心算法自动化校验脚本 `scripts/verify-core.mjs`（5/5 测试套件全部通过）。
+
+### Verified
+- 完成浏览器 12 项端到端全功能实测与 `1920×1080` ~ `390×844` 浅深双主题全视口验证：0 控制台报错、0 横向溢出。
+- 首次正式发布至 GitHub 仓库 `https://github.com/Hcici2/Zhiji-Gemini-UI-V2`（标签 `ui-v2-checkpoint1`、`ui-v2-checkpoint2`、`ui-v2-checkpoint2-final`、`ui-v2-codex-handoff`）。

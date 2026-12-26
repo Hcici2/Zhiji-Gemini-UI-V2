@@ -1,36 +1,31 @@
-# 知己 ZHIJI · UI V2.0 前端原型工程（Gemini 专用开发工作区）
+# 知己 ZHIJI · 全端软件工程开发规范（主研发工作区）
 
-## 1. 项目定位
-本工程为 **知己 ZHIJI · UI V2.0** 的独立前端视觉与交互开发工作区（Vue 3 + TypeScript + Vite 6），用于在保持第一阶段确认的森林绿/牛油果绿视觉风格与一级导航架构基础上，完成第二阶段（UI-03 既有页面深化 + UI-04 六大新增核心业务界面）完整可交互原型。
+## 1. 项目定位与当前阶段
+本工程（`E:\AIProjects\Zhiji-Gemini-UI-V2`）为 **知己 ZHIJI（个人知识与成长空间）** 的正式全栈与多端软件主仓库，对应 GitHub 公开仓库：
+- **GitHub 仓库**：`https://github.com/Hcici2/Zhiji-Gemini-UI-V2`
+- **当前阶段**：前端 UI V2.0（Vue 3 + TypeScript + Vite 6）已完成全模块实测验收，正式进入 **全端软件化阶段（后端服务 + 电脑端 Tauri 2.0 + 手机端 Capacitor iOS/Android + 离线优先双向同步）**。
 
-## 2. 工作区边界与禁令
-- **当前独立开发目录**：`E:\AIProjects\Zhiji-Gemini-UI-V2`
-- **严格隔离要求**：
-  - 禁止修改 Codex 真实业务集成工作区 `E:\AIProjects\ZhijiKnowledgeHub-UI-V2` 及原 GitHub 仓库/同步分支。
-  - 禁止创建正式登录后端、正式同步协议、真实数据库连接、硬编码服务器地址或使用真实私人数据。
-  - 所有需后端/跨端能力支撑的场景统一通过前端分离式合成数据服务（`src/services/`）提供诚实可体验的交互闭环，明确标注原型/待接入边界。
+## 2. 已锁定的 4 项核心架构决策
+1. **后端技术栈**：TypeScript + Fastify + Prisma ORM + PostgreSQL + Redis + S3/OSS 兼容对象存储（与前端共享 `packages/core` 类型与 Zod 校验）。
+2. **多端打包路线**：pnpm Monorepo + 核心 Vue 3 UI 90%+ 复用 + **Tauri 2.0**（Windows/macOS 桌面端）+ **Capacitor 7**（iOS/Android 手机端）+ Web PWA。
+3. **部署与同步架构**：**Offline-First**（端侧 SQLite 优先写入 + 增量 Cursor Pull/Push + WebSocket 实时唤醒 + 三方冲突裁决），后端提供 **Docker Compose** 一键部署（同时支持云服务器公网多端同步与个人私有化自托管）。
+4. **隐私与加密方案**：全链路 TLS 1.3 + Argon2id 密码哈希 + 可吊销设备 Refresh Token + 客户端真 WebCrypto（PBKDF2 + AES-256-GCM）加密备份；数据模型预留 `encrypted_envelope` 以平滑支持二期“私密空间可选端到端加密（E2EE）”。
 
-## 3. 第一阶段基线信息
-- **基线来源**：`zhiji-ui-v2-checkpoint1.zip`（31 个文件）
-- **SHA-256**：`614912f5928784c2d7b462c85812f60f647907271ac5e78c900b031217030161`
-- **Git 基线标签**：`ui-v2-checkpoint1`（提交 `9ae3f8e`：`baseline: Zhiji UI V2 checkpoint 1`）
-- **第二阶段开发分支**：`feature/ui-v2-checkpoint2`
+## 3. 工程边界与安全禁令
+- **隔离旧目录**：不修改无关目录 `E:\AIProjects\ZhijiKnowledgeHub-UI-V2`。
+- **绝不泄露密钥**：严禁将真实数据库密码、JWT Secret、OSS 密钥或用户真实私人数据提交到 Git；所有环境配置使用 `.env`（已加入 `.gitignore`）并提供 `.env.example`。
+- **保持设计语言一致**：严守知己森林绿/牛油果绿浅深双主题、自定义组件体系（`ZhSelect` / `ZhDatePicker` / `ZhRichEditor` / `ZhMarkdownView` / `ZhConfirmDialog`）与确认的四段式导航架构。
 
-## 4. 已确认导航结构（不再新增重复一级入口）
-- **总览首页**（`home`）
-- **知识管理**：我的知识库（`knowledge`，含收集箱/置顶/近7天/详情编辑）、网站与工具（`bookmarks`）、附件管理（`attachments`）
-- **个人成长**：个人复盘（`reviews` / `detail`）、待办与专注（`focus`）、成长数据（`analytics`）
-- **底部固定**：回收站（`trash`）、设置中心（`settings`）、个人账号（`account`）
+## 4. 强制 GitHub 实时同步纪律（每次修改必须执行）
+每次完成一个功能调整、缺陷修复或文档更新，必须按顺序执行：
+1. **验证通过**：运行对应测试（`npm run test:core` / 后端单测 / 构建 `npm run build`），确保零报错。
+2. **清晰提交**：使用语义化提交信息（`feat:` / `fix:` / `refactor:` / `docs:` / `chore:`）提交至本地分支。
+3. **立即推送 GitHub**：执行 `git push origin main`（及必要时的特性分支/标签），确保 GitHub 始终与本地最新有效成果 100% 同步。
+4. **同步进度记录**：更新 `DEVELOPMENT_STATUS.md` 与 `CHANGELOG.md`。
 
-## 5. 断点恢复流程
-如遇会话或网络中断，新会话只需：
-1. 进入 `E:\AIProjects\Zhiji-Gemini-UI-V2`
-2. 执行 `git status` 与 `git log --oneline -n 10`
-3. 阅读 `DEVELOPMENT_STATUS.md` 中的最后完成节点与下一步任务，从最新检查点继续增量推进。
-
-## 6. 防长流断连微步开发规范（强制执行）
-针对本机网络长连接超过 60–90 秒易中断的特征，所有开发回合必须严格遵守：
-1. **微步单文件落盘（单轮 < 25 秒）**：严禁在单轮回复中一次性输出多个大文件；每次只写入或修改 1 个核心文件（超过 400 行的复杂视图先写骨架再分段补全，或委派独立子智能体在隔离上下文中编写）。
-2. **主会话上下文瘦身**：按需精准读取目标文件片段，禁止一次性全量读取整个工程源码；上下文偏大时优先通过子智能体分块实现具体页面。
-3. **写完即存档**：每完成一个独立模块立即落盘、运行必要检查、提交本地 Git 检查点并同步更新 `DEVELOPMENT_STATUS.md`。
-
+## 5. 文档索引
+- 架构设计与同步协议：[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+- 产品使用手册：[docs/PRODUCT_MANUAL.md](./docs/PRODUCT_MANUAL.md)
+- 手机端设计规范：[docs/MOBILE_DESIGN.md](./docs/MOBILE_DESIGN.md)
+- 版本更新日志：[CHANGELOG.md](./CHANGELOG.md)
+- 开发进度追踪：[DEVELOPMENT_STATUS.md](./DEVELOPMENT_STATUS.md)

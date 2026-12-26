@@ -1,13 +1,69 @@
-# 知己 ZHIJI · UI V2.0 前端完整交付工程（Codex Handoff Ready）
+# 知己 ZHIJI · 个人知识与成长空间
 
-基于 **Vue 3 + TypeScript + Vite 6 + 原生 CSS 变量（`--zh-*`）** 构建的个人知识管理与成长复盘一体化前端工程，已完成全部 12 个业务界面、全站视觉精修、自动化核心算法测试与多分辨率实测。
+> **本地优先、多端协同的个人知识库、待办专注与周期复盘软件**  
+> 将「知识沉淀 · 行动执行 · 深度复盘」收拢在同一个克制、安静的森林绿空间。
 
-> **Codex 工程集成请先阅读**：[`CODEX_HANDOFF.md`](./CODEX_HANDOFF.md)（包含 `06-功能融合核对表` 逐项状态、Mock→Real 接通映射清单及新增设计创意）。
+**GitHub 仓库**：https://github.com/Hcici2/Zhiji-Gemini-UI-V2
 
-## 本地运行、测试与构建
+---
+
+## 核心特性
+
+- **总览首页**：动态月历联动当日复盘与笔记、一键速记进收集箱、今日待办与成长概览。
+- **我的知识库**：支持全部 / 收集箱 / 已置顶 / 近 7 天 / 冲突多维切片；卡片 / 分栏 / 列表三种布局；自研所见即所得编辑器 `ZhRichEditor`（支持干净撤销/回撤、大纲目录、正文查找替换与任务/书签双向联动）。
+- **个人复盘**：内置每日微复盘、GRAI 周度复盘、读书复盘与月度总结模板（支持自定义模板与 JSON 导入导出），复盘行动项一键闭环同步至待办清单。
+- **待办与专注**：多维度待办筛选、60 刻度森林绿精密计时器（倒计时 / 正计时）、时间重叠检测与裁决。
+- **成长数据**：真实动态计算的 53 周年度热力图与连续写作/任务达成统计。
+- **网站与工具 & 附件管理**：高频网站收藏分类检索；附件关联状态追踪，严格区分「移除引用 / 移入回收站 / 永久删除」。
+- **回收站 & 数据主权**：笔记/任务/附件支持批量恢复与二次确认彻底清除；支持加密备份口令校验与全量导出。
+- **浅深双主题与无障碍**：森林绿浅色 / 深色双主题无缝切换、`Ctrl+K` 全局跨模块搜索、`?` 快捷键帮助面板。
+
+---
+
+## 全端软件架构（已锁定）
+
+| 层级 | 技术选型 | 说明 |
+|---|---|---|
+| **前端核心** | Vue 3 + TypeScript + Vite 6 + 原生 `--zh-*` CSS Token | 零外部 UI 框架绑架，浅深双主题与全站自研组件库 |
+| **电脑端软件** | Tauri 2.0（Windows / macOS） | 轻量化安装包（~10–15MB）、本地 SQLite + FTS5、系统托盘、全局快捷键 |
+| **手机端 App** | Capacitor 7（iOS / Android） | 复用 90%+ 核心 UI，原生离线 SQLite、系统分享剪藏、后台精准计时通知、生物识别锁 |
+| **后端与同步** | TypeScript + Fastify + Prisma + PostgreSQL + Redis + S3/OSS | Offline-First 增量 Cursor Pull/Push + WebSocket 实时唤醒 + 三方冲突裁决 |
+| **部署方式** | Docker Compose | 一键部署至云服务器或个人私有化自托管 |
+
+---
+
+## 快速开始（前端开发与验证）
+
 ```bash
+# 1. 安装依赖
 npm install
-npm run test:core   # 运行核心日期/闰年热力图/跨日分摊/字数/连续打卡单测
-npm run build       # vue-tsc -b && vite build
-npm run dev         # 启动本地预览
+
+# 2. 启动本地开发服务器
+npm run dev
+
+# 3. 运行核心算法自动化测试（5/5 套件）
+npm run test:core
+
+# 4. TypeScript 类型检查与生产构建
+npm run build
 ```
+
+---
+
+## 完整文档索引
+
+- 📐 **[系统架构与同步协议（docs/ARCHITECTURE.md）](./docs/ARCHITECTURE.md)** — 4 项核心技术选型、Monorepo 结构、数据库同步字段设计、电脑↔手机双向同步时序与 API 契约
+- 📖 **[产品使用手册（docs/PRODUCT_MANUAL.md）](./docs/PRODUCT_MANUAL.md)** — 全部模块功能说明、冲突裁决指南、备份与快捷键一览
+- 📱 **[手机端设计规范（docs/MOBILE_DESIGN.md）](./docs/MOBILE_DESIGN.md)** — iOS / Android 底部导航、系统剪藏、后台防冻结专注计时与离线策略
+- 📝 **[版本更新日志（CHANGELOG.md）](./CHANGELOG.md)** — 语义化版本迭代记录
+- 📊 **[开发进度追踪（DEVELOPMENT_STATUS.md）](./DEVELOPMENT_STATUS.md)** — 当前开发阶段、已完成里程碑与下一步计划
+
+---
+
+## 研发路线图
+
+- [x] **V2.0 前端全模块闭环与视觉打磨**（12 视图 + 自研组件库 + 12/12 浏览器 E2E 实测通过）
+- [ ] **Phase 1**：前端底座收口（`ZhConfirmDialog` / `StorageAdapter`）+ 后端服务（Fastify + Prisma + PostgreSQL + 增量同步 + WebSocket）
+- [ ] **Phase 2**：Tauri 2.0 电脑端软件（Windows `.exe` / macOS `.dmg` + 本地 SQLite）
+- [ ] **Phase 3**：Capacitor 7 手机端 App（iOS / Android + 电脑↔手机离线双向同步）
+- [ ] **Phase 4**：CI/CD 自动签名发版、监控备份、公测与应用商店上架
