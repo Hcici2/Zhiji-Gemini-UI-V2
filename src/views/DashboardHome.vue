@@ -1055,10 +1055,11 @@ const focusFormatted = computed(() => {
 }
 
 .promo-clock {
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 600;
   color: var(--zh-ink);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  margin-left: -2px;
 }
 
 .promo-play-btn {
@@ -1201,14 +1202,13 @@ const focusFormatted = computed(() => {
 }
 
 .ym-picker-card {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   padding: 12px;
   border-radius: 14px;
   background: var(--zh-field);
-  border: 1px solid var(--zh-border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .ym-year-row {
@@ -1285,11 +1285,10 @@ const focusFormatted = computed(() => {
 }
 
 .cal-selected-box {
-  margin-top: 10px;
-  padding: 10px 12px;
+  margin-top: 12px;
+  padding: 12px;
   border-radius: 12px;
   background: var(--zh-field);
-  border: 1px solid var(--zh-border);
   display: flex;
   flex-direction: column;
   gap: 8px;

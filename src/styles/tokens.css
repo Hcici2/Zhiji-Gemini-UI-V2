@@ -15,10 +15,12 @@
   --zh-accent-ring: rgba(82, 163, 102, 0.24);
   --zh-accent-glow: 0 8px 22px -4px rgba(82, 163, 102, 0.36);
 
-  /* 画布与容器层次 */
+  /* 画布与容器层次（三层材质分家：内容卡不透明、浮层细腻毛玻璃） */
   --zh-bg: #f8faf8;
   --zh-panel: #ffffff;
   --zh-panel-elevated: #ffffff;
+  --zh-glass-bg: rgba(255, 255, 255, 0.84);
+  --zh-glass-rim: rgba(255, 255, 255, 0.72);
   --zh-sidebar: #eaf4ec;
   --zh-sidebar-grad: linear-gradient(180deg, #e2f1e5 0%, #edf6ee 45%, #f5f8f4 100%);
   --zh-topbar-bg: rgba(248, 250, 248, 0.86);
@@ -56,11 +58,11 @@
   --zh-shadow-pill: 0 4px 14px -3px rgba(24, 52, 34, 0.09);
   --zh-overlay-shadow: 0 24px 60px -16px rgba(18, 38, 25, 0.22);
 
-  /* 适度点缀渐变 */
-  --zh-grad-hero: radial-gradient(circle at 92% 10%, rgba(145, 217, 162, 0.28) 0%, rgba(226, 246, 230, 0.13) 44%, #ffffff 78%);
-  --zh-grad-mint: radial-gradient(circle at 90% 88%, rgba(118, 204, 140, 0.36) 0%, rgba(196, 236, 205, 0.22) 46%, #f3fbf4 100%);
-  --zh-grad-lavender: radial-gradient(circle at 12% 94%, rgba(102, 118, 246, 0.34) 0%, rgba(169, 186, 255, 0.26) 42%, #f3f6ff 100%);
-  --zh-grad-cloud: linear-gradient(125deg, #eef8f1 0%, #f4f7fc 52%, #eaeeff 100%);
+  /* 适度点缀渐变（调淡柔和，久看不刺眼） */
+  --zh-grad-hero: radial-gradient(circle at 92% 10%, rgba(145, 217, 162, 0.22) 0%, rgba(226, 246, 230, 0.10) 44%, #ffffff 78%);
+  --zh-grad-mint: radial-gradient(circle at 90% 88%, rgba(118, 204, 140, 0.24) 0%, rgba(196, 236, 205, 0.14) 46%, #f5fbf6 100%);
+  --zh-grad-lavender: radial-gradient(circle at 12% 94%, rgba(118, 134, 240, 0.16) 0%, rgba(176, 192, 252, 0.12) 44%, #f7f9ff 100%);
+  --zh-grad-cloud: linear-gradient(125deg, #f2faf4 0%, #f6f8fc 52%, #f1f4ff 100%);
 
   /* 热力图 / 打卡五级色阶 */
   --zh-heat-0: #eef2ef;
@@ -136,6 +138,8 @@
   --zh-bg: #0f1411;
   --zh-panel: #161d19;
   --zh-panel-elevated: #1d2621;
+  --zh-glass-bg: rgba(24, 33, 28, 0.84);
+  --zh-glass-rim: rgba(214, 242, 223, 0.12);
   --zh-sidebar: #131c17;
   --zh-sidebar-grad: linear-gradient(180deg, #16241b 0%, #121a15 48%, #101613 100%);
   --zh-topbar-bg: rgba(15, 20, 17, 0.86);
@@ -167,10 +171,10 @@
   --zh-shadow-pill: 0 6px 16px -4px rgba(0, 0, 0, 0.48);
   --zh-overlay-shadow: 0 28px 70px -14px rgba(0, 0, 0, 0.72);
 
-  --zh-grad-hero: radial-gradient(circle at 92% 10%, rgba(91, 191, 116, 0.20) 0%, rgba(46, 98, 60, 0.08) 44%, #161d19 78%);
-  --zh-grad-mint: radial-gradient(circle at 90% 88%, rgba(82, 163, 102, 0.28) 0%, rgba(46, 100, 62, 0.15) 48%, #17221b 100%);
-  --zh-grad-lavender: radial-gradient(circle at 12% 94%, rgba(110, 126, 248, 0.34) 0%, rgba(75, 90, 184, 0.18) 46%, #181d29 100%);
-  --zh-grad-cloud: linear-gradient(125deg, #16241c 0%, #181e24 52%, #1d2134 100%);
+  --zh-grad-hero: radial-gradient(circle at 92% 10%, rgba(91, 191, 116, 0.15) 0%, rgba(46, 98, 60, 0.06) 44%, #161d19 78%);
+  --zh-grad-mint: radial-gradient(circle at 90% 88%, rgba(82, 163, 102, 0.20) 0%, rgba(46, 100, 62, 0.10) 48%, #17211b 100%);
+  --zh-grad-lavender: radial-gradient(circle at 12% 94%, rgba(110, 126, 248, 0.18) 0%, rgba(75, 90, 184, 0.10) 46%, #171c26 100%);
+  --zh-grad-cloud: linear-gradient(125deg, #16221b 0%, #171d22 52%, #1a1f2c 100%);
 
   --zh-heat-0: #1e2722;
   --zh-heat-1: #23432d;

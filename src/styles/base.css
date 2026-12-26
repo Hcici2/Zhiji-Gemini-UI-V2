@@ -87,8 +87,13 @@ h1, h2, h3, h4, p {
   font-size: var(--zh-ui);
   font-weight: 600;
   box-shadow: var(--zh-accent-glow);
-  transition: background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+  transition: background-color 140ms ease, transform 140ms var(--zh-ease-spring), box-shadow 140ms ease;
   white-space: nowrap;
+}
+
+.zh-btn-primary:has(> svg:first-child),
+.zh-btn-soft:has(> svg:first-child) {
+  padding-left: 13px;
 }
 
 .zh-btn-primary:hover:not(:disabled) {
@@ -265,17 +270,19 @@ input[type="datetime-local"].zh-input {
   font-variant-numeric: tabular-nums;
 }
 
-/* 统一轻量下拉菜单 */
+/* 统一轻量毛玻璃下拉菜单（仅浮层用毛玻璃，内容卡不叠层） */
 .zh-dropdown-menu {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   right: 0;
   min-width: 196px;
   padding: 6px;
   border-radius: var(--zh-radius-md);
-  background: var(--zh-panel-elevated);
+  background: var(--zh-glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid var(--zh-border);
-  box-shadow: var(--zh-overlay-shadow);
+  box-shadow: var(--zh-overlay-shadow), inset 0 1px 0 var(--zh-glass-rim);
   z-index: var(--zh-z-popover);
   display: flex;
   flex-direction: column;

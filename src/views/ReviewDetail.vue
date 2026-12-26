@@ -949,12 +949,13 @@ function confirmDelete() {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 16px;
   border-radius: 12px;
-  border: 1px solid var(--zh-border);
+  border: none;
   background: var(--zh-field);
   color: var(--zh-ink);
   text-align: left;
+  transition: background-color 140ms ease;
 }
 
 .pn-btn.right {
@@ -963,7 +964,7 @@ function confirmDelete() {
 }
 
 .pn-btn:hover {
-  border-color: var(--zh-accent-ring);
+  background: var(--zh-field-hover);
 }
 
 .pn-text {

@@ -251,7 +251,7 @@ defineProps<{
       <path d="M4 7h16M4 12h16M4 17h16" />
     </template>
     <template v-else-if="name === 'play'">
-      <polygon points="6 4 20 12 6 20 6 4" />
+      <polygon points="7 4 21 12 7 20 7 4" />
     </template>
     <template v-else-if="name === 'pause'">
       <rect x="6" y="4" width="4" height="16" rx="1" />

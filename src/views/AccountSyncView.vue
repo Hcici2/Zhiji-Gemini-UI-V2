@@ -402,15 +402,15 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
 .muted { font-size: 12px; color: var(--zh-muted); margin-top: 3px; }
 
 .ws-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.ws-card { text-align: left; padding: 14px 16px; border-radius: 12px; border: 1.5px solid var(--zh-border); background: var(--zh-field); display: flex; flex-direction: column; gap: 6px; transition: all 0.16s ease; }
-.ws-card:hover { border-color: var(--zh-accent-ring); }
+.ws-card { text-align: left; padding: 16px; border-radius: 14px; border: 1.5px solid transparent; background: var(--zh-field); display: flex; flex-direction: column; gap: 6px; transition: all 180ms var(--zh-ease-spring); }
+.ws-card:hover { background: var(--zh-field-hover); }
 .ws-card.active { border-color: var(--zh-accent); background: var(--zh-accent-soft); }
 .ws-top { display: flex; align-items: center; justify-content: space-between; color: var(--zh-accent-deep); }
 .ws-card strong { font-size: 14.5px; color: var(--zh-ink); }
 
 .sync-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.facts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.fact-item { padding: 10px 12px; border-radius: 10px; background: var(--zh-field); border: 1px solid var(--zh-border); display: flex; flex-direction: column; gap: 4px; }
+.facts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fact-item { padding: 12px 16px; border-radius: 12px; background: var(--zh-field); display: flex; flex-direction: column; gap: 4px; }
 .fact-item strong { font-size: 14px; color: var(--zh-ink); }
 
 .fact-checks { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -424,7 +424,7 @@ function unbindLanDevice(scope: 'local-only' | 'both') {
 .dev-info { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .dev-info em { font-style: normal; font-size: 11.5px; color: var(--zh-accent-deep); }
 
-.lan-meta-box { padding: 12px 14px; border-radius: 10px; background: var(--zh-field); border: 1px solid var(--zh-border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.lan-meta-box { padding: 16px; border-radius: 12px; background: var(--zh-field); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .pair-code { padding: 2px 8px; border-radius: 6px; background: var(--zh-panel); border: 1px solid var(--zh-border); font-family: var(--zh-font-mono); font-weight: 700; margin-right: 8px; }
 .link-btn { border: none; background: transparent; color: var(--zh-accent); font-size: 12px; cursor: pointer; }
 .lan-toggles { display: flex; flex-direction: column; gap: 6px; }

@@ -190,9 +190,11 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 5px;
   border-radius: var(--zh-radius-md);
-  background: var(--zh-panel-elevated);
+  background: var(--zh-glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid var(--zh-border);
-  box-shadow: var(--zh-overlay-shadow);
+  box-shadow: var(--zh-overlay-shadow), inset 0 1px 0 var(--zh-glass-rim);
   z-index: var(--zh-z-popover);
   display: flex;
   flex-direction: column;

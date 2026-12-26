@@ -406,7 +406,7 @@ function handleCleanupOrphans() {
 
 .preview-panel { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.preview-stage { border-radius: 12px; background: var(--zh-field); border: 1px solid var(--zh-border); padding: 14px; display: flex; justify-content: center; }
+.preview-stage { border-radius: 14px; background: var(--zh-field); padding: 16px; display: flex; justify-content: center; }
 .preview-img { max-width: 100%; max-height: 280px; border-radius: 8px; }
 .preview-text { width: 100%; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.7; color: var(--zh-ink-secondary); }
 .preview-fallback { padding: 24px; text-align: center; color: var(--zh-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }

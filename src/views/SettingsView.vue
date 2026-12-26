@@ -795,10 +795,9 @@ function handleResetDemo() {
 .import-box,
 .update-box {
   margin-top: 8px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  padding: 16px;
+  border-radius: 14px;
   background: var(--zh-field);
-  border: 1px solid var(--zh-border);
   display: flex;
   flex-direction: column;
   gap: 8px;

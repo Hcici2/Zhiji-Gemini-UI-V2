@@ -143,10 +143,10 @@ function executePurge() {
         />
         <div class="trash-main">
           <div class="trash-title-row">
+            <h3>{{ item.title }}</h3>
             <span class="zh-pill" :class="item.kind === 'attachment' ? 'zh-pill-amber' : 'zh-pill-green'">
               {{ kindBadge(item.kind) }}
             </span>
-            <h3>{{ item.title }}</h3>
             <span class="policy-tag">
               {{ item.retentionRule === 'manual-only' ? '仅手动永久删除' : '遵循笔记保留策略' }}
             </span>

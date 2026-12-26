@@ -353,6 +353,7 @@ function bindTaskToFocus(id: string, text: string) {
 
               <div class="task-body">
                 <div class="task-title-line">
+                  <span class="task-text">{{ task.text }}</span>
                   <span
                     v-if="task.priority && task.priority !== '普通'"
                     class="prio-badge"
@@ -360,7 +361,6 @@ function bindTaskToFocus(id: string, text: string) {
                   >
                     {{ task.priority }}
                   </span>
-                  <span class="task-text">{{ task.text }}</span>
                 </div>
                 <div class="task-meta">
                   <button
@@ -1018,10 +1018,11 @@ function bindTaskToFocus(id: string, text: string) {
 }
 
 .timer-clock {
-  font-size: 31px;
-  font-weight: 700;
+  font-size: 34px;
+  font-weight: 600;
   color: var(--zh-ink);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 .timer-clock.overtime {
@@ -1261,14 +1262,14 @@ function bindTaskToFocus(id: string, text: string) {
 }
 
 .task-detail-drawer {
-  margin-top: 6px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  margin-top: 8px;
+  margin-left: 32px;
+  padding: 12px 16px;
+  border-radius: 12px;
   background: var(--zh-field);
-  border: 1px solid var(--zh-border);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
 }
 
 .task-detail-drawer label {
@@ -1390,10 +1391,9 @@ function bindTaskToFocus(id: string, text: string) {
 }
 
 .correction-form {
-  padding: 10px;
-  border-radius: 10px;
+  padding: 12px;
+  border-radius: 12px;
   background: var(--zh-field);
-  border: 1px solid var(--zh-border);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1413,10 +1413,37 @@ function bindTaskToFocus(id: string, text: string) {
   color: var(--zh-muted);
 }
 
+.timer-ring-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--zh-accent-soft) 0%, transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 400ms ease;
+}
+
+.timer-ring-wrap.is-running::before {
+  opacity: 0.9;
+  animation: zh-focus-breathe 4.2s ease-in-out infinite;
+}
+
+@keyframes zh-focus-breathe {
+  0%, 100% { transform: scale(0.95); opacity: 0.55; }
+  50% { transform: scale(1.06); opacity: 0.95; }
+}
+
 .precision-dial {
+  position: relative;
+  z-index: 1;
   width: 204px;
   height: 204px;
   display: block;
+}
+
+.timer-center {
+  z-index: 2;
 }
 
 .dial-arc {

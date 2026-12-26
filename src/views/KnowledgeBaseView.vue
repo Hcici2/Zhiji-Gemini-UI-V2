@@ -623,8 +623,8 @@ function resetAllFilters() {
           @click.stop
           @change="toggleSelect(note.id)"
         />
-        <span class="zh-pill zh-pill-green">{{ note.category }}</span>
         <strong class="kb-list-title">{{ store.getNoteDisplayTitle(note) }}</strong>
+        <span class="zh-pill zh-pill-green">{{ note.category }}</span>
         <span v-if="note.conflict" class="zh-pill conflict-pill">待裁决</span>
         <span class="kb-list-meta tnum">{{ note.archiveDate }} · {{ note.wordCount }} 字</span>
       </div>
@@ -691,7 +691,7 @@ function resetAllFilters() {
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; }
 
 .kb-cards-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.kb-card { padding: 18px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+.kb-card { padding: 20px; display: flex; flex-direction: column; gap: 12px; cursor: pointer; }
 .kb-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .conflict-pill { background: rgba(245, 158, 11, 0.16); color: var(--zh-warning); }
 .pin-btn { border: none; background: transparent; color: var(--zh-muted); padding: 4px; border-radius: 7px; }

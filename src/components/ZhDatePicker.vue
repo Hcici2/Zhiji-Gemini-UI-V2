@@ -244,15 +244,17 @@ onBeforeUnmount(() => {
   top: calc(100% + 6px);
   left: 0;
   width: 272px;
-  padding: 14px;
+  padding: 16px;
   border-radius: var(--zh-radius-lg);
-  background: var(--zh-panel-elevated);
+  background: var(--zh-glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid var(--zh-border);
-  box-shadow: var(--zh-overlay-shadow);
+  box-shadow: var(--zh-overlay-shadow), inset 0 1px 0 var(--zh-glass-rim);
   z-index: var(--zh-z-popover);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .zh-dp-popover.align-right {

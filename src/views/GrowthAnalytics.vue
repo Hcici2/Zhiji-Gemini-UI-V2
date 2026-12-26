@@ -437,11 +437,13 @@ function onHeatCellClick(dateStr: string, inYear: boolean) {
 }
 
 .kpi-value {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: 32px;
+  font-weight: 600;
   color: var(--zh-ink);
-  line-height: 1.15;
-  margin-top: 2px;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  margin-left: -2px;
+  margin-top: 4px;
 }
 
 .kpi-value span {
