@@ -139,11 +139,6 @@ async function confirmMergeRestore() {
   }
 }
 
-function resetAttachmentDirDefault() {
-  store.preferences.value.attachmentDirectory = 'D:\\ZhijiData\\attachments'
-  store.showToast('已还原默认附件目录位置', 'info')
-}
-
 function normalizeAttachmentNames() {
   let renamed = 0
   for (const att of store.attachments.value) {
@@ -203,6 +198,16 @@ function restoreReadingDefaults() {
   store.preferences.value.readingDensity = 'comfortable'
   store.preferences.value.readingMaxWidth = 'standard'
   store.showToast('已恢复默认阅读排版参数', 'info')
+}
+
+function stepFontSize(delta: number) {
+  const next = Math.min(20, Math.max(14, Number((store.preferences.value.readingFontSize + delta).toFixed(1))))
+  store.preferences.value.readingFontSize = next
+}
+
+function stepLineHeight(delta: number) {
+  const next = Math.min(2.1, Math.max(1.5, Number((store.preferences.value.readingLineHeight + delta).toFixed(2))))
+  store.preferences.value.readingLineHeight = next
 }
 
 async function onSelectImportFiles(e: Event) {
@@ -323,282 +328,272 @@ async function handleResetDemo() {
       </div>
     </header>
 
-    <div class="settings-grid">
-      <!-- 外观主题 -->
-      <section class="zh-card settings-card">
-        <h2 class="card-heading">外观主题</h2>
-        <p class="card-desc">支持清新自然浅色与松柏护眼深色模式平滑切换，全站同步生效。</p>
+    <div class="settings-sections">
+      <!-- 分组 1：阅读与外观（一项一行，左名右控） -->
+      <section class="setting-group">
+        <h2 class="setting-group-title">阅读与外观</h2>
+        <div class="zh-card setting-list">
+          <div class="setting-row">
+            <span class="setting-label">外观</span>
+            <div class="ios-seg-control" role="group" aria-label="外观主题">
+              <button
+                type="button"
+                :class="{ active: store.preferences.value.theme === 'light' }"
+                @click="store.toggleTheme('light')"
+              >
+                浅色
+              </button>
+              <button
+                type="button"
+                :class="{ active: store.preferences.value.theme === 'dark' }"
+                @click="store.toggleTheme('dark')"
+              >
+                深色
+              </button>
+            </div>
+          </div>
 
-        <div class="theme-cards">
-          <button
-            type="button"
-            class="theme-option"
-            :class="{ active: store.preferences.value.theme === 'light' }"
-            @click="store.toggleTheme('light')"
-          >
-            <div class="theme-preview light-preview">
-              <span class="pv-side" />
-              <span class="pv-main">
-                <i class="pv-bar" />
-                <i class="pv-card" />
-              </span>
+          <div class="setting-row">
+            <span class="setting-label">字号</span>
+            <div class="ios-stepper tnum">
+              <button type="button" aria-label="减小字号" @click="stepFontSize(-0.5)">−</button>
+              <span>{{ store.preferences.value.readingFontSize }}</span>
+              <button type="button" aria-label="增大字号" @click="stepFontSize(0.5)">+</button>
             </div>
-            <div class="theme-option-foot">
-              <ZhIcon name="sun" :size="15" />
-              <span>清新自然浅色</span>
-            </div>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            class="theme-option"
-            :class="{ active: store.preferences.value.theme === 'dark' }"
-            @click="store.toggleTheme('dark')"
-          >
-            <div class="theme-preview dark-preview">
-              <span class="pv-side" />
-              <span class="pv-main">
-                <i class="pv-bar" />
-                <i class="pv-card" />
-              </span>
+          <div class="setting-row">
+            <span class="setting-label">行距</span>
+            <div class="ios-stepper tnum">
+              <button type="button" aria-label="减小行距" @click="stepLineHeight(-0.05)">−</button>
+              <span>{{ store.preferences.value.readingLineHeight.toFixed(2) }}</span>
+              <button type="button" aria-label="增大行距" @click="stepLineHeight(0.05)">+</button>
             </div>
-            <div class="theme-option-foot">
-              <ZhIcon name="moon" :size="15" />
-              <span>松柏护眼深色</span>
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-label">列表密度</span>
+            <div class="setting-control-select">
+              <ZhSelect v-model="store.preferences.value.readingDensity" :options="densityOptions" size="sm" min-width="136px" />
             </div>
-          </button>
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-label">阅读版宽</span>
+            <div class="setting-control-select">
+              <ZhSelect v-model="store.preferences.value.readingMaxWidth" :options="widthOptions" size="sm" min-width="136px" />
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-label">排版默认参数</span>
+            <button type="button" class="setting-inline-btn" @click="restoreReadingDefaults">恢复默认</button>
+          </div>
         </div>
       </section>
 
-      <!-- 阅读排版 -->
-      <section class="zh-card settings-card">
-        <h2 class="card-heading">阅读与写作排版</h2>
-        <p class="card-desc">调整复盘与笔记正文的基础字号与行距，实时同步至阅读界面。</p>
-
-        <div class="slider-group">
-          <label class="slider-row">
-            <div class="slider-label">
-              <span>正文字号</span>
-              <strong class="tnum">{{ store.preferences.value.readingFontSize }} px</strong>
-            </div>
-            <input
-              v-model.number="store.preferences.value.readingFontSize"
-              type="range"
-              min="14"
-              max="20"
-              step="0.5"
-            />
-          </label>
-
-          <label class="slider-row">
-            <div class="slider-label">
-              <span>正文行距</span>
-              <strong class="tnum">{{ store.preferences.value.readingLineHeight }}</strong>
-            </div>
-            <input
-              v-model.number="store.preferences.value.readingLineHeight"
-              type="range"
-              min="1.5"
-              max="2.1"
-              step="0.05"
-            />
-          </label>
-        </div>
-
-        <div class="typography-sample">
-          真正有效的复盘不是流水账，而是提炼出可复用的认知模型，让每一次思考都为未来创造复利。
-        </div>
-
-        <div class="pref-inline-row">
-          <label class="form-field">
-            <span>列表密度</span>
-            <ZhSelect v-model="store.preferences.value.readingDensity" :options="densityOptions" min-width="100%" />
-          </label>
-          <label class="form-field">
-            <span>阅读版宽</span>
-            <ZhSelect v-model="store.preferences.value.readingMaxWidth" :options="widthOptions" min-width="100%" />
-          </label>
-        </div>
-
-        <div style="display: flex; justify-content: flex-end;">
-          <button type="button" class="zh-btn-soft" @click="restoreReadingDefaults">恢复阅读默认</button>
-        </div>
-      </section>
-
-      <!-- 个人空间信息 -->
-      <section class="zh-card settings-card">
-        <h2 class="card-heading">空间显示设置</h2>
-        <p class="card-desc">自定义左侧栏底部个人卡片的昵称与空间标语。</p>
-
-        <div class="field-stack">
+      <!-- 分组 2：空间显示（顺序填写表单：名称在上，输入区全宽） -->
+      <section class="setting-group">
+        <h2 class="setting-group-title">空间显示</h2>
+        <div class="zh-card setting-form-card">
           <label class="form-field">
             <span>显示昵称</span>
-            <input v-model="store.preferences.value.userName" type="text" maxlength="20" />
+            <input v-model="store.preferences.value.userName" type="text" class="zh-input" maxlength="20" placeholder="输入个人昵称…" />
           </label>
           <label class="form-field">
             <span>状态标语</span>
-            <input v-model="store.preferences.value.userSubtitle" type="text" maxlength="32" />
+            <input v-model="store.preferences.value.userSubtitle" type="text" class="zh-input" maxlength="32" placeholder="输入空间状态标语…" />
           </label>
         </div>
       </section>
 
-      <!-- 数据与备份 -->
-      <section class="zh-card settings-card">
-        <h2 class="card-heading">数据导入、导出与备份</h2>
-        <p class="card-desc">
-          管理本地资料备份、加密恢复与多格式导出，随时掌控你的个人数据。
-        </p>
+      <!-- 分组 3：存储与系统行为（左名右控） -->
+      <section class="setting-group">
+        <h2 class="setting-group-title">存储与系统行为</h2>
+        <div class="zh-card setting-list">
+          <label class="setting-row switch-row">
+            <div class="setting-label-stack">
+              <span class="setting-label">回收站满 30 天自动清理</span>
+              <span class="setting-sub">仅作用于笔记与复盘，附件始终需手动删除</span>
+            </div>
+            <input v-model="store.preferences.value.autoPurgeTrashNotes30d" type="checkbox" />
+          </label>
 
-        <div class="data-status-row tnum">
-          <span class="zh-pill zh-pill-neutral">模式：{{ store.dataSourceMode.value === 'demo' ? '合成演示数据' : '用户自定义空间' }}</span>
-          <span class="zh-pill zh-pill-green">复盘 {{ store.reviews.value.length }} 篇</span>
-          <span class="zh-pill zh-pill-neutral">待办 {{ store.allActions.value.length }} 项</span>
+          <label class="setting-row switch-row">
+            <span class="setting-label">启动时自动检查更新</span>
+            <input v-model="store.preferences.value.autoCheckUpdates" type="checkbox" />
+          </label>
+
+          <div class="setting-row">
+            <span class="setting-label">桌面关闭行为</span>
+            <div class="setting-control-select">
+              <ZhSelect v-model="store.preferences.value.closeWindowBehavior" :options="closeBehaviorOptions" size="sm" min-width="148px" />
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-label-stack">
+              <span class="setting-label">版本与更新</span>
+              <span class="setting-sub tnum">
+                {{
+                  updateState === 'idle'
+                    ? '当前版本 v2.1.0'
+                    : updateState === 'checking'
+                      ? '正在检查可用版本…'
+                      : updateState === 'available'
+                        ? '发现新版本 v2.1.1'
+                        : updateState === 'downloading'
+                          ? '正在下载并校验…'
+                          : '更新已就绪，可稍后安装'
+                }}
+              </span>
+            </div>
+            <button v-if="updateState === 'idle'" type="button" class="setting-inline-btn" @click="simulateCheckUpdate">检查更新</button>
+            <button v-else-if="updateState === 'available'" type="button" class="setting-inline-btn primary" @click="simulateDownloadUpdate">下载更新</button>
+            <button v-else-if="updateState === 'ready'" type="button" class="setting-inline-btn" @click="updateState = 'idle'; store.showToast('已推迟至下次空闲时安装', 'info')">稍后安装</button>
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-label">整理附件文件名</span>
+            <button type="button" class="setting-inline-btn" @click="normalizeAttachmentNames">一键整理</button>
+          </div>
         </div>
+      </section>
 
-        <div class="data-actions">
-          <button type="button" class="zh-btn-primary" @click="store.exportAllJsonBackup()">
-            <ZhIcon name="download" :size="15" />
-            <span>单独下载数据库备份</span>
-          </button>
-          <button type="button" class="zh-btn-soft" @click="downloadFullNotesAndAttachmentsPack">
-            打包下载笔记+附件备份
-          </button>
-          <button type="button" class="zh-btn-soft" @click="exportLibraryFormat('md')">导出 Markdown</button>
-          <button type="button" class="zh-btn-soft" @click="exportLibraryFormat('doc')">导出 Word</button>
-          <button type="button" class="zh-btn-soft" @click="exportLibraryFormat('csv')">导出表格 CSV</button>
-          <button type="button" class="zh-btn-soft" @click="handleResetDemo">
-            <ZhIcon name="rotate" :size="15" />
-            <span>恢复演示数据</span>
-          </button>
-          <button type="button" class="zh-btn-danger" @click="handleClearAll">
-            <ZhIcon name="trash" :size="15" />
-            <span>清空全部数据</span>
-          </button>
-        </div>
+      <!-- 分组 4：本机安全与加密备份（顺序表单：名称在上，输入区全宽） -->
+      <section class="setting-group">
+        <h2 class="setting-group-title">本机安全与加密备份</h2>
+        <div class="zh-card setting-list">
+          <div class="setting-row">
+            <div class="setting-label-stack">
+              <span class="setting-label">本机访问锁</span>
+              <span class="setting-sub">{{ store.preferences.value.localLockEnabled ? '已启用访问口令保护' : '未启用' }}</span>
+            </div>
+            <button
+              v-if="store.preferences.value.localLockEnabled"
+              type="button"
+              class="setting-inline-btn primary"
+              @click="screenLocked = true; unlockInput = ''; unlockError = ''"
+            >
+              立即锁定
+            </button>
+          </div>
 
-        <div class="import-box">
-          <div class="import-head">
-            <strong>加密备份与合并恢复（支持错误口令拒绝保护）</strong>
-            <label class="zh-btn-soft import-file-btn">
-              <ZhIcon name="upload" :size="14" />
-              <span>选择备份恢复</span>
-              <input type="file" accept=".json" hidden @change="onSelectBackupFile" />
+          <div class="setting-form-block">
+            <label class="form-field">
+              <span>{{ store.preferences.value.localLockEnabled ? '修改本机访问口令' : '设置本机访问口令（≥4 位）' }}</span>
+              <input
+                v-model="passcodeInput"
+                type="password"
+                class="zh-input"
+                placeholder="输入 4 位以上访问口令…"
+              />
             </label>
+            <button type="button" class="zh-btn-soft full-width-btn" @click="saveLocalPasscode">
+              {{ store.preferences.value.localLockEnabled ? '更新访问口令' : '启用本机访问锁' }}
+            </button>
           </div>
-          <div class="passcode-row">
-            <input v-model="backupPassphrase" type="password" class="zh-input" placeholder="输入口令导出加密备份（≥4位）…" />
-            <button type="button" class="zh-btn-soft" @click="exportEncryptedBackup">导出加密备份</button>
-          </div>
-          <div v-if="pendingBackupRaw" class="import-preview">
-            <p>{{ pendingBackupEncrypted ? '检测到加密备份文件，请输入备份口令以执行合并恢复：' : '检测到普通 JSON 备份，可直接合并恢复：' }}</p>
-            <div class="passcode-row" style="margin-top: 6px;">
+
+          <div class="setting-form-block">
+            <label class="form-field">
+              <span>AES-256-GCM 加密备份口令（≥4 位）</span>
+              <input
+                v-model="backupPassphrase"
+                type="password"
+                class="zh-input"
+                placeholder="输入加密口令以导出受保护备份…"
+              />
+            </label>
+            <div class="form-btn-pair">
+              <button type="button" class="zh-btn-primary" @click="exportEncryptedBackup">导出加密备份</button>
+              <label class="zh-btn-soft import-file-btn">
+                <ZhIcon name="upload" :size="14" />
+                <span>选择备份恢复</span>
+                <input type="file" accept=".json" hidden @change="onSelectBackupFile" />
+              </label>
+            </div>
+            <div v-if="pendingBackupRaw" class="import-preview">
+              <p>{{ pendingBackupEncrypted ? '检测到加密备份文件，请输入口令以执行合并恢复：' : '检测到 JSON 备份，可直接合并恢复：' }}</p>
               <input
                 v-if="pendingBackupEncrypted"
                 v-model="restorePassphrase"
                 type="password"
                 class="zh-input"
+                style="margin-top: 8px; width: 100%;"
                 placeholder="输入备份口令…"
               />
-              <button type="button" class="zh-btn-primary" @click="confirmMergeRestore">确认合并恢复</button>
-              <button type="button" class="zh-btn-soft" @click="pendingBackupRaw = null; restoreError = ''">取消</button>
+              <div class="form-btn-pair" style="margin-top: 8px;">
+                <button type="button" class="zh-btn-primary" @click="confirmMergeRestore">确认合并恢复</button>
+                <button type="button" class="zh-btn-soft" @click="pendingBackupRaw = null; restoreError = ''">取消</button>
+              </div>
+            </div>
+            <p v-if="restoreError" class="err-line">{{ restoreError }}</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 分组 5：数据导入与导出（一项一行，左名右控） -->
+      <section class="setting-group">
+        <h2 class="setting-group-title">数据导入与导出</h2>
+        <div class="zh-card setting-list">
+          <div class="setting-row">
+            <div class="setting-label-stack">
+              <span class="setting-label">数据库 JSON 备份</span>
+              <span class="setting-sub tnum">复盘 {{ store.reviews.value.length }} 篇 · 待办 {{ store.allActions.value.length }} 项</span>
+            </div>
+            <button type="button" class="setting-inline-btn primary" @click="store.exportAllJsonBackup()">下载</button>
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-label">笔记与附件完整清单</span>
+            <button type="button" class="setting-inline-btn" @click="downloadFullNotesAndAttachmentsPack">打包下载</button>
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-label">导出知识库</span>
+            <div class="inline-chip-actions">
+              <button type="button" class="setting-inline-btn" @click="exportLibraryFormat('md')">MD</button>
+              <button type="button" class="setting-inline-btn" @click="exportLibraryFormat('doc')">Word</button>
+              <button type="button" class="setting-inline-btn" @click="exportLibraryFormat('csv')">CSV</button>
             </div>
           </div>
-          <p v-if="restoreError" class="err-line">{{ restoreError }}</p>
-        </div>
 
-        <div class="import-box">
-          <div class="import-head">
-            <strong>批量导入 Markdown / 纯文本</strong>
-            <label class="zh-btn-soft import-file-btn">
-              <ZhIcon name="upload" :size="14" />
-              <span>选择文件</span>
+          <div class="setting-row">
+            <span class="setting-label">批量导入 Markdown / TXT</span>
+            <label class="setting-inline-btn" style="cursor: pointer;">
+              选择文件
               <input type="file" accept=".md,.txt" multiple hidden @change="onSelectImportFiles" />
             </label>
           </div>
-          <div v-if="importQueue.length" class="import-preview">
-            <p class="tnum">待导入 {{ importQueue.length }} 份：{{ importQueue.map(i => i.name).join('、') }}</p>
-            <div style="display: flex; gap: 8px; margin-top: 6px;">
-              <button type="button" class="zh-btn-primary" @click="confirmImportNotes">确认导入至收集箱</button>
-              <button type="button" class="zh-btn-soft" @click="importQueue = []">清空待导入</button>
+
+          <div v-if="importQueue.length" class="setting-form-block">
+            <p class="setting-sub tnum">待导入 {{ importQueue.length }} 份：{{ importQueue.map(i => i.name).join('、') }}</p>
+            <div class="form-btn-pair">
+              <button type="button" class="zh-btn-primary" @click="confirmImportNotes">导入至收集箱</button>
+              <button type="button" class="zh-btn-soft" @click="importQueue = []">清空</button>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 存储目录、回收策略与本机安全 -->
-      <section class="zh-card settings-card">
-        <h2 class="card-heading">存储策略与本机安全</h2>
-        <p class="card-desc">管理附件目录、回收站保留规则与本机访问保护（访问锁不等同于备份文件加密）。</p>
-
-        <div class="field-stack">
-          <label class="form-field">
-            <span>本机附件目录</span>
-            <input v-model="store.preferences.value.attachmentDirectory" type="text" />
-          </label>
-          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-            <button type="button" class="zh-btn-soft" @click="store.showToast(`已更新附件目录：${store.preferences.value.attachmentDirectory}`, 'success')">迁移目录</button>
-            <button type="button" class="zh-btn-soft" @click="resetAttachmentDirDefault">还原默认位置</button>
-            <button type="button" class="zh-btn-soft" @click="normalizeAttachmentNames">整理文件名</button>
-          </div>
-          <label class="toggle-line">
-            <input v-model="store.preferences.value.autoPurgeTrashNotes30d" type="checkbox" />
-            <span>笔记移入回收站满 30 天后自动永久清除（附件始终需手动永久删除）</span>
-          </label>
-          <div class="passcode-row">
-            <input
-              v-model="passcodeInput"
-              type="password"
-              class="zh-input"
-              :placeholder="store.preferences.value.localLockEnabled ? '输入新口令以修改本机访问锁…' : '设置 4 位以上本机访问口令…'"
-            />
-            <button type="button" class="zh-btn-soft" @click="saveLocalPasscode">
-              {{ store.preferences.value.localLockEnabled ? '修改口令' : '启用保护' }}
-            </button>
-          </div>
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-            <span class="mini-note">
-              当前访问锁：{{ store.preferences.value.localLockEnabled ? '已启用' : '未启用' }}
-            </span>
-            <button
-              v-if="store.preferences.value.localLockEnabled"
-              type="button"
-              class="zh-btn-soft"
-              @click="screenLocked = true; unlockInput = ''; unlockError = ''"
-            >
-              <ZhIcon name="lock" :size="13" /> 立即锁定空间
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 桌面版本、关闭窗口行为与更新管理 -->
-      <section class="zh-card settings-card">
-        <h2 class="card-heading">桌面应用与版本更新</h2>
-        <p class="card-desc">管理关闭窗口时的后台计时保护与桌面端更新检查（写作或计时中不会强制重启）。</p>
-
-        <div class="field-stack">
-          <label class="form-field">
-            <span>点击关闭窗口时的行为</span>
-            <ZhSelect v-model="store.preferences.value.closeWindowBehavior" :options="closeBehaviorOptions" min-width="100%" />
-          </label>
-          <label class="toggle-line">
-            <input v-model="store.preferences.value.autoCheckUpdates" type="checkbox" />
-            <span>启动时自动检查桌面端更新</span>
-          </label>
-          <div class="update-box tnum">
-            <div>
-              <strong>当前版本：Windows 0.3.10</strong>
-              <p class="mini-note" v-if="updateState === 'idle'">可随时手动检查更新，不影响离线写作。</p>
-              <p class="mini-note" v-else-if="updateState === 'checking'">正在检查可用版本…</p>
-              <p class="mini-note" v-else-if="updateState === 'available'">发现可用版本 0.3.11（约 42 MB）：优化热力图与附件预览。</p>
-              <p class="mini-note" v-else-if="updateState === 'downloading'">正在下载更新包并校验完整性…</p>
-              <p class="mini-note" v-else-if="updateState === 'ready'">更新已就绪，可选择“稍后安装”以免打断当前专注。</p>
+      <!-- 分组 6：重置与清理（视频铁律：危险/删除操作单独放独立分组！） -->
+      <section class="setting-group">
+        <h2 class="setting-group-title">存储清理与重置</h2>
+        <div class="zh-card setting-list">
+          <div class="setting-row">
+            <div class="setting-label-stack">
+              <span class="setting-label">恢复演示数据</span>
+              <span class="setting-sub">将本机记录替换为初始示例数据</span>
             </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button v-if="updateState === 'idle'" type="button" class="zh-btn-soft" @click="simulateCheckUpdate">检查更新</button>
-              <button v-if="updateState === 'available'" type="button" class="zh-btn-primary" @click="simulateDownloadUpdate">下载更新</button>
-              <button v-if="updateState === 'ready'" type="button" class="zh-btn-soft" @click="updateState = 'idle'; store.showToast('已推迟至下次空闲时安装', 'info')">稍后安装</button>
+            <button type="button" class="setting-inline-btn" @click="handleResetDemo">恢复示例</button>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-label-stack">
+              <span class="setting-label">清空全部本地数据</span>
+              <span class="setting-sub tnum">当前共 {{ store.reviews.value.length + store.knowledgeNotes.value.length }} 条记录</span>
             </div>
+            <button type="button" class="setting-danger-pill" @click="handleClearAll">清空全部</button>
           </div>
         </div>
       </section>
@@ -922,6 +917,226 @@ async function handleResetDemo() {
   color: var(--zh-accent-deep);
   display: grid;
   place-items: center;
+}
+
+.settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 760px;
+}
+
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setting-group-title {
+  margin: 0 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--zh-muted);
+  letter-spacing: 0.01em;
+}
+
+.setting-list {
+  padding: 2px 0;
+  overflow: visible;
+}
+
+.setting-row {
+  position: relative;
+  min-height: 54px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.setting-row:not(:last-child)::after,
+.setting-form-block:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 0.5px;
+  background: var(--zh-divider, var(--zh-border));
+}
+
+.setting-label {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--zh-ink);
+}
+
+.setting-label-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.setting-sub {
+  font-size: 12px;
+  color: var(--zh-muted);
+  line-height: 1.4;
+}
+
+.setting-form-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.setting-form-block {
+  position: relative;
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-btn-pair {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.form-btn-pair > * {
+  flex: 1;
+  min-width: 120px;
+  justify-content: center;
+}
+
+.full-width-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.inline-chip-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 视频同款：分段控制器（浅色 | 深色） */
+.ios-seg-control {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--zh-field);
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ios-seg-control button {
+  min-width: 56px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--zh-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ios-seg-control button.active {
+  background: var(--zh-panel);
+  color: var(--zh-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+/* 视频同款：步进器（− 15.5 +） */
+.ios-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--zh-field);
+  flex-shrink: 0;
+}
+
+.ios-stepper button {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 999px;
+  background: var(--zh-panel);
+  color: var(--zh-ink);
+  font-size: 16px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.ios-stepper button:active {
+  transform: scale(0.9);
+}
+
+.ios-stepper span {
+  min-width: 44px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--zh-ink);
+}
+
+.setting-control-select {
+  flex-shrink: 0;
+}
+
+.setting-inline-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: none;
+  background: var(--zh-field);
+  color: var(--zh-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.setting-inline-btn.primary {
+  background: var(--zh-accent-soft);
+  color: var(--zh-accent-deep);
+}
+
+/* 视频同款：独立危险删除浅红胶囊按钮 */
+.setting-danger-pill {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  background: var(--zh-danger-soft);
+  color: var(--zh-danger);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.setting-danger-pill:active,
+.setting-inline-btn:active {
+  transform: scale(0.95);
 }
 
 @media (max-width: 960px) {

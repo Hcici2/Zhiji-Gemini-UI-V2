@@ -837,7 +837,11 @@ async function unbindLanDevice(scope: 'local-only' | 'both') {
   color: #fff;
   font-weight: 600;
 }
-.cloud-auth-grid { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cloud-auth-grid { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.cloud-auth-grid .sm-field { width: 100%; min-width: 0; }
+.cloud-auth-grid .sm-btn { width: 100%; justify-content: center; }
+.lan-toggles .toggle-line { justify-content: space-between; flex-direction: row-reverse; padding: 8px 0; border-bottom: 0.5px solid var(--zh-divider); }
+.lan-toggles .toggle-line:last-child { border-bottom: none; }
 .cloud-connected-body { display: flex; flex-direction: column; gap: 10px; }
 
 @media (max-width: 1000px) {
