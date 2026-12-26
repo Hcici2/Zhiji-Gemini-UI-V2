@@ -808,10 +808,29 @@
   }
 
   .batch-bar > span,
-  .batch-bar .zh-dp {
-    grid-column: 1 / -1;
+  .batch-bar .zh-dp,
+  .batch-bar > :has(.zh-dp-trigger) {
+    grid-column: 1 / -1 !important;
     width: 100% !important;
     min-width: 0 !important;
+  }
+
+  .task-row > input[type='checkbox'] {
+    margin-top: 3px;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .form-card > div:last-child {
+    display: flex;
+    gap: var(--m-sp-8);
+    width: 100%;
+  }
+
+  .form-card > div:last-child > button {
+    flex: 1;
+    justify-content: center;
   }
 
   .batch-bar button {

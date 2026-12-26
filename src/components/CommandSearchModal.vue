@@ -367,6 +367,19 @@ function handleEsc(e: KeyboardEvent) {
     max-width: 100%;
     border-radius: var(--m-r-24, 24px);
   }
+  .cmd-input-row .zh-kbd {
+    display: none;
+  }
+  .cmd-quick-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: var(--m-sp-8, 8px) var(--m-sp-16, 16px);
+    gap: var(--m-sp-8, 8px);
+  }
+  .cmd-quick-strip::-webkit-scrollbar {
+    display: none;
+  }
   .cmd-results {
     padding: var(--m-sp-8, 8px) var(--m-sp-16, 16px) var(--m-sp-16, 16px);
     gap: var(--m-sp-4, 4px);
@@ -380,6 +393,8 @@ function handleEsc(e: KeyboardEvent) {
   .quick-pill {
     min-height: var(--m-size-40, 40px);
     padding: 0 var(--m-sp-16, 16px);
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
 </style>
