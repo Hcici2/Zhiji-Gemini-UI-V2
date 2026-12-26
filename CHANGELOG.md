@@ -22,6 +22,8 @@
 - 完成 Phase 2 电脑端桌面软件工程（Tauri 2.0）：新增 `src-tauri/` 宿主（单实例锁、系统托盘、关闭保活计时器、全局快捷键 `Ctrl+Shift+Z` 呼出速记、森林绿 `.png/.ico` 图标）、前端 `desktopBridge.ts` 专注到点原生系统通知，以及 `.github/workflows/desktop-release.yml`（CI 全栈测试 + 云端自动打包 Windows `.exe` 与 macOS `.dmg`）。
 - 完成 Phase 3 手机端与 PWA 体验（标签 `v2.1.0-phase3-mobile`）：新增 `MobileBottomNav.vue`（底部 5 Tab + 单手 `+` 速记抽屉 + 「我的」6 宫格聚合抽屉）、`mobileBridge.ts`（Capacitor 7 Haptics 震动 / 后台本地定时通知 / 状态栏深浅联动）、`capacitor.config.ts` 与 `public/manifest.webmanifest`；通过 `390×844` 手机视口实测（0 报错、0 溢出）。
 - 新增 Android 原生工程 `android/`（集成 Capacitor Android + Haptics / LocalNotifications / StatusBar 插件），补齐 `POST_NOTIFICATIONS` / `VIBRATE` 权限及 `npm run mobile:sync` 快捷命令。
+- 新增移动端独立全屏 `MobileMineView.vue`（取代旧版向上弹出抽屉），完成 13 页移动端深度布局排查并一次性修复 6 处布局与交互问题；在 `Medium_Phone` Android 模拟器实机验收通过并实测 `6.84ms` 直连电脑端同步后端。
+- 完成 Phase 4 生产部署与上架收官（标签 `v2.1.0-release-ready`）：新增 `server/Dockerfile`、`docker/Dockerfile.web`、`docker/nginx.conf`、`docker/docker-compose.prod.yml`、Windows/Linux 自动备份脚本及 `docs/DEPLOYMENT_AND_RELEASE.md`。
 
 ---
 

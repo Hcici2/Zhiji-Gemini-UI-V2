@@ -55,6 +55,7 @@ npm run build
 - 📐 **[系统架构与同步协议（docs/ARCHITECTURE.md）](./docs/ARCHITECTURE.md)** — 4 项核心技术选型、Monorepo 结构、数据库同步字段设计、电脑↔手机双向同步时序与 API 契约
 - 📖 **[产品使用手册（docs/PRODUCT_MANUAL.md）](./docs/PRODUCT_MANUAL.md)** — 全部模块功能说明、冲突裁决指南、备份与快捷键一览
 - 📱 **[手机端设计规范（docs/MOBILE_DESIGN.md）](./docs/MOBILE_DESIGN.md)** — iOS / Android 底部导航、系统剪藏、后台防冻结专注计时与离线策略
+- 🚀 **[生产部署与上架指南（docs/DEPLOYMENT_AND_RELEASE.md）](./docs/DEPLOYMENT_AND_RELEASE.md)** — 云服务器一键上线、自动 HTTPS、定时备份恢复与 Win/Mac/Android/iOS 发版上架清单
 - 📝 **[版本更新日志（CHANGELOG.md）](./CHANGELOG.md)** — 语义化版本迭代记录
 - 📊 **[开发进度追踪（DEVELOPMENT_STATUS.md）](./DEVELOPMENT_STATUS.md)** — 当前开发阶段、已完成里程碑与下一步计划
 
@@ -63,7 +64,7 @@ npm run build
 ## 研发路线图
 
 - [x] **V2.0 前端全模块闭环与视觉打磨**（12 视图 + 自研组件库 + 12/12 浏览器 E2E 实测通过）
-- [ ] **Phase 1**：前端底座收口（`ZhConfirmDialog` / `StorageAdapter`）+ 后端服务（Fastify + Prisma + PostgreSQL + 增量同步 + WebSocket）
-- [ ] **Phase 2**：Tauri 2.0 电脑端软件（Windows `.exe` / macOS `.dmg` + 本地 SQLite）
-- [ ] **Phase 3**：Capacitor 7 手机端 App（iOS / Android + 电脑↔手机离线双向同步）
-- [ ] **Phase 4**：CI/CD 自动签名发版、监控备份、公测与应用商店上架
+- [x] **Phase 1**：前端底座收口（`ZhConfirmDialog` / `StorageAdapter` / 真 `AES-256-GCM` 加密备份）+ 后端服务（Fastify + SQLite/PostgreSQL + 增量同步 + WebSocket + 附件秒传去重）
+- [x] **Phase 2**：Tauri 2.0 电脑端软件（Windows `.exe` / macOS `.dmg` + 系统托盘 + 全局快捷键 + GitHub Actions 自动打包）
+- [x] **Phase 3**：Capacitor 7 手机端 App（独立全屏「我的」+ 底部 5 Tab + Android 原生工程 + `Medium_Phone` 模拟器真机联调通过）
+- [x] **Phase 4**：生产一键上线 Docker 编排、定时备份运维脚本与全平台上架发布指南（`v2.1.0-release-ready`）

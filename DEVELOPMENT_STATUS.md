@@ -43,5 +43,8 @@
 - [x] 新增 `capacitor.config.ts`（iOS / Android 原生打包配置）与 `public/manifest.webmanifest` + `public/icon-256.png`（PWA 主屏幕安装支持），通过 `390×844` 实机视口浏览器实测（0 报错、0 横向溢出）与全栈 15/15 自动化测试。
 - [x] 已安装 Capacitor Android 核心与 3 大原生插件（`@capacitor/haptics`、`@capacitor/local-notifications`、`@capacitor/status-bar`），生成 `android/` 原生工程（已配置通知/震动权限与本地联调 `usesCleartextTraffic`）并已通过本机 Android Studio 与 `Medium_Phone` 模拟器唤起调试。
 
-## 5. 当前下一阶段：Phase 4（发布工程化、运维与上架收官）
-- **Phase 4**：生产部署与运维手册（Docker Compose 一键上线指南）、PostgreSQL/SQLite 自动备份与一键恢复脚本、安全加固与隐私政策模板、应用商店上架核对清单。
+## 5. 已完成阶段：Phase 4（生产部署、运维备份与全平台上架收官） ✅
+- [x] 新增生产级多阶段构建容器镜像 `server/Dockerfile`、`docker/Dockerfile.web`、`docker/nginx.conf`（含 `/api/` 与 WebSocket 反向代理及安全头）与全栈一键上线编排 `docker/docker-compose.prod.yml`。
+- [x] 新增 Windows/Linux 自动备份运维脚本 `scripts/backup-zhiji-db.ps1` 与 `scripts/backup-zhiji-db.sh`（自动保留近 14 份并输出 SHA-256 校验值）。
+- [x] 新增正式运维与全平台上架指南 `docs/DEPLOYMENT_AND_RELEASE.md`，`.gitignore` 已防护签名密钥（`*.jks`/`*.keystore`）与备份目录。
+- [x] **全四阶段（Phase 1 → Phase 4）圆满收官**，全栈 15/15 自动化测试、Web/桌面/Android 工程均验证通过并同步至 GitHub（标签 `v2.1.0-release-ready`）。
