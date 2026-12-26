@@ -13,6 +13,8 @@
   - `docs/MOBILE_DESIGN.md`（iOS / Android 手机端交互与原生能力设计规范）
   - `CHANGELOG.md`（语义化版本更新日志）
 - 更新 `GEMINI.md` 与 `README.md`，确立每次修改验证通过后实时同步至 GitHub 的工程纪律。
+- 新增全局自研确认弹窗 `ZhConfirmDialog` 并替换全站 16 处原生 `window.confirm`，修复 `App.vue` 全局 `Esc` 层级冲突。
+- 新增 `StorageAdapter`（`LocalStorageAdapter` + `IndexedDBAdapter` + 持久化设备 ID）、离线优先变更队列 `syncQueue`（含同实体编辑自动合并）与真 WebCrypto（`PBKDF2-SHA256 + AES-256-GCM`）客户端加密备份引擎，核心自动化测试扩充至 7/7 套件。
 
 ---
 

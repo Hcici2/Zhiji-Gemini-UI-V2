@@ -9,6 +9,8 @@ import {
   isLeapYear,
   splitSessionSecondsByDate
 } from '../src/utils/date.ts'
+import { createMemoryStorageAdapter, createSyncQueue } from '../src/services/storage/syncQueue.ts'
+import { decryptBackupPayload, encryptBackupPayload } from '../src/services/crypto/backupCrypto.ts'
 
 // 1. Leap year & full-year heatmap grid coverage
 assert.equal(isLeapYear(2024), true)
@@ -52,4 +54,42 @@ const sEmpty = calculateStreaks([], '2026-12-25')
 assert.equal(sEmpty.current, 0)
 assert.equal(sEmpty.longest, 0)
 
-console.log('ALL CORE ALGORITHM TESTS PASSED (5/5 suites)')
+// 6. Offline-first sync queue coalescing & cursor persistence
+const memAdapter = createMemoryStorageAdapter()
+const queue = createSyncQueue(memAdapter)
+const op1 = queue.enqueue({
+  spaceId: 'space-1',
+  deviceId: 'dev-win',
+  entityType: 'note',
+  entityId: 'note-100',
+  op: 'upsert',
+  baseVersion: 3,
+  payload: { title: '草稿 v1' }
+})
+const op2 = queue.enqueue({
+  spaceId: 'space-1',
+  deviceId: 'dev-win',
+  entityType: 'note',
+  entityId: 'note-100',
+  op: 'upsert',
+  baseVersion: 4, // should preserve original baseVersion=3
+  payload: { title: '草稿 v2' }
+})
+assert.equal(op1.opId, op2.opId)
+assert.equal(queue.listPending('space-1').length, 1)
+assert.equal(queue.listPending('space-1')[0].baseVersion, 3)
+assert.equal(queue.listPending('space-1')[0].payload.title, '草稿 v2')
+assert.equal(queue.acknowledge('space-1', [op1.opId]), 0)
+queue.setCursor({ deviceId: 'dev-win', spaceId: 'space-1', lastSyncSeq: 42, lastSyncedAt: '2026-12-26T00:00:00Z' })
+assert.equal(queue.getCursor('space-1', 'dev-win').lastSyncSeq, 42)
+
+// 7. WebCrypto PBKDF2 + AES-256-GCM encrypted backup roundtrip
+const secretPayload = { notes: [{ id: 'n1', title: '知己隐私笔记' }], reviews: [{ id: 'r1' }] }
+const envelope = await encryptBackupPayload(secretPayload, 'zhiji-pass-2026')
+assert.equal(envelope.format, 'zhiji-encrypted-backup')
+assert.equal(envelope.cipher, 'AES-256-GCM')
+const restored = await decryptBackupPayload(envelope, 'zhiji-pass-2026')
+assert.deepEqual(restored, secretPayload)
+await assert.rejects(() => decryptBackupPayload(envelope, 'wrong-pass'), /口令错误/)
+
+console.log('ALL CORE ALGORITHM TESTS PASSED (7/7 suites)')

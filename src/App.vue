@@ -20,8 +20,10 @@ import AttachmentsView from './views/AttachmentsView.vue'
 import TrashView from './views/TrashView.vue'
 import AccountSyncView from './views/AccountSyncView.vue'
 import { useZhijiStore } from './store/useZhijiStore'
+import { useConfirmDialogState } from './composables/useConfirmDialog'
 
 const store = useZhijiStore()
+const { state: confirmState } = useConfirmDialogState()
 const shortcutsOpen = ref(false)
 
 function handleGlobalKeydown(e: KeyboardEvent) {
@@ -59,8 +61,9 @@ function handleGlobalKeydown(e: KeyboardEvent) {
     return
   }
 
-  // Escape：优先关闭快捷键面板、全局搜索或移动端抽屉（编辑器内部独立拦截未保存保护）
+  // Escape：若全局确认弹窗打开则交由确认弹窗优先处理，避免一次 Esc 关闭两层浮层
   if (e.key === 'Escape') {
+    if (confirmState.open) return
     if (shortcutsOpen.value) {
       shortcutsOpen.value = false
     } else if (store.commandSearchOpen.value) {
