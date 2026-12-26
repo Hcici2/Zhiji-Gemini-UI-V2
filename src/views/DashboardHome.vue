@@ -1273,6 +1273,15 @@ const focusFormatted = computed(() => {
 .cal-cell.is-selected {
   outline: 2px solid var(--zh-accent);
   outline-offset: -2px;
+  animation: zh-check-pop 240ms var(--zh-ease-tactile);
+}
+
+.cal-cell:active {
+  transform: scale(0.92);
+}
+
+.action-row.done .custom-check {
+  animation: zh-check-pop 280ms var(--zh-ease-tactile);
 }
 
 .cal-selected-box {

@@ -47,7 +47,9 @@
   --zh-info-soft: #ecf3ff;
   --zh-focus: var(--zh-accent);
 
-  /* 柔和弥散阴影 */
+  /* 柔和弥散阴影与弹性微动效曲线 */
+  --zh-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --zh-ease-tactile: cubic-bezier(0.34, 1.56, 0.64, 1);
   --zh-shadow-xs: 0 2px 8px -2px rgba(24, 52, 34, 0.055);
   --zh-shadow-card: 0 10px 30px -12px rgba(24, 52, 34, 0.075), 0 2px 8px -2px rgba(24, 52, 34, 0.035);
   --zh-shadow-card-hover: 0 18px 40px -14px rgba(24, 52, 34, 0.125), 0 4px 14px -2px rgba(24, 52, 34, 0.048);

@@ -59,13 +59,17 @@ h1, h2, h3, h4, p {
   border: 1px solid var(--zh-border);
   border-radius: var(--zh-radius-lg);
   box-shadow: var(--zh-shadow-card);
-  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, background-color 180ms ease;
+  transition: transform 220ms var(--zh-ease-spring), box-shadow 220ms var(--zh-ease-spring), border-color 180ms ease, background-color 180ms ease;
 }
 
 .zh-card-interactive:hover {
   transform: translateY(-2px);
   box-shadow: var(--zh-shadow-card-hover);
   border-color: var(--zh-border-strong);
+}
+
+.zh-card-interactive:active {
+  transform: translateY(0) scale(0.995);
 }
 
 /* 按钮体系 */
@@ -93,7 +97,19 @@ h1, h2, h3, h4, p {
 }
 
 .zh-btn-primary:active:not(:disabled) {
-  transform: translateY(0);
+  transform: translateY(0) scale(0.97);
+}
+
+.zh-btn-soft:active:not(:disabled),
+.zh-icon-btn:active:not(:disabled),
+.zh-filter-chip:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+@keyframes zh-check-pop {
+  0% { transform: scale(0.75); }
+  55% { transform: scale(1.16); }
+  100% { transform: scale(1); }
 }
 
 .zh-btn-soft {

@@ -159,6 +159,41 @@ const progressPct = computed(() => {
 const ringCircumference = 2 * Math.PI * 66
 const ringDashOffset = computed(() => ringCircumference * (1 - progressPct.value / 100))
 
+// 60 格精密表盘刻度（借鉴 Instruments 精密仪表质感，融入森林绿变量体系）
+const dialTicks = computed(() => {
+  const activeCount =
+    store.activeTimer.value.mode === 'countdown'
+      ? Math.round((progressPct.value / 100) * 60)
+      : store.timerElapsedSeconds.value % 60
+  return Array.from({ length: 60 }, (_, i) => {
+    const angle = (i * 6 - 90) * (Math.PI / 180)
+    const isMajor = i % 5 === 0
+    const rOuter = 88
+    const rInner = isMajor ? 81 : 84
+    return {
+      i,
+      isMajor,
+      active: i < activeCount,
+      x1: 96 + rInner * Math.cos(angle),
+      y1: 96 + rInner * Math.sin(angle),
+      x2: 96 + rOuter * Math.cos(angle),
+      y2: 96 + rOuter * Math.sin(angle)
+    }
+  })
+})
+
+const dialTipPos = computed(() => {
+  const ratio =
+    store.activeTimer.value.mode === 'countdown'
+      ? progressPct.value / 100
+      : (store.timerElapsedSeconds.value % 60) / 60
+  const angle = (ratio * 360 - 90) * (Math.PI / 180)
+  return {
+    cx: 96 + 66 * Math.cos(angle),
+    cy: 96 + 66 * Math.sin(angle)
+  }
+})
+
 const recentSessions = computed(() => store.focusSessions.value.slice(0, 8))
 
 function confirmRemoveTask(task: (typeof store.allActions.value)[number]) {
@@ -480,21 +515,49 @@ function bindTaskToFocus(id: string, text: string) {
             <span class="zh-pill zh-pill-green tnum">今日 {{ store.todayFocusMinutes.value }} 分钟</span>
           </div>
 
-          <div class="timer-ring-wrap">
-            <svg viewBox="0 0 160 160" class="timer-svg">
-              <circle cx="80" cy="80" r="66" fill="none" stroke="var(--zh-border-strong)" stroke-width="8" />
+          <div class="timer-ring-wrap" :class="{ 'is-running': store.activeTimer.value.running }">
+            <svg viewBox="0 0 192 192" class="timer-svg precision-dial">
+              <!-- 外圈 60 格精密刻度 -->
+              <g class="dial-ticks">
+                <line
+                  v-for="t in dialTicks"
+                  :key="t.i"
+                  :x1="t.x1"
+                  :y1="t.y1"
+                  :x2="t.x2"
+                  :y2="t.y2"
+                  :stroke="t.active ? 'var(--zh-accent)' : t.isMajor ? 'var(--zh-border-strong)' : 'var(--zh-border)'"
+                  :stroke-width="t.isMajor ? 1.8 : 1.1"
+                  stroke-linecap="round"
+                />
+              </g>
+              <!-- 底轨与进度弧 -->
+              <circle cx="96" cy="96" r="66" fill="none" stroke="var(--zh-field)" stroke-width="8" />
+              <circle cx="96" cy="96" r="66" fill="none" stroke="var(--zh-border)" stroke-width="1" />
               <circle
                 v-if="store.activeTimer.value.mode === 'countdown'"
-                cx="80"
-                cy="80"
+                cx="96"
+                cy="96"
                 r="66"
                 fill="none"
-                stroke="var(--zh-accent)"
-                stroke-width="8"
+                :stroke="store.timerOvertimeSeconds.value > 0 ? 'var(--zh-warning)' : 'var(--zh-accent)'"
+                stroke-width="7.5"
                 stroke-linecap="round"
+                class="dial-arc"
                 :stroke-dasharray="ringCircumference"
                 :stroke-dashoffset="ringDashOffset"
-                transform="rotate(-90 80 80)"
+                transform="rotate(-90 96 96)"
+              />
+              <!-- 轨道游标点 -->
+              <circle
+                v-if="store.isTimerActive.value"
+                :cx="dialTipPos.cx"
+                :cy="dialTipPos.cy"
+                r="4.5"
+                :fill="store.timerOvertimeSeconds.value > 0 ? 'var(--zh-warning)' : 'var(--zh-accent)'"
+                stroke="var(--zh-panel)"
+                stroke-width="2"
+                class="dial-tip"
               />
             </svg>
             <div class="timer-center">
@@ -1302,6 +1365,31 @@ function bindTaskToFocus(id: string, text: string) {
   gap: 4px;
   font-size: 11.5px;
   color: var(--zh-muted);
+}
+
+.timer-ring-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 4px auto 6px;
+}
+
+.precision-dial {
+  width: 204px;
+  height: 204px;
+}
+
+.dial-arc {
+  transition: stroke-dashoffset 480ms var(--zh-ease-spring), stroke 220ms ease;
+  filter: drop-shadow(0 0 6px var(--zh-accent-ring));
+}
+
+.timer-ring-wrap.is-running .dial-tip {
+  filter: drop-shadow(0 0 6px var(--zh-accent));
+}
+
+.task-row.done .task-box {
+  animation: zh-check-pop 280ms var(--zh-ease-tactile);
 }
 
 .timer-boundary-note {

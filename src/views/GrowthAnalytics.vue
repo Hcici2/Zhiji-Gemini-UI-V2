@@ -386,10 +386,32 @@ function onHeatCellClick(dateStr: string, inYear: boolean) {
 }
 
 .kpi-card {
+  position: relative;
+  overflow: hidden;
   padding: 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--zh-accent) 0%, transparent 82%);
+  opacity: 0;
+  transition: opacity 220ms var(--zh-ease-spring);
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--zh-shadow-card-hover);
+  border-color: var(--zh-accent-ring);
+}
+
+.kpi-card:hover::before {
+  opacity: 1;
 }
 
 .kpi-head {
