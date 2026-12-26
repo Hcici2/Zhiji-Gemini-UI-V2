@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
 import ZhMarkdownView from '../components/ZhMarkdownView.vue'
+import ZhRichEditor from '../components/ZhRichEditor.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { countRealCharacters } from '../utils/date'
@@ -14,11 +15,8 @@ const note = computed(() => store.selectedNote.value)
 const editing = ref(false)
 const focusWriting = ref(false)
 const showVersions = ref(false)
-const showFindReplace = ref(false)
 const showReadFind = ref(false)
 const moreMenuOpen = ref(false)
-const showLivePreview = ref(false)
-const bodyTextareaEl = ref<HTMLTextAreaElement | null>(null)
 
 // 编辑态字段
 const editTitle = ref('')
@@ -29,29 +27,9 @@ const editArchiveDate = ref(store.todayStr.value)
 const editSourceUrl = ref('')
 const isDirty = ref(false)
 
-// 查找替换 & 阅读态正文查找
-const findText = ref('')
-const replaceText = ref('')
+// 阅读态正文查找
 const readFindQuery = ref('')
 const readFindIndex = ref(0)
-const editUndoStack = ref<string[]>([])
-
-function pushUndoSnapshot() {
-  if (editUndoStack.value[editUndoStack.value.length - 1] !== editBody.value) {
-    editUndoStack.value.push(editBody.value)
-    if (editUndoStack.value.length > 25) editUndoStack.value.shift()
-  }
-}
-
-function undoEditBody() {
-  const prev = editUndoStack.value.pop()
-  if (prev === undefined) {
-    store.showToast('当前没有可撤销的编辑步骤', 'info')
-    return
-  }
-  editBody.value = prev
-  store.showToast('已撤销上一步正文修改', 'info')
-}
 
 const organizeSuggestion = computed(() => {
   const txt = `${editTitle.value} ${editBody.value}`.toLowerCase()
@@ -150,7 +128,6 @@ watch(
     showVersions.value = false
     showReadFind.value = false
     moreMenuOpen.value = false
-    showLivePreview.value = false
   },
   { immediate: true }
 )
@@ -313,63 +290,6 @@ const relatedTasks = computed(() => {
   if (!note.value) return []
   return store.allActions.value.filter(a => a.linkedNoteId === note.value!.id)
 })
-
-async function applyFormat(kind: 'h2' | 'quote' | 'list' | 'bold') {
-  pushUndoSnapshot()
-  const el = bodyTextareaEl.value
-  const val = editBody.value
-  const start = el ? el.selectionStart : val.length
-  const end = el ? el.selectionEnd : val.length
-
-  if (kind === 'bold') {
-    const selected = val.slice(start, end)
-    const inner = selected || '重点内容'
-    const inserted = `**${inner}**`
-    editBody.value = val.slice(0, start) + inserted + val.slice(end)
-    await nextTick()
-    if (el) {
-      el.focus()
-      el.setSelectionRange(start + 2, start + 2 + inner.length)
-    }
-    return
-  }
-
-  const prefix = kind === 'h2' ? '## ' : kind === 'quote' ? '> ' : '- '
-  const lineStart = val.lastIndexOf('\n', Math.max(0, start - 1)) + 1
-  const lineEndIdx = val.indexOf('\n', start)
-  const lineEnd = lineEndIdx === -1 ? val.length : lineEndIdx
-  const lineText = val.slice(lineStart, lineEnd)
-
-  let nextLine = ''
-  let cursorDelta = 0
-  if (lineText.startsWith(prefix)) {
-    nextLine = lineText.slice(prefix.length)
-    cursorDelta = -prefix.length
-  } else {
-    nextLine = prefix + lineText
-    cursorDelta = prefix.length
-  }
-
-  editBody.value = val.slice(0, lineStart) + nextLine + val.slice(lineEnd)
-  await nextTick()
-  if (el) {
-    el.focus()
-    const nextPos = Math.max(lineStart, start + cursorDelta)
-    el.setSelectionRange(nextPos, nextPos)
-  }
-}
-
-function runReplaceAll() {
-  if (!findText.value) return
-  const parts = editBody.value.split(findText.value)
-  if (parts.length <= 1) {
-    store.showToast(`未在正文中找到「${findText.value}」`, 'info')
-    return
-  }
-  pushUndoSnapshot()
-  editBody.value = parts.join(replaceText.value)
-  store.showToast(`已替换 ${parts.length - 1} 处匹配文本（可点击“撤销”恢复）`, 'success')
-}
 
 function saveChanges() {
   if (!note.value) return
@@ -698,45 +618,10 @@ function downloadNoteMd() {
             <button type="button" class="zh-btn-soft sm-btn" @click="applyOrganizeSuggestion">采纳</button>
           </div>
 
-          <div class="format-toolbar">
-            <button type="button" class="fmt-btn" title="在当前行插入或取消二级标题" @click="applyFormat('h2')">H2 标题</button>
-            <button type="button" class="fmt-btn" title="在当前行插入或取消引用" @click="applyFormat('quote')">引用</button>
-            <button type="button" class="fmt-btn" title="在当前行插入或取消列表项" @click="applyFormat('list')">列表</button>
-            <button type="button" class="fmt-btn" title="将选中文字设为加粗" @click="applyFormat('bold')">加粗</button>
-            <button type="button" class="fmt-btn" :class="{ active: showFindReplace }" @click="showFindReplace = !showFindReplace">查找替换</button>
-            <button type="button" class="fmt-btn" :disabled="!editUndoStack.length" @click="undoEditBody">
-              <ZhIcon name="undo" :size="12" /> 撤销 ({{ editUndoStack.length }})
-            </button>
-            <button
-              type="button"
-              class="fmt-btn preview-toggle"
-              :class="{ active: showLivePreview }"
-              @click="showLivePreview = !showLivePreview"
-            >
-              <ZhIcon name="eye" :size="12" /> {{ showLivePreview ? '关闭预览' : '实时预览' }}
-            </button>
-          </div>
-
-          <div v-if="showFindReplace" class="find-replace-bar">
-            <input v-model="findText" type="text" class="zh-input sm-field" placeholder="查找文本…" />
-            <input v-model="replaceText" type="text" class="zh-input sm-field" placeholder="替换为…" />
-            <button type="button" class="zh-btn-primary sm-btn" @click="runReplaceAll">全部替换</button>
-          </div>
-
-          <div class="editor-body-wrap" :class="{ 'split-preview-on': showLivePreview }">
-            <textarea
-              ref="bodyTextareaEl"
-              v-model="editBody"
-              class="zh-input body-textarea"
-              rows="16"
-              placeholder="开始记录你的思考、摘录或观察…（支持 Markdown 语法与光标行格式化）"
-            />
-            <div v-if="showLivePreview" class="live-preview-pane">
-              <span class="live-preview-label">实时排版预览</span>
-              <ZhMarkdownView v-if="editBody.trim()" :content="editBody" compact />
-              <p v-else class="muted">在左侧输入内容后，这里将实时呈现中文排版效果。</p>
-            </div>
-          </div>
+          <ZhRichEditor
+            v-model="editBody"
+            placeholder="开始记录你的思考、摘录或观察…"
+          />
         </template>
 
         <!-- 历史版本面板 -->
