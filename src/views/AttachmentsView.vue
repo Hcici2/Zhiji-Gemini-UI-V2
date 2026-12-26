@@ -6,6 +6,7 @@ import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
+import { useBatchOutsideDismiss } from '../composables/useMobileOutsideClose'
 import { getSavedCloudSession, uploadCloudAttachment } from '../services/api/zhijiApiClient'
 import type { AttachmentFile, AttachmentKind } from '../types'
 
@@ -52,6 +53,11 @@ function toggleAttBatch() {
     showMobileFilter.value = false
   }
 }
+
+useBatchOutsideDismiss(batchMode, '.att-card, .att-list-row', () => {
+  batchMode.value = false
+  selectedAttIds.value = []
+})
 
 const activeFilterCount = computed(() => {
   let c = 0
@@ -326,7 +332,7 @@ async function handleCleanupOrphans() {
           <ZhIcon name="filter" :size="16" />
           <span v-if="activeFilterCount > 0" class="att-icon-badge tnum">{{ activeFilterCount }}</span>
         </button>
-        <button type="button" class="zh-btn-soft att-batch-btn" :class="{ active: batchMode }" @click="toggleAttBatch">
+        <button type="button" class="zh-btn-soft att-batch-btn" data-batch-toggle :class="{ active: batchMode }" @click="toggleAttBatch">
           <ZhIcon name="check-square" :size="14" /> <span class="att-desktop-label">{{ batchMode ? '退出批量' : '批量处理' }}</span>
         </button>
         <button type="button" class="zh-btn-soft att-orphan-btn" @click="handleCleanupOrphans">
@@ -654,7 +660,7 @@ async function handleCleanupOrphans() {
     grid-column: 1 / -1;
     font-size: 13.5px;
   }
-  .batch-strip button {
+  .batch-strip > button {
     width: 100%;
     justify-content: center;
   }

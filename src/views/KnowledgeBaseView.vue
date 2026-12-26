@@ -7,6 +7,7 @@ import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
+import { useBatchOutsideDismiss } from '../composables/useMobileOutsideClose'
 import { shiftDateStr } from '../utils/date'
 import type { KnowledgeViewMode } from '../types'
 
@@ -41,6 +42,11 @@ const selectedIds = ref<string[]>([])
 const batchTargetCat = ref('')
 const batchTargetDate = ref(store.todayStr.value)
 const batchAppendTag = ref('')
+
+useBatchOutsideDismiss(batchMode, '.kb-card, .kb-list-row', () => {
+  batchMode.value = false
+  selectedIds.value = []
+})
 
 // 分类与标签集中管理
 const showCategoryMgr = ref(false)
@@ -376,6 +382,7 @@ function resetAllFilters() {
         <button
           type="button"
           class="zh-icon-btn"
+          data-batch-toggle
           :class="{ active: batchMode }"
           :title="batchMode ? '退出批量整理' : '批量整理笔记'"
           aria-label="批量整理笔记"
@@ -1068,7 +1075,7 @@ function resetAllFilters() {
 
   .batch-toolbar .zh-select,
   .batch-toolbar .zh-dp,
-  .batch-toolbar button {
+  .batch-toolbar > button {
     width: 100% !important;
     min-width: 0 !important;
     justify-content: center;

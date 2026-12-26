@@ -5,6 +5,7 @@ import ZhSelect from '../components/ZhSelect.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
+import { useBatchOutsideDismiss } from '../composables/useMobileOutsideClose'
 import { formatDurationExact, formatTimeHMS } from '../utils/date'
 import type { TaskPriority } from '../types'
 
@@ -237,6 +238,11 @@ function toggleBatchMode() {
   }
 }
 
+useBatchOutsideDismiss(batchMode, '.task-card-wrap', () => {
+  batchMode.value = false
+  selectedTaskIds.value = []
+})
+
 function openMobileAddSheet() {
   mobileSearchOpen.value = false
   batchMode.value = false
@@ -304,6 +310,7 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
         <button
           type="button"
           class="zh-icon-btn"
+          data-batch-toggle
           :class="{ active: batchMode }"
           aria-label="批量管理"
           title="批量管理"
