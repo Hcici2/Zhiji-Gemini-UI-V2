@@ -227,14 +227,27 @@ function submitTask() {
   newTaskText.value = ''
 }
 
-function bindTaskToFocus(id: string, text: string) {
+const timerCardEl = ref<HTMLElement | null>(null)
+
+function scrollToTimerCard() {
+  timerCardEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
   if (store.isTimerActive.value) {
     store.showToast('当前已有活动计时，请先结束本次计时再切换目标任务', 'warning')
+    scrollToTimerCard()
     return
   }
   store.activeTimer.value.activeTaskId = id
   store.activeTimer.value.activeTaskText = text
-  store.showToast('已设为当前聚焦任务', 'info')
+  if (plannedMinutes && plannedMinutes >= 1 && plannedMinutes <= 240 && store.activeTimer.value.mode === 'countdown') {
+    store.resetTimer(plannedMinutes, 'countdown')
+    store.activeTimer.value.activeTaskId = id
+    store.activeTimer.value.activeTaskText = text
+  }
+  store.showToast(`已设为聚焦任务「${text.slice(0, 14)}」`, 'success')
+  window.setTimeout(scrollToTimerCard, 80)
 }
 </script>
 
@@ -245,6 +258,40 @@ function bindTaskToFocus(id: string, text: string) {
         <h1 class="page-title">待办与专注</h1>
       </div>
     </header>
+
+    <!-- 移动端顶部实时专注计时条（随时看清当前任务与具体剩余/已计时间，一键开始或定位大表盘） -->
+    <section class="zh-card mobile-focus-strip">
+      <button type="button" class="mfs-left" @click="scrollToTimerCard">
+        <span class="mfs-dot" :class="{ running: store.activeTimer.value.running }" />
+        <div class="mfs-info">
+          <div class="mfs-clock-row">
+            <strong class="mfs-clock tnum">{{ timerDisplay }}</strong>
+            <span class="mfs-status">{{ timerStatusLabel }}</span>
+          </div>
+          <span class="mfs-task">{{ store.activeTimer.value.activeTaskText || '点击下方任务「计时」绑定目标' }}</span>
+        </div>
+      </button>
+      <div class="mfs-actions">
+        <button
+          v-if="!store.activeTimer.value.running"
+          type="button"
+          class="zh-btn-primary sm-btn"
+          @click="store.startTimer()"
+        >
+          <ZhIcon name="play" :size="13" />
+          <span>{{ store.timerElapsedSeconds.value > 0 ? '继续' : '开始' }}</span>
+        </button>
+        <button
+          v-else
+          type="button"
+          class="zh-btn-soft sm-btn"
+          @click="store.pauseTimer()"
+        >
+          <ZhIcon name="pause" :size="13" />
+          <span>暂停</span>
+        </button>
+      </div>
+    </section>
 
     <div class="focus-grid">
       <!-- 左 62%：行动项与待办列表 -->
@@ -355,7 +402,14 @@ function bindTaskToFocus(id: string, text: string) {
                 </span>
               </label>
 
-              <div class="task-body">
+              <div
+                class="task-body task-body-clickable"
+                role="button"
+                tabindex="0"
+                :aria-expanded="expandedTaskId === task.id"
+                @click="expandedTaskId = expandedTaskId === task.id ? null : task.id"
+                @keydown.enter.prevent="expandedTaskId = expandedTaskId === task.id ? null : task.id"
+              >
                 <div class="task-title-line">
                   <span class="task-text">{{ task.text }}</span>
                   <span
@@ -371,7 +425,7 @@ function bindTaskToFocus(id: string, text: string) {
                     v-if="task.sourceReviewId"
                     type="button"
                     class="task-source-link"
-                    @click="store.openReviewDetail(task.sourceReviewId)"
+                    @click.stop="store.openReviewDetail(task.sourceReviewId)"
                   >
                     来自复盘：{{ task.sourceTitle }}
                   </button>
@@ -379,13 +433,16 @@ function bindTaskToFocus(id: string, text: string) {
                     v-else-if="task.linkedNoteId"
                     type="button"
                     class="task-source-link"
-                    @click="store.openNoteDetail(task.linkedNoteId, false)"
+                    @click.stop="store.openNoteDetail(task.linkedNoteId, false)"
                   >
                     来源笔记：{{ getLinkedNoteTitle(task.linkedNoteId) }}
                   </button>
                   <span v-else class="task-source-plain">日常待办</span>
                   <span v-if="task.dueDate" class="task-due tnum" :class="{ overdue: isOverdue(task.dueDate, task.done) }">
                     {{ isOverdue(task.dueDate, task.done) ? '已逾期 ' : '截止 ' }}{{ task.dueDate }}{{ task.dueTime ? ` ${task.dueTime}` : '' }}
+                  </span>
+                  <span v-if="task.plannedStart || task.plannedEnd" class="task-due tnum">
+                    时段 {{ task.plannedStart || '--:--' }}–{{ task.plannedEnd || '--:--' }}
                   </span>
                   <span v-if="task.plannedMinutes" class="task-due tnum">计划 {{ task.plannedMinutes }}m</span>
                   <span v-if="task.reminderAt" class="task-due tnum">提醒 {{ task.reminderAt.slice(5) }}</span>
@@ -406,7 +463,7 @@ function bindTaskToFocus(id: string, text: string) {
                   type="button"
                   class="mini-action-btn"
                   title="设为当前专注目标"
-                  @click="bindTaskToFocus(task.id, task.text)"
+                  @click="bindTaskToFocus(task.id, task.text, task.plannedMinutes)"
                 >
                   <ZhIcon name="timer" :size="14" />
                   <span>计时</span>
@@ -425,6 +482,16 @@ function bindTaskToFocus(id: string, text: string) {
 
             <!-- 展开的任务计划与关联编辑区 -->
             <div v-if="expandedTaskId === task.id" class="task-detail-drawer">
+              <label class="drawer-full-field">
+                <span>任务内容</span>
+                <input
+                  type="text"
+                  :value="task.text"
+                  class="zh-input sm-field"
+                  placeholder="修改待办标题…"
+                  @change="($event.target as HTMLInputElement).value.trim() && store.updateTask(task.id, task.sourceReviewId, { text: ($event.target as HTMLInputElement).value.trim() })"
+                />
+              </label>
               <label>
                 <span>优先级</span>
                 <ZhSelect
@@ -496,7 +563,7 @@ function bindTaskToFocus(id: string, text: string) {
 
       <!-- 右 38%：持久化计时器 + 最近执行履历 -->
       <aside class="focus-side">
-        <section class="zh-card timer-card">
+        <section ref="timerCardEl" class="zh-card timer-card">
           <div class="timer-head">
             <div class="mode-switch">
               <button
@@ -1484,6 +1551,84 @@ function bindTaskToFocus(id: string, text: string) {
   padding: 8px 10px;
   border-radius: 9px;
   background: var(--zh-field);
+}
+
+.task-body-clickable {
+  cursor: pointer;
+}
+
+.drawer-full-field {
+  grid-column: 1 / -1;
+}
+
+.mobile-focus-strip {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobile-focus-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px !important;
+  }
+  .mfs-left {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .mfs-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--zh-muted);
+    flex-shrink: 0;
+  }
+  .mfs-dot.running {
+    background: var(--zh-accent);
+    box-shadow: 0 0 0 4px var(--zh-accent-ring);
+  }
+  .mfs-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .mfs-clock-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .mfs-clock {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--zh-ink);
+    line-height: 1.1;
+  }
+  .mfs-status {
+    font-size: 11.5px;
+    color: var(--zh-accent-deep);
+    font-weight: 600;
+  }
+  .mfs-task {
+    font-size: 12.5px;
+    color: var(--zh-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mfs-actions {
+    flex-shrink: 0;
+  }
 }
 
 @media (max-width: 960px) {
