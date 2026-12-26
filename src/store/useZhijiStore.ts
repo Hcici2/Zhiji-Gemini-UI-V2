@@ -268,9 +268,16 @@ let clockInterval: number | undefined
 
 function ensureClockRunning() {
   if (clockInterval) return
+  let tickCount = 0
   clockInterval = window.setInterval(() => {
-    nowMs.value = Date.now()
-    checkMidnightRollover()
+    if (activeTimer.value.running) {
+      nowMs.value = Date.now()
+    }
+    tickCount += 1
+    if (tickCount >= 60) {
+      tickCount = 0
+      checkMidnightRollover()
+    }
   }, 1000)
 }
 

@@ -2117,6 +2117,9 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
     height: 184px;
     margin: 0 auto 2px;
   }
+  .timer-ring-wrap.is-running::before {
+    animation: none;
+  }
 }
 
 @media (max-width: 960px) {

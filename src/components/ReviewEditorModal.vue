@@ -1208,11 +1208,9 @@ function handleKeydown(e: KeyboardEvent) {
     gap: var(--m-sp-8, 8px);
     border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.1));
     border-radius: var(--m-r-32, 32px);
-    background: var(--ios-glass-surface, rgba(252, 254, 252, 0.88));
-    box-shadow: var(--ios-glass-shadow, 0 12px 32px -6px rgba(15, 32, 21, 0.18)),
+    background: var(--ios-glass-surface, rgba(252, 254, 252, 0.96));
+    box-shadow: var(--ios-glass-shadow, 0 10px 24px -6px rgba(15, 32, 21, 0.16)),
       inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.88));
-    backdrop-filter: saturate(140%) blur(10px);
-    -webkit-backdrop-filter: saturate(140%) blur(10px);
     transform: translateZ(0);
   }
   .modal-foot button {

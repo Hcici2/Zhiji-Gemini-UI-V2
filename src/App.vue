@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppTopbar from './components/AppTopbar.vue'
 import StorageAlertBanner from './components/StorageAlertBanner.vue'
@@ -44,27 +44,32 @@ let stopAutoSync: (() => void) | null = null
 let unlistenQuickCapture: (() => void) | null = null
 
 const ROOT_TABS = new Set(['home', 'knowledge', 'focus', 'reviews', 'mine'])
-const KEEP_ALIVE_TABS = ['DashboardHome', 'KnowledgeBaseView', 'TasksFocusView', 'ReviewLibrary', 'MobileMineView']
+const visitedRootTabs = reactive(new Set<string>(['home']))
 
-const PAGE_COMPONENTS: Record<string, Component> = {
-  home: DashboardHome,
-  knowledge: KnowledgeBaseView,
+const SUBPAGE_COMPONENTS: Record<string, Component> = {
   'note-detail': KnowledgeDetailView,
   bookmarks: BookmarksView,
   attachments: AttachmentsView,
-  reviews: ReviewLibrary,
   detail: ReviewDetail,
   'review-editor': ReviewEditorModal,
-  focus: TasksFocusView,
   analytics: GrowthAnalytics,
   trash: TrashView,
   settings: SettingsView,
-  account: AccountSyncView,
-  mine: MobileMineView
+  account: AccountSyncView
 }
 
-const activePageComponent = computed(() => PAGE_COMPONENTS[store.activePage.value] ?? DashboardHome)
-const activeTransitionName = computed(() => (navTransitionName.value === 'ios-tab' ? '' : navTransitionName.value))
+const isRootTabActive = computed(() => ROOT_TABS.has(store.activePage.value))
+const activeSubpageComponent = computed(() => SUBPAGE_COMPONENTS[store.activePage.value] ?? null)
+
+watch(
+  () => store.activePage.value,
+  next => {
+    if (ROOT_TABS.has(next)) {
+      visitedRootTabs.add(next)
+    }
+  },
+  { immediate: true }
+)
 
 watch(
   () => store.activePage.value,
@@ -216,11 +221,34 @@ function handleMobileFocusOut() {
   window.setTimeout(updateMobileKeyboardState, 120)
 }
 
+const SHEET_BACKDROP_SELECTOR =
+  '.mobile-sheet-overlay, .mobile-sheet-backdrop, .timer-sheet-wrap.is-mobile-open, .task-edit-sheet-wrap, .quick-plan-sheet-wrap, .bm-form-sheet-wrap, .kb-filter-sheet-wrap, .kb-mgr-sheet-wrap, .cmd-overlay, .sc-overlay, .lock-overlay'
+const SHEET_SCROLLABLE_SELECTOR =
+  '.mobile-sheet-panel, .mobile-sheet-card, .timer-card, .task-detail-drawer, .quick-plan-opts, .form-card, .filter-panel, .mgr-panel, .cmd-dialog'
+
+function handleSheetWheelGuard(e: WheelEvent) {
+  if (window.innerWidth > 768) return
+  const openBackdrop = document.querySelector(SHEET_BACKDROP_SELECTOR)
+  if (!openBackdrop) return
+  const target = e.target as HTMLElement | null
+  const panel = target?.closest(SHEET_SCROLLABLE_SELECTOR) as HTMLElement | null
+  if (!panel || !openBackdrop.contains(panel)) {
+    e.preventDefault()
+    return
+  }
+  const canScrollUp = panel.scrollTop > 0
+  const canScrollDown = panel.scrollTop + panel.clientHeight < panel.scrollHeight - 1
+  if ((e.deltaY < 0 && !canScrollUp) || (e.deltaY > 0 && !canScrollDown)) {
+    e.preventDefault()
+  }
+}
+
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('popstate', handlePopState)
   window.addEventListener('focusin', handleMobileFocusIn)
   window.addEventListener('focusout', handleMobileFocusOut)
+  window.addEventListener('wheel', handleSheetWheelGuard, { passive: false })
   window.visualViewport?.addEventListener('resize', updateMobileKeyboardState)
   stopAutoSync = startAutoSyncEngine(store)
   void listenDesktopQuickCapture(() => {
@@ -236,6 +264,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('popstate', handlePopState)
   window.removeEventListener('focusin', handleMobileFocusIn)
   window.removeEventListener('focusout', handleMobileFocusOut)
+  window.removeEventListener('wheel', handleSheetWheelGuard)
   window.visualViewport?.removeEventListener('resize', updateMobileKeyboardState)
   document.documentElement.classList.remove('mobile-kb-open')
   stopAutoSync?.()
@@ -254,11 +283,16 @@ onBeforeUnmount(() => {
         <div class="workspace-inner">
           <StorageAlertBanner />
 
-          <!-- 全量 14 个页面路由（主 Tab 启用 KeepAlive 零重建秒切，子页带轻量 GPU 推入/返回转场） -->
-          <Transition :name="activeTransitionName" :mode="activeTransitionName ? 'out-in' : undefined">
-            <KeepAlive :include="KEEP_ALIVE_TABS">
-              <component :is="activePageComponent" :key="store.activePage.value" />
-            </KeepAlive>
+          <!-- 5 大主 Tab 首次访问后常驻 DOM（v-show 零卸载重建秒切，对齐微信 / Ionic 原生体验） -->
+          <DashboardHome v-if="visitedRootTabs.has('home')" v-show="store.activePage.value === 'home'" />
+          <KnowledgeBaseView v-if="visitedRootTabs.has('knowledge')" v-show="store.activePage.value === 'knowledge'" />
+          <TasksFocusView v-if="visitedRootTabs.has('focus')" v-show="store.activePage.value === 'focus'" />
+          <ReviewLibrary v-if="visitedRootTabs.has('reviews')" v-show="store.activePage.value === 'reviews'" />
+          <MobileMineView v-if="visitedRootTabs.has('mine')" v-show="store.activePage.value === 'mine'" />
+
+          <!-- 二级子页按需挂载（轻量 GPU 推入/返回转场） -->
+          <Transition :name="navTransitionName">
+            <component :is="activeSubpageComponent" v-if="!isRootTabActive && activeSubpageComponent" :key="store.activePage.value" />
           </Transition>
         </div>
       </main>

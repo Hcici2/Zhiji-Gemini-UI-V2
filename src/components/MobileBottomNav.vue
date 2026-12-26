@@ -48,8 +48,8 @@ function isTabActive(id: NavPage) {
 }
 
 function handleTabClick(id: NavPage) {
-  void triggerHaptic('light')
   quickSheetOpen.value = false
+  if (store.activePage.value === id) return
   store.navigateTo(id)
 }
 
@@ -188,10 +188,8 @@ function openNewReview() {
     border-radius: var(--m-r-32, 32px);
     background: var(--ios-glass-surface, rgba(252, 254, 252, 0.74));
     border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.09));
-    box-shadow: var(--ios-glass-shadow, 0 10px 30px -6px rgba(15, 32, 21, 0.14)),
+    box-shadow: var(--ios-glass-shadow, 0 8px 24px -6px rgba(15, 32, 21, 0.14)),
       inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.85));
-    backdrop-filter: saturate(140%) blur(10px);
-    -webkit-backdrop-filter: saturate(140%) blur(10px);
     transform: translateZ(0);
   }
 
@@ -209,12 +207,11 @@ function openNewReview() {
     font-weight: 500;
     letter-spacing: 0.01em;
     border-radius: calc(var(--m-r-32, 32px) - var(--m-sp-4, 4px));
-    transition: color 180ms ease, background-color 220ms var(--ios-spring-snappy),
-      transform 180ms var(--ios-spring-bounce);
+    transition: none;
   }
 
   .mobile-tab-btn:active {
-    transform: scale(0.88);
+    transform: scale(0.94);
   }
 
   .mobile-tab-btn.active {
