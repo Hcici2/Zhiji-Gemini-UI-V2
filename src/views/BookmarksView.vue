@@ -108,9 +108,6 @@ async function handleDelete(bm: WebBookmark) {
     <header class="page-header">
       <div>
         <h1 class="page-title">网站与工具</h1>
-        <p class="page-subtitle">
-          整理常用网站、效率工具与使用笔记
-        </p>
       </div>
       <button type="button" class="zh-btn-primary" @click="openCreateForm">
         <ZhIcon name="plus" :size="15" /> 新增网站收藏

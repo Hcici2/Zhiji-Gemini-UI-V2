@@ -324,7 +324,6 @@ async function handleResetDemo() {
     <header class="page-header">
       <div>
         <h1 class="page-title">设置中心</h1>
-        <p class="page-subtitle">外观主题、阅读排版、本地数据状态与备份管理</p>
       </div>
     </header>
 
@@ -412,10 +411,7 @@ async function handleResetDemo() {
         <h2 class="setting-group-title">存储与系统行为</h2>
         <div class="zh-card setting-list">
           <label class="setting-row switch-row">
-            <div class="setting-label-stack">
-              <span class="setting-label">回收站满 30 天自动清理</span>
-              <span class="setting-sub">仅作用于笔记与复盘，附件始终需手动删除</span>
-            </div>
+            <span class="setting-label">回收站满 30 天自动清理</span>
             <input v-model="store.preferences.value.autoPurgeTrashNotes30d" type="checkbox" />
           </label>
 
@@ -581,10 +577,7 @@ async function handleResetDemo() {
         <h2 class="setting-group-title">存储清理与重置</h2>
         <div class="zh-card setting-list">
           <div class="setting-row">
-            <div class="setting-label-stack">
-              <span class="setting-label">恢复演示数据</span>
-              <span class="setting-sub">将本机记录替换为初始示例数据</span>
-            </div>
+            <span class="setting-label">恢复演示数据</span>
             <button type="button" class="setting-inline-btn" @click="handleResetDemo">恢复示例</button>
           </div>
 

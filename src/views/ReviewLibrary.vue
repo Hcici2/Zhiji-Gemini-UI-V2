@@ -218,7 +218,7 @@ function resetFilters() {
           {{ filters.topic === '全部' ? '个人复盘' : `个人复盘 · ${filters.topic}` }}
         </h1>
         <p class="page-subtitle tnum">
-          沉淀每日、每周、每月与年度反思 · 当前结果 <strong>{{ filteredReviews.length }}</strong> / {{ store.reviews.value.length }} 篇
+          当前结果 <strong>{{ filteredReviews.length }}</strong> / {{ store.reviews.value.length }} 篇
         </p>
       </div>
 

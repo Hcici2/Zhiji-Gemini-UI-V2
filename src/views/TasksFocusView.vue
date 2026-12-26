@@ -243,9 +243,6 @@ function bindTaskToFocus(id: string, text: string) {
     <header class="page-header">
       <div>
         <h1 class="page-title">待办与专注</h1>
-        <p class="page-subtitle">
-          规划日常待办与复盘行动项，记录真实专注用时
-        </p>
       </div>
     </header>
 

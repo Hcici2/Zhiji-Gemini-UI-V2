@@ -116,7 +116,6 @@ function onHeatCellClick(dateStr: string, inYear: boolean) {
     <header class="page-header">
       <div>
         <h1 class="page-title tnum">成长数据 · {{ selectedYear }}</h1>
-        <p class="page-subtitle">按归档日期与真实计时自动呈现你的成长轨迹</p>
       </div>
 
       <ZhSelect v-model="selectedYear" :options="yearSelectOptions" aria-label="选择统计年份" min-width="136px" />

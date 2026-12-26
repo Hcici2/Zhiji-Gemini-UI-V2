@@ -25,7 +25,6 @@ const taskDoneRate = computed(() => {
 interface MineMenuItem {
   id: NavPage
   label: string
-  desc: string
   icon: ZhIconName
   badge?: string
 }
@@ -34,28 +33,24 @@ const dataGroup = computed<MineMenuItem[]>(() => [
   {
     id: 'analytics',
     label: '成长数据',
-    desc: '53 周年度热力图与成长趋势',
     icon: 'chart',
     badge: `连续 ${store.streaks.value.current} 天`
   },
   {
     id: 'bookmarks',
     label: '网站与工具',
-    desc: '高频效率网址与灵感收藏',
     icon: 'globe',
     badge: `${store.bookmarks.value.length} 项`
   },
   {
     id: 'attachments',
     label: '附件管理',
-    desc: '图片、文档原件与笔记引用',
     icon: 'paperclip',
     badge: `${store.attachments.value.length} 个`
   },
   {
     id: 'trash',
     label: '回收站',
-    desc: '恢复已删笔记、任务与附件',
     icon: 'trash',
     badge: store.trashItems.value.length ? `${store.trashItems.value.length} 条` : '空'
   }
@@ -65,14 +60,12 @@ const systemGroup = computed<MineMenuItem[]>(() => [
   {
     id: 'account',
     label: '账号与多端同步',
-    desc: '资料空间、云端实时同步与设备管理',
     icon: 'cloud',
     badge: cloudSession.value ? '已连接' : '本机离线'
   },
   {
     id: 'settings',
     label: '设置中心',
-    desc: '浅深主题、阅读排版、加密备份与安全锁',
     icon: 'settings',
     badge: store.preferences.value.theme === 'dark' ? '深色' : '浅色'
   }
@@ -97,7 +90,7 @@ function openPage(page: NavPage) {
           </span>
         </div>
         <p class="profile-sub">
-          {{ cloudSession ? cloudSession.user.email : store.currentWorkspaceInfo.value.label }}
+          {{ cloudSession ? cloudSession.user.email : '离线优先 · 数据安全存于本机' }}
         </p>
       </div>
       <ZhIcon name="chevron-right" :size="18" class="row-arrow" />
@@ -137,7 +130,6 @@ function openPage(page: NavPage) {
           </span>
           <div class="row-body">
             <strong>{{ item.label }}</strong>
-            <span>{{ item.desc }}</span>
           </div>
           <span v-if="item.badge" class="row-badge tnum">{{ item.badge }}</span>
           <ZhIcon name="chevron-right" :size="16" class="row-arrow" />
@@ -161,7 +153,6 @@ function openPage(page: NavPage) {
           </span>
           <div class="row-body">
             <strong>{{ item.label }}</strong>
-            <span>{{ item.desc }}</span>
           </div>
           <span v-if="item.badge" class="row-badge">{{ item.badge }}</span>
           <ZhIcon name="chevron-right" :size="16" class="row-arrow" />
@@ -287,8 +278,8 @@ function openPage(page: NavPage) {
 .mine-row {
   position: relative;
   width: 100%;
-  min-height: 56px;
-  padding: 11px 16px;
+  min-height: 50px;
+  padding: 10px 16px;
   border: none;
   background: transparent;
   display: flex;

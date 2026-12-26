@@ -396,9 +396,6 @@ async function unbindLanDevice(scope: 'local-only' | 'both') {
     <header class="page-header">
       <div>
         <h1 class="page-title">个人账号与资料空间</h1>
-        <p class="page-subtitle">
-          管理资料空间、多端设备同步与局域网直连
-        </p>
       </div>
       <span class="zh-pill zh-pill-green">当前：{{ store.currentWorkspaceInfo.value.label }}</span>
     </header>
