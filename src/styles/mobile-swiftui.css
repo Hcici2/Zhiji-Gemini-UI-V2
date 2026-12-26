@@ -74,19 +74,25 @@
     --ios-active-pill: rgba(102, 204, 138, 0.2);
   }
 
+  html,
+  body {
+    overscroll-behavior: none !important;
+  }
+
   body {
     font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC',
       'HarmonyOS Sans SC', 'Noto Sans SC', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
     background: var(--zh-bg);
-    overscroll-behavior-y: contain;
+    overscroll-behavior: none !important;
   }
 
-  /* 1. 全站移动端工作区留白（严格 8px 网格 + 防 390px 横向滚动 + 16px 左对齐基准线） */
+  /* 1. 全站移动端工作区留白（严格 8px 网格 + 防 390px 横向滚动 + 禁用拉伸回弹变形） */
   .zhiji-workspace {
     max-width: 100%;
     overflow-x: clip;
+    overscroll-behavior: none !important;
     padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
@@ -785,9 +791,57 @@
   /* 14h. 多行链接按钮严格左对齐（防止浏览器默认 button 居中破坏同级左对齐线） */
   .source-link,
   .task-source-btn,
+  .task-source-link,
   .task-meta button,
   .split-row,
   .linked-note-item {
     text-align: left !important;
+  }
+
+  /* 14i. 待办批量管理条、快速选项栏与回收站批量操作栏统一规整 2 列网格 */
+  .batch-bar {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--m-sp-8) !important;
+    padding: var(--m-sp-16) !important;
+    border-radius: var(--m-r-16) !important;
+  }
+
+  .batch-bar > span,
+  .batch-bar .zh-dp {
+    grid-column: 1 / -1;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .batch-bar button {
+    width: 100%;
+    min-height: var(--m-size-40);
+    justify-content: center;
+  }
+
+  .quick-plan-opts {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--m-sp-8) !important;
+  }
+
+  .quick-plan-opts .zh-select,
+  .quick-plan-opts .zh-dp,
+  .quick-plan-opts input {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .bulk-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--m-sp-8) !important;
+    width: 100%;
+  }
+
+  .bulk-actions button {
+    width: 100%;
+    justify-content: center;
   }
 }

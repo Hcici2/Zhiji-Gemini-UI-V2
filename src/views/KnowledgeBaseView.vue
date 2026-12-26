@@ -854,12 +854,74 @@ function resetAllFilters() {
   .kb-list-row {
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
-    padding: 14px 12px;
+    gap: 8px;
+    padding: 16px 12px;
   }
 
   .kb-list-title {
     white-space: normal;
+  }
+
+  /* 分类与标签管理面板：移动端改为单列规整分段卡片，杜绝错行杂乱 */
+  .mgr-panel {
+    padding: var(--m-sp-16, 16px) !important;
+    gap: var(--m-sp-16, 16px) !important;
+  }
+
+  .mgr-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--m-sp-8, 8px);
+    padding-bottom: var(--m-sp-16, 16px);
+    border-bottom: 0.5px solid var(--zh-divider);
+  }
+
+  .mgr-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .mgr-row > strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--zh-muted);
+  }
+
+  .mgr-row .sm-input,
+  .mgr-row .zh-select,
+  .mgr-row button {
+    width: 100% !important;
+    min-width: 0 !important;
+    justify-content: center;
+  }
+
+  /* 批量整理面板：移动端改为严格 2 列规整网格（选中计数占满行 + 控件两两对齐） */
+  .batch-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--m-sp-8, 8px);
+    padding: var(--m-sp-16, 16px);
+    border-radius: var(--m-r-16, 16px);
+  }
+
+  .batch-toolbar > span {
+    grid-column: 1 / -1;
+    font-size: 13.5px;
+    color: var(--zh-ink);
+  }
+
+  .batch-toolbar .sm-input {
+    grid-column: 1 / -1;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .batch-toolbar .zh-select,
+  .batch-toolbar .zh-dp,
+  .batch-toolbar button {
+    width: 100% !important;
+    min-width: 0 !important;
+    justify-content: center;
   }
 }
 </style>

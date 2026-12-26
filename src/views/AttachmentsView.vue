@@ -580,5 +580,20 @@ async function handleCleanupOrphans() {
   .filter-bar { flex-wrap: nowrap; }
   .search-wrap { min-width: 0; }
   .att-list-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 8px; }
+  .batch-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--m-sp-8, 8px);
+    padding: var(--m-sp-16, 16px);
+    border-radius: var(--m-r-16, 16px);
+  }
+  .batch-strip > span {
+    grid-column: 1 / -1;
+    font-size: 13.5px;
+  }
+  .batch-strip button {
+    width: 100%;
+    justify-content: center;
+  }
 }
 </style>
