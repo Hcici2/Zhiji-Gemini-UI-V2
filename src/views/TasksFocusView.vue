@@ -212,6 +212,9 @@ async function confirmRemoveTask(task: (typeof store.allActions.value)[number]) 
   store.removeStandaloneTask(task.id)
 }
 
+const mobileSearchOpen = ref(false)
+const mobileAddSheetOpen = ref(false)
+
 function submitTask() {
   if (!newTaskText.value.trim()) return
   store.addStandaloneTask(newTaskText.value, {
@@ -220,6 +223,7 @@ function submitTask() {
     plannedMinutes: newTaskPlannedMin.value
   })
   newTaskText.value = ''
+  mobileAddSheetOpen.value = false
 }
 
 const timerCardEl = ref<HTMLElement | null>(null)
@@ -251,6 +255,41 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
     <header class="page-header">
       <div>
         <h1 class="page-title">待办与专注</h1>
+        <p v-if="store.actionCompletionRate.value !== null" class="page-subtitle mobile-only-rate tnum">
+          待办达成率 <strong>{{ store.actionCompletionRate.value }}%</strong>
+        </p>
+      </div>
+      <!-- 移动端右上角极简图标入口（借鉴 Things 3 / TickTick：搜索、批量、新建收进右上角，不占独立行） -->
+      <div class="mobile-focus-header-actions">
+        <button
+          type="button"
+          class="zh-icon-btn"
+          :class="{ active: mobileSearchOpen || !!taskKeyword.trim() }"
+          aria-label="筛选待办"
+          title="筛选待办"
+          @click="mobileSearchOpen = !mobileSearchOpen"
+        >
+          <ZhIcon name="search" :size="17" />
+        </button>
+        <button
+          type="button"
+          class="zh-icon-btn"
+          :class="{ active: batchMode }"
+          aria-label="批量管理"
+          title="批量管理"
+          @click="batchMode = !batchMode; selectedTaskIds = []"
+        >
+          <ZhIcon name="check-square" :size="17" />
+        </button>
+        <button
+          type="button"
+          class="zh-btn-primary mobile-add-trigger"
+          aria-label="新建待办"
+          title="新建待办"
+          @click="mobileAddSheetOpen = true"
+        >
+          <ZhIcon name="plus" :size="17" />
+        </button>
       </div>
     </header>
 
@@ -312,7 +351,7 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
               全部
             </button>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div class="desktop-tasks-meta">
             <button
               type="button"
               class="mini-action-btn"
@@ -327,7 +366,7 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
           </div>
         </div>
 
-        <div class="task-search-row">
+        <div class="task-search-row" :class="{ 'mobile-search-visible': mobileSearchOpen || !!taskKeyword.trim() }">
           <input
             v-model="taskKeyword"
             type="search"
@@ -837,6 +876,75 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
           <p v-else class="history-empty">尚未记录有效专注时长，点击上方“开始计时”体验。</p>
         </section>
       </aside>
+    </div>
+
+    <!-- 移动端底部「新建待办」弹层（由右上角 + 图标唤起，不再常驻占屏） -->
+    <div
+      v-if="mobileAddSheetOpen"
+      class="mobile-sheet-overlay mobile-add-task-sheet"
+      @click.self="mobileAddSheetOpen = false"
+    >
+      <form class="mobile-sheet-panel" @submit.prevent="submitTask">
+        <div class="mobile-sheet-grabber" />
+        <div class="mobile-sheet-header">
+          <h3>新建待办</h3>
+          <button type="button" class="sheet-close-btn" aria-label="关闭" @click="mobileAddSheetOpen = false">
+            <ZhIcon name="close" :size="16" />
+          </button>
+        </div>
+
+        <div class="qpo-field">
+          <span class="qpo-label">任务内容</span>
+          <input
+            v-model="newTaskText"
+            type="text"
+            class="zh-input"
+            placeholder="输入要推进的行动项…"
+          />
+        </div>
+
+        <div class="qpo-field">
+          <span class="qpo-label">优先级</span>
+          <div class="qpo-prio-row">
+            <button
+              v-for="p in (['普通', '重要', '紧急'] as const)"
+              :key="`add-${p}`"
+              type="button"
+              class="zh-filter-chip"
+              :class="{ active: newTaskPriority === p }"
+              @click="newTaskPriority = p"
+            >
+              {{ p }}
+            </button>
+          </div>
+        </div>
+
+        <div class="qpo-field">
+          <span class="qpo-label">截止日期</span>
+          <ZhDatePicker v-model="newTaskDueDate" size="sm" placeholder="不限日期" min-width="100%" />
+        </div>
+
+        <div class="qpo-field">
+          <span class="qpo-label">计划专注时长</span>
+          <div class="qpo-min-row">
+            <input
+              v-model.number="newTaskPlannedMin"
+              type="number"
+              min="5"
+              max="240"
+              class="zh-input quick-min"
+              placeholder="25"
+              aria-label="计划耗时"
+            />
+            <span class="qpo-unit">分钟</span>
+          </div>
+        </div>
+
+        <div class="mobile-sheet-footer">
+          <button type="button" class="zh-btn-soft" @click="mobileAddSheetOpen = false">取消</button>
+          <button type="submit" class="zh-btn-primary" :disabled="!newTaskText.trim()">添加待办</button>
+        </div>
+      </form>
     </div>
   </div>
 </template>
@@ -1657,11 +1765,47 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
   grid-column: 1 / -1;
 }
 
+.desktop-tasks-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-only-rate,
+.mobile-focus-header-actions,
+.mobile-add-task-sheet {
+  display: none;
+}
+
 .mobile-focus-strip {
   display: none;
 }
 
 @media (max-width: 768px) {
+  .mobile-only-rate {
+    display: block;
+  }
+  .mobile-focus-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mobile-add-trigger {
+    width: 44px;
+    height: 44px;
+    padding: 0 !important;
+    justify-content: center;
+  }
+  .mobile-add-task-sheet {
+    display: flex;
+  }
+  .desktop-tasks-meta,
+  .quick-add-wrap {
+    display: none !important;
+  }
+  .task-search-row:not(.mobile-search-visible) {
+    display: none !important;
+  }
   .quick-plan-sheet-wrap {
     position: fixed;
     inset: 0;
