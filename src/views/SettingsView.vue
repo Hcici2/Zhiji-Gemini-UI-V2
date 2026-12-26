@@ -1142,6 +1142,28 @@ async function handleResetDemo() {
   }
 }
 
+@media (max-width: 768px) {
+  .ios-stepper {
+    padding: var(--m-sp-4, 4px);
+    gap: var(--m-sp-4, 4px);
+  }
+  .ios-stepper button {
+    width: var(--m-size-32, 32px);
+    height: var(--m-size-32, 32px);
+  }
+  .setting-inline-btn,
+  .setting-danger-pill {
+    padding: 0 var(--m-sp-16, 16px);
+  }
+  .setting-row {
+    padding: var(--m-sp-12, 12px) var(--m-sp-16, 16px);
+    gap: var(--m-sp-12, 12px);
+  }
+  .settings-section-label {
+    margin-left: var(--m-sp-16, 16px);
+  }
+}
+
 @media (max-width: 640px) {
   .pref-inline-row,
   .select-row,

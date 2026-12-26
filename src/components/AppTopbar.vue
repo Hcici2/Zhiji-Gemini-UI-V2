@@ -448,14 +448,14 @@ function handleMobileBack() {
   .mobile-menu-btn {
     display: none;
   }
-  /* iOS 26 Liquid Glass 返回胶囊 */
+  /* iOS 26 Liquid Glass 返回胶囊（40px 高度档位 + 4/8px 间距） */
   .mobile-back-btn {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    height: 36px;
-    padding: 0 12px 0 6px;
-    border-radius: 999px;
+    gap: var(--m-sp-4, 4px);
+    height: var(--m-size-40, 40px);
+    padding: 0 var(--m-sp-12, 12px) 0 var(--m-sp-8, 8px);
+    border-radius: var(--m-r-pill, 999px);
     border: 0.5px solid var(--ios-glass-edge);
     background: var(--ios-glass-pill);
     box-shadow: 0 2px 10px -2px rgba(15, 32, 21, 0.08), inset 0 1px 0 var(--ios-glass-rim);
@@ -477,11 +477,11 @@ function handleMobileBack() {
     font-weight: 650;
     letter-spacing: -0.02em;
   }
-  /* iOS 26 双联液态玻璃操作胶囊（搜索 + 主题） */
+  /* iOS 26 双联液态玻璃操作胶囊（4px 内边距 + 32px 图标容器） */
   .ios-glass-action-group {
-    gap: 2px;
-    padding: 2px 4px;
-    border-radius: 999px;
+    gap: var(--m-sp-4, 4px);
+    padding: var(--m-sp-4, 4px);
+    border-radius: var(--m-r-pill, 999px);
     border: 0.5px solid var(--ios-glass-edge);
     background: var(--ios-glass-pill);
     box-shadow: 0 2px 10px -2px rgba(15, 32, 21, 0.08), inset 0 1px 0 var(--ios-glass-rim);
@@ -492,10 +492,11 @@ function handleMobileBack() {
     background: transparent;
     box-shadow: none;
     color: var(--zh-accent);
-    width: 34px;
-    height: 32px;
-    min-width: 34px;
-    border-radius: 999px;
+    width: var(--m-size-32, 32px);
+    height: var(--m-size-32, 32px);
+    min-width: var(--m-size-32, 32px);
+    min-height: var(--m-size-32, 32px);
+    border-radius: var(--m-r-pill, 999px);
   }
 }
 

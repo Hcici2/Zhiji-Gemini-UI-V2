@@ -1133,27 +1133,28 @@ function handleKeydown(e: KeyboardEvent) {
 
 @media (max-width: 768px) {
   .editor-modal {
-    border-radius: 16px;
+    border-radius: var(--m-r-20, 20px);
   }
   .modal-head {
-    padding: 16px 16px 12px;
+    padding: var(--m-sp-16, 16px) var(--m-sp-16, 16px) var(--m-sp-12, 12px);
   }
   .editor-back-btn {
     display: none;
   }
   .modal-body {
-    padding: 16px 16px 24px;
+    padding: var(--m-sp-16, 16px) var(--m-sp-16, 16px) var(--m-sp-24, 24px);
     overflow: visible;
   }
   .modal-foot {
     position: fixed;
-    left: 14px;
-    right: 14px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: var(--m-sp-16, 16px);
+    right: var(--m-sp-16, 16px);
+    bottom: calc(var(--m-sp-12, 12px) + env(safe-area-inset-bottom, 0px));
     z-index: 40;
-    padding: 8px 10px;
+    padding: var(--m-sp-8, 8px);
+    gap: var(--m-sp-8, 8px);
     border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.1));
-    border-radius: 28px;
+    border-radius: var(--m-r-32, 32px);
     background: var(--ios-glass-surface, rgba(252, 254, 252, 0.88));
     box-shadow: var(--ios-glass-shadow, 0 12px 32px -6px rgba(15, 32, 21, 0.18)),
       inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.88));
@@ -1162,7 +1163,7 @@ function handleKeydown(e: KeyboardEvent) {
   }
   .modal-foot button {
     flex: 1;
-    min-height: 44px;
+    min-height: var(--m-touch, 44px);
     justify-content: center;
   }
   .score-row {

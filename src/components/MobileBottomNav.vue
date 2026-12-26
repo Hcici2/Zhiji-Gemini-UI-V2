@@ -174,18 +174,18 @@ function openNewReview() {
     display: block;
   }
 
-  /* iOS 26 标志性悬浮 Liquid Glass 液态玻璃底栏坞 */
+  /* iOS 26 悬浮 Liquid Glass 液态玻璃底栏坞（外 32px - 内边距 4px = 内胶囊 28px，严格同心） */
   .mobile-bottom-bar {
     position: fixed;
-    left: 14px;
-    right: 14px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: var(--m-sp-16, 16px);
+    right: var(--m-sp-16, 16px);
+    bottom: calc(var(--m-sp-12, 12px) + env(safe-area-inset-bottom, 0px));
     z-index: 25;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 2px;
-    padding: 5px;
-    border-radius: 32px;
+    gap: var(--m-sp-4, 4px);
+    padding: var(--m-sp-4, 4px);
+    border-radius: var(--m-r-32, 32px);
     background: var(--ios-glass-surface, rgba(252, 254, 252, 0.74));
     border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.09));
     box-shadow: var(--ios-glass-shadow, 0 10px 30px -6px rgba(15, 32, 21, 0.14)),
@@ -195,7 +195,7 @@ function openNewReview() {
   }
 
   .mobile-tab-btn {
-    min-height: 50px;
+    min-height: var(--m-size-48, 48px);
     border: none;
     background: transparent;
     color: var(--zh-muted);
@@ -207,7 +207,7 @@ function openNewReview() {
     font-size: 10.5px;
     font-weight: 500;
     letter-spacing: 0.01em;
-    border-radius: 26px;
+    border-radius: calc(var(--m-r-32, 32px) - var(--m-sp-4, 4px));
     transition: color 180ms ease, background-color 220ms var(--ios-spring-snappy),
       transform 180ms var(--ios-spring-bounce);
   }
@@ -226,15 +226,15 @@ function openNewReview() {
     transform: scale(1.06);
   }
 
-  /* 配套悬浮液态镜面 + 速记球 */
+  /* 配套悬浮液态镜面 + 速记球（48px 档位，距底栏严格 16px） */
   .mobile-fab {
     position: fixed;
-    right: 18px;
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    right: var(--m-sp-16, 16px);
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
     z-index: 26;
-    width: 52px;
-    height: 52px;
-    border-radius: 999px;
+    width: var(--m-size-48, 48px);
+    height: var(--m-size-48, 48px);
+    border-radius: var(--m-r-pill, 999px);
     border: 0.5px solid rgba(255, 255, 255, 0.35);
     background: linear-gradient(145deg, var(--zh-accent), var(--zh-accent-deep, #1f5c37));
     color: #fff;
@@ -258,46 +258,47 @@ function openNewReview() {
     align-items: flex-end;
   }
 
+  /* 外圆角 28px + 内边距 16px → 内部输入/按钮 12px 严格同心 */
   .mobile-sheet-card {
     width: 100%;
-    padding: 10px 18px calc(78px + env(safe-area-inset-bottom, 0px));
-    border-radius: 22px 22px 0 0;
+    padding: var(--m-sp-12, 12px) var(--m-sp-16, 16px) calc(80px + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--m-r-28, 28px) var(--m-r-28, 28px) 0 0;
     background: var(--zh-popover-bg, var(--zh-panel));
     border-top: 1px solid var(--zh-border);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--m-sp-12, 12px);
   }
 
   .sheet-handle {
-    width: 36px;
-    height: 4px;
-    border-radius: 999px;
+    width: var(--m-size-40, 40px);
+    height: var(--m-sp-4, 4px);
+    border-radius: var(--m-r-pill, 999px);
     background: var(--zh-border-strong, var(--zh-border));
-    margin: 0 auto 2px;
+    margin: 0 auto;
   }
 
   .sheet-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--m-sp-8, 8px);
   }
 
   .sheet-head h3 {
     margin: 0;
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 700;
     color: var(--zh-ink);
   }
 
   .sheet-close-btn {
-    width: 34px;
-    height: 34px;
-    border-radius: 999px;
-    border: 1px solid var(--zh-border);
+    width: var(--m-size-40, 40px);
+    height: var(--m-size-40, 40px);
+    border-radius: var(--m-r-pill, 999px);
+    border: none;
     background: var(--zh-field);
     color: var(--zh-muted);
     display: inline-flex;
@@ -307,24 +308,24 @@ function openNewReview() {
 
   .quick-row {
     display: flex;
-    gap: 8px;
+    gap: var(--m-sp-8, 8px);
     align-items: center;
   }
 
   .quick-input {
     flex: 1;
-    min-height: 44px;
-    font-size: 14px;
+    min-height: var(--m-touch, 44px);
+    font-size: 16px;
   }
 
   .quick-go {
-    min-height: 44px;
-    padding: 0 16px;
+    min-height: var(--m-touch, 44px);
+    padding: 0 var(--m-sp-16, 16px);
     flex-shrink: 0;
   }
 
   .sheet-full-btn {
-    min-height: 44px;
+    min-height: var(--m-touch, 44px);
     width: 100%;
     justify-content: center;
   }

@@ -166,23 +166,23 @@ function openPage(page: NavPage) {
 .page-mine {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--m-sp-16, 16px);
 }
 
 .profile-card {
   width: 100%;
   text-align: left;
-  padding: 18px 16px;
+  padding: var(--m-sp-16, 16px);
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--m-sp-12, 12px);
   cursor: pointer;
 }
 
 .profile-avatar {
-  width: 50px;
-  height: 50px;
-  border-radius: 16px;
+  width: var(--m-size-48, 48px);
+  height: var(--m-size-48, 48px);
+  border-radius: var(--m-r-12, 12px);
   background: var(--zh-accent);
   color: #fff;
   font-size: 20px;
@@ -197,13 +197,13 @@ function openPage(page: NavPage) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--m-sp-4, 4px);
 }
 
 .profile-name-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--m-sp-8, 8px);
   flex-wrap: wrap;
 }
 
@@ -222,7 +222,7 @@ function openPage(page: NavPage) {
 }
 
 .stats-strip {
-  padding: 12px 6px;
+  padding: var(--m-sp-12, 12px) var(--m-sp-8, 8px);
   display: grid;
   grid-template-columns: 1fr 1px 1fr 1px 1fr;
   align-items: center;
@@ -231,11 +231,11 @@ function openPage(page: NavPage) {
 .stat-cell {
   border: none;
   background: transparent;
-  padding: 6px 4px;
+  padding: var(--m-sp-8, 8px) var(--m-sp-4, 4px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: var(--m-sp-4, 4px);
   cursor: pointer;
 }
 
@@ -252,18 +252,18 @@ function openPage(page: NavPage) {
 
 .stat-divider {
   width: 1px;
-  height: 26px;
+  height: var(--m-size-24, 24px);
   background: var(--zh-border);
 }
 
 .mine-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--m-sp-8, 8px);
 }
 
 .group-label {
-  margin: 0 0 0 14px;
+  margin: 0 0 0 var(--m-sp-16, 16px);
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -271,30 +271,30 @@ function openPage(page: NavPage) {
 }
 
 .list-card {
-  padding: 2px 0;
+  padding: var(--m-sp-4, 4px) 0;
   overflow: hidden;
 }
 
 .mine-row {
   position: relative;
   width: 100%;
-  min-height: 50px;
-  padding: 10px 16px;
+  min-height: 52px;
+  padding: var(--m-sp-12, 12px) var(--m-sp-16, 16px);
   border: none;
   background: transparent;
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: var(--m-sp-12, 12px);
   text-align: left;
   cursor: pointer;
   transition: background 120ms ease;
 }
 
-/* Apple SwiftUI InsetGrouped 经典缩进式发丝分割线（从文字左侧对齐，不穿透图标） */
+/* Apple SwiftUI InsetGrouped 缩进分割线（16px 左内边距 + 32px 图标 + 12px 间距 = 60px 精准对齐文字左基线） */
 .mine-row:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: 61px;
+  left: 60px;
   right: 0;
   bottom: 0;
   height: 0.5px;
@@ -306,9 +306,9 @@ function openPage(page: NavPage) {
 }
 
 .row-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: var(--m-size-32, 32px);
+  height: var(--m-size-32, 32px);
+  border-radius: var(--m-r-8, 8px);
   background: var(--zh-accent-soft);
   color: var(--zh-accent);
   display: grid;

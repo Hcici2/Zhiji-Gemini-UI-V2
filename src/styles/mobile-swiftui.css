@@ -27,6 +27,33 @@
     --ios-spring-sheet: cubic-bezier(0.32, 0.72, 0, 1);
     --ios-spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
     --ios-spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* 结构设计变量（仅作用于 <= 768px 移动端） */
+    /* 1. 尺寸档位（视觉容器 16/24/32/40/48 + 独立 44px 触控安全线） */
+    --m-size-16: 16px;
+    --m-size-24: 24px;
+    --m-size-32: 32px;
+    --m-size-40: 40px;
+    --m-size-48: 48px;
+    --m-touch: 44px;
+
+    /* 2. 间距档位（严格 4 / 8 的倍数） */
+    --m-sp-4: 4px;
+    --m-sp-8: 8px;
+    --m-sp-12: 12px;
+    --m-sp-16: 16px;
+    --m-sp-20: 20px;
+    --m-sp-24: 24px;
+
+    /* 3. 圆角档位（支持同心计算：内圆角 = max(0, 外圆角 - 内边距)） */
+    --m-r-8: 8px;
+    --m-r-12: 12px;
+    --m-r-16: 16px;
+    --m-r-20: 20px;
+    --m-r-24: 24px;
+    --m-r-28: 28px;
+    --m-r-32: 32px;
+    --m-r-pill: 999px;
   }
 
   :root[data-theme='dark'] {
@@ -55,44 +82,61 @@
     overscroll-behavior-y: contain;
   }
 
-  /* 1. 全站移动端工作区留白（为底部悬浮 Liquid Glass Dock 预留充足呼吸空间） */
+  /* 1. 全站移动端工作区留白（严格 4/8 倍数，统一 16px 左对齐基准线） */
   .zhiji-workspace {
-    padding-bottom: calc(106px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .workspace-inner {
-    padding: 14px 16px 28px !important;
+    padding: var(--m-sp-16) var(--m-sp-16) var(--m-sp-24) !important;
   }
 
-  /* 2. iOS Large Title 排版层级（全站 14 页统一） */
+  /* 全站页面顶层纵向容器统一等距 16px，同级元素共用 16px 左对齐线 */
+  .page-home,
+  .page-kb,
+  .page-library,
+  .page-focus,
+  .page-att,
+  .page-bookmarks,
+  .page-analytics,
+  .page-trash,
+  .page-account,
+  .page-settings,
+  .page-note-detail,
+  .page-detail,
+  .mobile-mine-page {
+    gap: var(--m-sp-16) !important;
+  }
+
+  /* 2. iOS Large Title 排版层级（全站 14 页统一左对齐与 8px 节奏） */
   .page-header {
-    gap: 10px !important;
-    margin-bottom: 6px !important;
+    gap: var(--m-sp-8) !important;
+    margin-bottom: 0 !important;
   }
 
   .page-title {
-    font-size: 30px !important;
+    font-size: 28px !important;
     font-weight: 700 !important;
     letter-spacing: -0.03em !important;
-    line-height: 1.15 !important;
+    line-height: 1.2 !important;
   }
 
   .page-subtitle {
     font-size: 13px !important;
     line-height: 1.45 !important;
     color: var(--zh-muted) !important;
-    margin-top: 4px !important;
+    margin-top: var(--m-sp-4) !important;
   }
 
-  /* 3. iOS Concentric Rounded Cards（同心圆角 20px + 极微高光边，零厚重边框） */
+  /* 3. iOS Concentric Rounded Cards（外圆角 20px，大留白卡片内子块统一 12px 档位） */
   .zh-card {
-    border-radius: 20px !important;
+    border-radius: var(--m-r-20) !important;
     border: 0.5px solid var(--zh-border) !important;
     background: var(--zh-panel) !important;
     box-shadow: var(--zh-shadow-sm), inset 0 0.5px 0 var(--ios-glass-rim) !important;
   }
 
-  /* 卡片内次级子区块采用同心小圆角（14px） */
+  /* 卡片内子区块统一 12px 圆角档位（如外 20px - 内边距 8px = 12px 同心） */
   .fact-item,
   .device-row,
   .hist-row,
@@ -101,8 +145,33 @@
   .correction-form,
   .cloud-auth-box,
   .tpl-chip,
-  .ws-card {
-    border-radius: 14px !important;
+  .ws-card,
+  .rel-row,
+  .ver-item,
+  .compare-col {
+    border-radius: var(--m-r-12) !important;
+  }
+
+  /* 3b. 对齐规则 4：多行列表项前缀图标/勾选框对齐「文字首行垂直中心」，杜绝折行漂移 */
+  .task-row,
+  .detail-action-row,
+  .task-mini-row,
+  .rel-link,
+  .resume-left,
+  .today-task-row,
+  .action-item-row,
+  .linked-note-item {
+    align-items: flex-start !important;
+  }
+
+  .task-row .task-box,
+  .detail-action-row .action-box,
+  .task-mini-row input[type='checkbox'],
+  .rel-link :deep(svg),
+  .resume-left :deep(svg),
+  .linked-note-item :deep(svg) {
+    margin-top: 3px;
+    flex-shrink: 0;
   }
 
   /* 4. iOS 弹簧触觉反馈（所有按钮、卡片、胶囊、列表行统一响应） */
@@ -136,17 +205,18 @@
     transform: scale(0.985);
   }
 
-  /* 5. iOS 胶囊化按钮体系（iOS 26 标志性圆润胶囊主按钮 · 严格 44px 触控热区） */
+  /* 5. iOS 胶囊化按钮体系（严格 44px 触控热区 + 16px 水平内边距） */
   .zh-btn-primary,
   .zh-btn-soft,
   .zh-btn-danger,
   .zh-btn-ghost {
-    min-height: 44px !important;
-    border-radius: 999px !important;
+    min-height: var(--m-touch) !important;
+    border-radius: var(--m-r-pill) !important;
     font-weight: 600 !important;
     letter-spacing: -0.01em;
-    padding-left: 16px !important;
-    padding-right: 16px !important;
+    padding-left: var(--m-sp-16) !important;
+    padding-right: var(--m-sp-16) !important;
+    gap: var(--m-sp-8);
   }
 
   .zh-btn-primary {
@@ -158,33 +228,33 @@
     background: var(--zh-field) !important;
   }
 
-  /* 5b. 图标按钮与次级操作统一保证 >= 44x44px 触控热区（防误触，绝不覆盖 display:none 显隐规则） */
+  /* 5b. 图标按钮与次级操作统一保证 >= 44x44px 触控热区（绝不覆盖 display:none 显隐规则） */
   .zh-icon-btn,
   .sm-icon,
   .icon-del,
   .pin-btn,
   .sheet-close-btn,
   .dp-step {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--m-touch);
+    min-height: var(--m-touch);
   }
 
   .sm-btn,
   .setting-inline-btn,
   .setting-danger-pill {
-    min-height: 40px !important;
+    min-height: var(--m-size-40) !important;
   }
 
   .pill-x,
   .clear-inline-btn {
-    min-width: 28px;
-    min-height: 28px;
+    min-width: var(--m-size-24);
+    min-height: var(--m-size-24);
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
-  /* 6. iOS 无框柔和输入框 & 全站输入框强制 >= 16px（彻底杜绝 iOS/WebView 聚焦自动放大） */
+  /* 6. iOS 无框柔和输入框 & 全站输入框强制 >= 16px（杜绝聚焦自动放大，12px 档位圆角） */
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden']),
   textarea,
   select {
@@ -196,8 +266,8 @@
   .search-wrap,
   .inline-search,
   .quick-add-form input {
-    min-height: 44px;
-    border-radius: 14px !important;
+    min-height: var(--m-touch);
+    border-radius: var(--m-r-12) !important;
     border: 1px solid transparent !important;
     background: var(--zh-field) !important;
     font-size: 16px !important;
@@ -217,18 +287,18 @@
     display: inline-flex !important;
   }
 
-  /* 6c. 全站统一的移动端底部大拇指操作栏与底部弹层样式 */
+  /* 6c. 全站统一的移动端底部大拇指操作栏与底部弹层（严格同心圆角 + 4/8 倍数间距） */
   .mobile-thumb-bar {
     position: fixed;
-    left: 14px;
-    right: 14px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: var(--m-sp-16);
+    right: var(--m-sp-16);
+    bottom: calc(var(--m-sp-12) + env(safe-area-inset-bottom, 0px));
     z-index: 40;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: 28px;
+    gap: var(--m-sp-8);
+    padding: var(--m-sp-8);
+    border-radius: var(--m-r-32);
     background: var(--ios-glass-surface, rgba(252, 254, 252, 0.86));
     border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.1));
     box-shadow: var(--ios-glass-shadow, 0 12px 32px -6px rgba(15, 32, 21, 0.18)),
@@ -254,18 +324,19 @@
     justify-content: center;
   }
 
+  /* 外圆角 28px + 内边距 16px → 内部操作项圆角 12px（严格同心 28 - 16 = 12） */
   .mobile-sheet-panel {
     width: 100%;
     max-height: 82vh;
     overflow-y: auto;
-    padding: 10px 18px calc(22px + env(safe-area-inset-bottom, 0px));
-    border-radius: 26px 26px 0 0;
+    padding: var(--m-sp-12) var(--m-sp-16) calc(var(--m-sp-24) + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--m-r-28) var(--m-r-28) 0 0;
     background: var(--zh-panel);
     border-top: 0.5px solid var(--ios-glass-edge);
     box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.22);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--m-sp-16);
     animation: iosSheetUp 220ms var(--ios-spring-sheet);
   }
 
@@ -281,11 +352,11 @@
   }
 
   .mobile-sheet-grabber {
-    width: 38px;
-    height: 4px;
-    border-radius: 999px;
+    width: var(--m-size-40);
+    height: var(--m-sp-4);
+    border-radius: var(--m-r-pill);
     background: var(--zh-border-strong, rgba(120, 134, 125, 0.35));
-    margin: 0 auto 2px;
+    margin: 0 auto;
     flex-shrink: 0;
   }
 
@@ -293,7 +364,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--m-sp-8);
   }
 
   .mobile-sheet-header h3 {
@@ -305,11 +376,11 @@
 
   .mobile-sheet-header .sheet-close-btn,
   .mobile-find-bar .sheet-close-btn {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-    border-radius: 999px;
+    width: var(--m-size-40);
+    height: var(--m-size-40);
+    min-width: var(--m-size-40);
+    min-height: var(--m-size-40);
+    border-radius: var(--m-r-pill);
     border: none;
     background: var(--zh-field);
     color: var(--zh-muted);
@@ -321,8 +392,8 @@
 
   .mobile-sheet-footer {
     display: flex;
-    gap: 10px;
-    padding-top: 8px;
+    gap: var(--m-sp-12);
+    padding-top: var(--m-sp-12);
     border-top: 0.5px solid var(--zh-divider);
   }
 
@@ -334,22 +405,22 @@
   .mobile-action-sheet-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--m-sp-8);
   }
 
   .mobile-action-sheet-item {
     width: 100%;
-    min-height: 48px;
-    padding: 0 14px;
+    min-height: var(--m-size-48);
+    padding: 0 var(--m-sp-16);
     border: none;
-    border-radius: 14px;
+    border-radius: var(--m-r-12);
     background: var(--zh-field);
     color: var(--zh-ink);
     font-size: 15px;
     font-weight: 500;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--m-sp-12);
     text-align: left;
   }
 
@@ -358,26 +429,26 @@
     background: rgba(220, 38, 38, 0.08);
   }
 
-  /* 7. iOS SegmentedControl（全站分段控制器统一白胶囊滑块） */
+  /* 7. iOS SegmentedControl（外圆角 999px + 内边距 4px + 严格 4px 间距） */
   .view-switcher,
   .timer-mode-switch,
   .cloud-auth-tabs {
-    padding: 3px !important;
-    border-radius: 999px !important;
+    padding: var(--m-sp-4) !important;
+    border-radius: var(--m-r-pill) !important;
     border: none !important;
     background: var(--zh-field) !important;
-    gap: 2px !important;
+    gap: var(--m-sp-4) !important;
   }
 
   .view-switcher button,
   .timer-mode-switch button,
   .cloud-auth-tabs .zh-chip {
     border: none !important;
-    border-radius: 999px !important;
+    border-radius: var(--m-r-pill) !important;
     background: transparent !important;
     color: var(--zh-ink-secondary) !important;
     font-weight: 500 !important;
-    min-height: 34px;
+    min-height: var(--m-size-32);
     transition: all 220ms var(--ios-spring-snappy) !important;
   }
 
@@ -390,14 +461,14 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 0.5px 1px rgba(0, 0, 0, 0.06) !important;
   }
 
-  /* 8. iOS 筛选胶囊与标签 */
+  /* 8. iOS 筛选胶囊与标签（统一 40px 高度档位 + 16px 内边距） */
   .zh-filter-chip,
   .date-chip {
     border: none !important;
     background: var(--zh-field) !important;
-    border-radius: 999px !important;
-    min-height: 36px !important;
-    padding: 0 14px !important;
+    border-radius: var(--m-r-pill) !important;
+    min-height: var(--m-size-40) !important;
+    padding: 0 var(--m-sp-16) !important;
     font-size: 13.5px !important;
     font-weight: 500 !important;
   }
@@ -481,27 +552,27 @@
     transform: translateX(20px);
   }
 
-  /* 11. iOS 26 弹窗、日历、下拉选单：26px 同心大圆角 + 苹果弹簧曲线 */
+  /* 11. iOS 26 弹窗、日历、下拉选单：28px/24px 档位圆角（与内边距严格同心） */
   .zh-confirm-card {
-    border-radius: 26px !important;
-    padding: 24px 22px 20px !important;
+    border-radius: var(--m-r-24) !important;
+    padding: var(--m-sp-24) var(--m-sp-20) var(--m-sp-20) !important;
     border: 0.5px solid var(--ios-glass-edge) !important;
     background: var(--zh-panel) !important;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28) !important;
   }
 
   .zh-dp-popover {
-    border-radius: 26px !important;
+    border-radius: var(--m-r-24) !important;
     border: 0.5px solid var(--ios-glass-edge) !important;
   }
 
   .zh-select-menu {
-    border-radius: 26px !important;
+    border-radius: var(--m-r-24) !important;
     border: 0.5px solid var(--ios-glass-edge) !important;
   }
 
   .cmd-dialog {
-    border-radius: 24px !important;
+    border-radius: var(--m-r-24) !important;
     border: 0.5px solid var(--ios-glass-edge) !important;
   }
 
@@ -567,5 +638,122 @@
   }
   .ios-tab-leave-to {
     opacity: 0;
+  }
+
+  /* ========================================================================
+     14. 全站 14 页手机端结构网格校准（4/8px 间距 + 统一样式档位 + 左对齐基线）
+     ======================================================================== */
+
+  /* 14a. 全站内容卡片统一 16px 内边距与 12px 内部纵向节奏（列表分组卡保留 0 上下紧贴） */
+  .hero-card,
+  .section-card,
+  .kb-card,
+  .review-card,
+  .list-row,
+  .timer-card,
+  .tasks-card,
+  .history-card,
+  .kpi-card,
+  .chart-card,
+  .heatmap-card,
+  .bm-card,
+  .preview-panel,
+  .trash-card,
+  .sync-card,
+  .main-canvas,
+  .side-card,
+  .reading-card,
+  .rail-card {
+    padding: var(--m-sp-16) !important;
+    gap: var(--m-sp-12);
+  }
+
+  /* 14b. 全站卡片网格、列表堆叠统一 12px 等距 */
+  .kb-cards-grid,
+  .cards-grid,
+  .list-stack,
+  .att-grid,
+  .bm-grid,
+  .kpi-grid,
+  .trash-list,
+  .detail-side,
+  .detail-rail,
+  .focus-layout,
+  .home-grid,
+  .analytics-grid {
+    gap: var(--m-sp-12) !important;
+  }
+
+  /* 14c. 顶栏操作区、切片标签条、搜索工具条统一 8px 等距 */
+  .header-actions,
+  .header-tools,
+  .slice-tabs,
+  .toolbar-right,
+  .active-filters-strip,
+  .att-active-chips,
+  .mobile-active-filter-chips,
+  .card-tags,
+  .kb-card-tags,
+  .tag-row {
+    gap: var(--m-sp-8) !important;
+  }
+
+  /* 14d. 同类图标容器统一归档为 32px / 40px（16/24/32/40 尺寸档位） */
+  .kpi-icon,
+  .bm-favicon,
+  .read-err-icon {
+    width: var(--m-size-40) !important;
+    height: var(--m-size-40) !important;
+    border-radius: var(--m-r-12) !important;
+    flex-shrink: 0;
+  }
+
+  .setting-row-icon,
+  .row-icon {
+    width: var(--m-size-32) !important;
+    height: var(--m-size-32) !important;
+    border-radius: var(--m-r-8) !important;
+    flex-shrink: 0;
+  }
+
+  /* 14e. 附件卡片内部对齐与 16px 统一内边距 */
+  .att-body {
+    padding: var(--m-sp-12) var(--m-sp-16) var(--m-sp-8) !important;
+    gap: var(--m-sp-8) !important;
+  }
+
+  .att-foot {
+    padding: var(--m-sp-8) var(--m-sp-16) var(--m-sp-12) !important;
+    gap: var(--m-sp-8) !important;
+  }
+
+  /* 14f. 卡片头部/底部与文本块左对齐基线统一 */
+  .card-top,
+  .kb-card-top,
+  .card-foot,
+  .kb-card-foot,
+  .meta-row,
+  .reading-meta {
+    gap: var(--m-sp-8) !important;
+  }
+
+  /* 14g. 紧凑提示条与批量操作条统一 12px 档位圆角 + 12px 16px 内边距 */
+  .resume-read-bar,
+  .batch-toolbar,
+  .batch-strip,
+  .suggest-bar,
+  .insight-callout {
+    border-radius: var(--m-r-12) !important;
+    padding: var(--m-sp-12) var(--m-sp-16) !important;
+    gap: var(--m-sp-8) !important;
+  }
+
+  /* 14h. 多行链接按钮严格左对齐（防止浏览器默认 button 居中破坏同级左对齐线） */
+  .source-link,
+  .task-source-btn,
+  .task-meta button,
+  .split-row,
+  .linked-note-item {
+    text-align: left !important;
   }
 }
