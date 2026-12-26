@@ -18,11 +18,6 @@ const showQuickPlanOpts = ref(false)
 const taskKeyword = ref('')
 const taskTab = ref<'pending' | 'overdue' | 'today' | 'nodate' | 'done' | 'all'>('pending')
 const presetMinutes = [15, 25, 45, 60]
-const priorityOptions = [
-  { value: '普通', label: '优先级：普通' },
-  { value: '重要', label: '优先级：重要' },
-  { value: '紧急', label: '优先级：紧急' }
-]
 const priorityShortOptions = ['普通', '重要', '紧急']
 const linkedNoteOptions = computed(() => [
   { value: '', label: '无关联笔记' },
@@ -370,10 +365,71 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
             </button>
             <button type="submit" class="zh-btn-primary">添加</button>
           </div>
-          <div v-if="showQuickPlanOpts" class="quick-plan-opts">
-            <ZhSelect v-model="newTaskPriority" :options="priorityOptions" size="sm" aria-label="优先级" min-width="128px" />
-            <ZhDatePicker v-model="newTaskDueDate" size="sm" placeholder="截止日期" min-width="136px" />
-            <input v-model.number="newTaskPlannedMin" type="number" min="5" max="240" class="zh-input quick-min" placeholder="预计分钟" aria-label="计划耗时" />
+          <!-- 移动端改为底部配置弹层，不再把 3 行输入框硬塞在列表上方 -->
+          <div
+            v-if="showQuickPlanOpts"
+            class="quick-plan-sheet-wrap"
+            @click.self="showQuickPlanOpts = false"
+          >
+            <div class="quick-plan-opts">
+              <div class="qpo-mobile-head">
+                <div class="mobile-sheet-grabber" />
+                <div class="mobile-sheet-header">
+                  <h3>新建待办选项</h3>
+                  <button type="button" class="sheet-close-btn" aria-label="关闭" @click="showQuickPlanOpts = false">
+                    <ZhIcon name="close" :size="16" />
+                  </button>
+                </div>
+              </div>
+
+              <div class="qpo-field">
+                <span class="qpo-label">优先级</span>
+                <div class="qpo-prio-row">
+                  <button
+                    v-for="p in (['普通', '重要', '紧急'] as const)"
+                    :key="p"
+                    type="button"
+                    class="zh-filter-chip"
+                    :class="{ active: newTaskPriority === p }"
+                    @click="newTaskPriority = p"
+                  >
+                    {{ p }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="qpo-field">
+                <span class="qpo-label">截止日期</span>
+                <ZhDatePicker v-model="newTaskDueDate" size="sm" placeholder="不限日期" min-width="100%" />
+              </div>
+
+              <div class="qpo-field">
+                <span class="qpo-label">计划专注时长</span>
+                <div class="qpo-min-row">
+                  <input
+                    v-model.number="newTaskPlannedMin"
+                    type="number"
+                    min="5"
+                    max="240"
+                    class="zh-input quick-min"
+                    placeholder="25"
+                    aria-label="计划耗时"
+                  />
+                  <span class="qpo-unit">分钟</span>
+                </div>
+              </div>
+
+              <div class="qpo-mobile-foot mobile-sheet-footer">
+                <button
+                  type="button"
+                  class="zh-btn-soft"
+                  @click="newTaskPriority = '普通'; newTaskDueDate = store.todayStr.value; newTaskPlannedMin = 25"
+                >
+                  重置默认
+                </button>
+                <button type="button" class="zh-btn-primary" @click="showQuickPlanOpts = false">完成</button>
+              </div>
+            </div>
           </div>
         </form>
 
@@ -707,20 +763,12 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
           <button
             v-if="store.isTimerActive.value && store.activeTimer.value.activeTaskId"
             type="button"
-            class="complete-task-link"
+            class="zh-btn-soft complete-task-btn"
             @click="store.finishTimerSession(true)"
           >
-            结束本次计时并同时标记任务已完成
+            <ZhIcon name="check" :size="14" />
+            <span>完成任务并结束</span>
           </button>
-
-          <details class="timer-boundary-note">
-            <summary>
-              <ZhIcon name="info" :size="12" /> 提醒与后台计时边界说明
-            </summary>
-            <p>
-              提醒受系统通知权限与运行状态影响，锁屏或关机期间无法保证准时响铃；返回前台后将按真实时间戳核对有效用时，并区分实际到期与事后补记。
-            </p>
-          </details>
         </section>
 
         <!-- 真实执行历史（精确到秒、含暂停/总跨度/计划差异/更正原因） -->
@@ -1553,6 +1601,54 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
   background: var(--zh-field);
 }
 
+.complete-task-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.qpo-mobile-head,
+.qpo-mobile-foot {
+  display: none;
+}
+
+.qpo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qpo-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--zh-muted);
+}
+
+.qpo-prio-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.qpo-prio-row > button {
+  justify-content: center;
+}
+
+.qpo-min-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qpo-min-row .quick-min {
+  flex: 1;
+}
+
+.qpo-unit {
+  font-size: 13px;
+  color: var(--zh-muted);
+  flex-shrink: 0;
+}
+
 .task-body-clickable {
   cursor: pointer;
 }
@@ -1566,6 +1662,35 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
 }
 
 @media (max-width: 768px) {
+  .quick-plan-sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(12, 20, 15, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .quick-plan-sheet-wrap .quick-plan-opts {
+    width: 100%;
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    border-radius: 28px 28px 0 0;
+    background: var(--zh-panel);
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.22);
+    display: flex !important;
+    flex-direction: column;
+    gap: 16px !important;
+  }
+  .qpo-mobile-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .qpo-mobile-foot {
+    display: flex !important;
+  }
   .mobile-focus-strip {
     display: flex;
     align-items: center;
