@@ -1024,12 +1024,21 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     grid-column: 1 / -1;
-    padding-bottom: 4px;
+    padding-bottom: 6px;
     border-bottom: 0.5px solid var(--zh-divider);
   }
 
+  .batch-dock-head > span {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
   .batch-dock-close {
+    width: auto !important;
+    min-width: auto !important;
+    flex: none !important;
     border: none;
     background: transparent;
     color: var(--zh-accent);
@@ -1037,6 +1046,7 @@
     font-weight: 600;
     padding: 4px 8px;
     min-height: 36px;
+    white-space: nowrap;
   }
 
   .mobile-bottom-batch-dock {
