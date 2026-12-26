@@ -202,54 +202,6 @@ function handleNav(id: NavPage) {
     </div>
   </aside>
 
-  <!-- 移动端独立底部触控导航栏（<= 768px 显示） -->
-  <nav class="mobile-bottom-nav" aria-label="移动端快捷导航">
-    <button
-      type="button"
-      class="mobile-tab"
-      :class="{ active: isPageActive('home') }"
-      @click="handleNav('home')"
-    >
-      <ZhIcon name="home" :size="19" />
-      <span>首页</span>
-    </button>
-    <button
-      type="button"
-      class="mobile-tab"
-      :class="{ active: isPageActive('knowledge') }"
-      @click="handleNav('knowledge')"
-    >
-      <ZhIcon name="library" :size="19" />
-      <span>知识库</span>
-    </button>
-    <button
-      type="button"
-      class="mobile-tab"
-      :class="{ active: isPageActive('reviews') }"
-      @click="handleNav('reviews')"
-    >
-      <ZhIcon name="calendar" :size="19" />
-      <span>复盘</span>
-    </button>
-    <button
-      type="button"
-      class="mobile-tab"
-      :class="{ active: isPageActive('focus') }"
-      @click="handleNav('focus')"
-    >
-      <ZhIcon name="check-square" :size="19" />
-      <span>专注</span>
-    </button>
-    <button
-      type="button"
-      class="mobile-tab"
-      :class="{ active: store.sidebarMobileOpen.value }"
-      @click="store.sidebarMobileOpen.value = true"
-    >
-      <ZhIcon name="more" :size="19" />
-      <span>更多</span>
-    </button>
-  </nav>
 </template>
 
 <style scoped>
@@ -580,10 +532,6 @@ function handleNav(id: NavPage) {
   display: none;
 }
 
-.mobile-bottom-nav {
-  display: none;
-}
-
 @media (max-width: 960px) {
   .zh-sidebar,
   .zh-sidebar.collapsed {
@@ -612,42 +560,4 @@ function handleNav(id: NavPage) {
   }
 }
 
-@media (max-width: 768px) {
-  .mobile-bottom-nav {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: calc(var(--zh-mobile-bar-height) + env(safe-area-inset-bottom, 0px));
-    padding: 6px 8px env(safe-area-inset-bottom, 0px);
-    background: var(--zh-panel);
-    border-top: 1px solid var(--zh-border);
-    box-shadow: 0 -6px 24px -10px rgba(20, 42, 28, 0.14);
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    align-items: center;
-    z-index: 22;
-  }
-
-  .mobile-tab {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    height: 48px;
-    border: none;
-    border-radius: 12px;
-    background: transparent;
-    color: var(--zh-muted);
-    font-size: 11px;
-    font-weight: 500;
-  }
-
-  .mobile-tab.active {
-    color: var(--zh-accent);
-    background: var(--zh-accent-soft);
-    font-weight: 600;
-  }
-}
 </style>

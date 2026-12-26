@@ -7,6 +7,7 @@ import ReviewEditorModal from './components/ReviewEditorModal.vue'
 import CommandSearchModal from './components/CommandSearchModal.vue'
 import ShortcutsHelpModal from './components/ShortcutsHelpModal.vue'
 import ZhConfirmDialog from './components/ZhConfirmDialog.vue'
+import MobileBottomNav from './components/MobileBottomNav.vue'
 import DashboardHome from './views/DashboardHome.vue'
 import ReviewLibrary from './views/ReviewLibrary.vue'
 import ReviewDetail from './views/ReviewDetail.vue'
@@ -27,6 +28,12 @@ import {
   sendSystemNotification,
   syncDesktopCloseToTray
 } from './services/native/desktopBridge'
+import {
+  cancelFocusEndNotification,
+  scheduleFocusEndNotification,
+  syncMobileStatusBar,
+  triggerHaptic
+} from './services/native/mobileBridge'
 
 const store = useZhijiStore()
 const { state: confirmState } = useConfirmDialogState()
@@ -91,9 +98,42 @@ watch(
 )
 
 watch(
+  () => store.preferences.value.theme,
+  theme => {
+    void syncMobileStatusBar(theme)
+  },
+  { immediate: true }
+)
+
+watch(
+  () => [
+    store.activeTimer.value.running,
+    store.activeTimer.value.mode,
+    store.activeTimer.value.targetMinutes,
+    store.activeTimer.value.accumulatedSec,
+    store.activeTimer.value.segmentStartedAt
+  ],
+  ([running, mode]) => {
+    if (running && mode === 'countdown') {
+      const remainingSec = Math.max(0, store.timerTargetSeconds.value - store.timerElapsedSeconds.value)
+      if (remainingSec > 2) {
+        void scheduleFocusEndNotification(
+          '知己专注倒计时已到点',
+          `任务「${store.activeTimer.value.activeTaskText || '专注时段'}」已达到目标时长`,
+          Date.now() + remainingSec * 1000
+        )
+      }
+    } else {
+      void cancelFocusEndNotification()
+    }
+  }
+)
+
+watch(
   () => store.isTimerDuePromptVisible.value,
   (due, prev) => {
     if (due && !prev) {
+      void triggerHaptic('success')
       void sendSystemNotification(
         '知己专注计时已完成',
         `任务「${store.activeTimer.value.activeTaskText || '专注时段'}」已达到目标时长，可选择结束记录或继续超时专注。`
@@ -152,6 +192,7 @@ onBeforeUnmount(() => {
     <CommandSearchModal />
     <ShortcutsHelpModal :open="shortcutsOpen" @close="shortcutsOpen = false" />
     <ZhConfirmDialog />
+    <MobileBottomNav />
 
     <!-- 全局轻提示 Toast -->
     <Transition name="toast-fade">

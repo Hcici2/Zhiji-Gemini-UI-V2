@@ -37,6 +37,10 @@
 - [x] 新增前端原生桌面桥接层 `src/services/native/desktopBridge.ts`，自动同步关闭托盘偏好、响应全局快捷键并在专注倒计时到点时触发操作系统原生通知。
 - [x] 新增 GitHub Actions 多平台自动化流水线 `.github/workflows/desktop-release.yml`（每次 Push 运行全栈 15 套自动化测试；打 `v*` 标签或手动触发自动云端编译 Windows `.exe` 与 macOS `.dmg` 桌面安装包）。
 
-## 4. 当前下一阶段：Phase 3（Capacitor 7 手机端 App 与双端互传）
-- **Phase 3**：Capacitor 7 手机端 App（iOS / Android 专属底部 5 Tab 导航、单手速记、系统剪藏、后台精准专注计时与本地通知、生物识别锁、电脑↔手机实时双向同步）。
-- **Phase 4**：生产安全加固、数据库自动备份脚本、监控与商店上架准备。
+## 4. 已完成阶段：Phase 3（Capacitor 7 手机端 App 与 PWA 移动端体验） ✅
+- [x] 开发移动端专属 `MobileBottomNav.vue`（底部 5 Tab 导航：首页 / 知识库 / 待办专注 / 复盘 / 我的 + 单手悬浮 `+` 速记抽屉 + 「我的」6 宫格功能聚合抽屉，适配 iOS Home Bar 安全区与 `44px+` 触控热区），清理 `AppSidebar.vue` 旧版重复底栏。
+- [x] 新增移动端原生桥接 `src/services/native/mobileBridge.ts`（Capacitor 7 触觉震动反馈 Haptics、锁屏/后台防冻结专注倒计时本地通知 `LocalNotifications`、深浅状态栏主题联动），并接入 `App.vue`。
+- [x] 新增 `capacitor.config.ts`（iOS / Android 原生打包配置）与 `public/manifest.webmanifest` + `public/icon-256.png`（PWA 主屏幕安装支持），通过 `390×844` 实机视口浏览器实测（0 报错、0 横向溢出）与全栈 15/15 自动化测试。
+
+## 5. 当前下一阶段：Phase 4（发布工程化、运维与上架收官）
+- **Phase 4**：生产部署与运维手册（Docker Compose 一键上线指南）、PostgreSQL/SQLite 自动备份与一键恢复脚本、安全加固与隐私政策模板、应用商店上架核对清单。

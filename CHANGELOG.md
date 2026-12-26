@@ -20,6 +20,7 @@
 - 完成 Phase 1 前后端真实联调：新增 `zhijiApiClient.ts`，将 `AccountSyncView` 切接真实云端认证/设备管理/双向增量同步/WebSocket 实时状态，并将 `SettingsView` 升级为真 WebCrypto `AES-256-GCM` 加密备份导出与解密合并恢复（标签 `v2.1.0-phase1-sync`）。
 - 新增全实体无感自动同步引擎 `autoSyncEngine.ts`（笔记/复盘/待办/专注/收藏 2 秒防抖自动 Push + WebSocket/断网恢复自动 Pull）与后端附件真文件 `SHA-256` 去重上传/受控下载接口（`/api/v1/attachments/upload` & `/:id`），全栈 15/15 自动化测试通过。
 - 完成 Phase 2 电脑端桌面软件工程（Tauri 2.0）：新增 `src-tauri/` 宿主（单实例锁、系统托盘、关闭保活计时器、全局快捷键 `Ctrl+Shift+Z` 呼出速记、森林绿 `.png/.ico` 图标）、前端 `desktopBridge.ts` 专注到点原生系统通知，以及 `.github/workflows/desktop-release.yml`（CI 全栈测试 + 云端自动打包 Windows `.exe` 与 macOS `.dmg`）。
+- 完成 Phase 3 手机端与 PWA 体验（标签 `v2.1.0-phase3-mobile`）：新增 `MobileBottomNav.vue`（底部 5 Tab + 单手 `+` 速记抽屉 + 「我的」6 宫格聚合抽屉）、`mobileBridge.ts`（Capacitor 7 Haptics 震动 / 后台本地定时通知 / 状态栏深浅联动）、`capacitor.config.ts` 与 `public/manifest.webmanifest`；通过 `390×844` 手机视口实测（0 报错、0 溢出）。
 
 ---
 
