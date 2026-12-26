@@ -192,27 +192,32 @@ watch(
   { deep: true }
 )
 
+function exitEditor() {
+  showCloseConfirm.value = false
+  store.editorDirty.value = false
+  store.editorModalOpen.value = false
+  if (store.activePage.value === 'review-editor') {
+    store.goBack()
+  }
+}
+
 function requestClose() {
   if (store.editorDirty.value) {
     showCloseConfirm.value = true
     return
   }
-  store.editorModalOpen.value = false
+  exitEditor()
 }
 
 function closeKeepDraft() {
   store.saveEditorDraft(buildCurrentDraft())
-  showCloseConfirm.value = false
-  store.editorDirty.value = false
-  store.editorModalOpen.value = false
   store.showToast('已保留草稿，下次打开可继续编辑', 'info')
+  exitEditor()
 }
 
 function closeDiscardChanges() {
   store.clearEditorDraft()
-  showCloseConfirm.value = false
-  store.editorDirty.value = false
-  store.editorModalOpen.value = false
+  exitEditor()
 }
 
 function applyTemplate(tpl: ReviewTemplate) {
@@ -478,16 +483,23 @@ function handleKeydown(e: KeyboardEvent) {
           </div>
         </div>
 
-        <!-- 未保存更改拦截确认条 -->
-        <div v-if="showCloseConfirm" class="unsaved-guard" role="alertdialog">
-          <div class="guard-text">
-            <strong>有尚未发布的修改</strong>
-            <span>你可以继续编辑、保留草稿稍后继续，或直接放弃本次未保存更改。</span>
-          </div>
-          <div class="guard-actions">
-            <button type="button" class="zh-btn-soft" @click="showCloseConfirm = false">继续编辑</button>
-            <button type="button" class="zh-btn-primary" @click="closeKeepDraft">保留草稿并关闭</button>
-            <button type="button" class="zh-btn-danger" @click="closeDiscardChanges">放弃更改</button>
+        <!-- 未保存更改拦截确认条（桌面端顶部内联，移动端自动升格为底部操作弹层，随时可见可点） -->
+        <div
+          v-if="showCloseConfirm"
+          class="unsaved-guard-wrap"
+          @click.self="showCloseConfirm = false"
+        >
+          <div class="unsaved-guard" role="alertdialog" aria-label="未保存修改确认">
+            <div class="mobile-only-guard-grabber" />
+            <div class="guard-text">
+              <strong>有尚未发布的修改</strong>
+              <span>你可以继续编辑、保留草稿稍后继续，或直接放弃本次未保存更改。</span>
+            </div>
+            <div class="guard-actions">
+              <button type="button" class="zh-btn-primary" @click="closeKeepDraft">保留草稿并关闭</button>
+              <button type="button" class="zh-btn-danger" @click="closeDiscardChanges">放弃更改</button>
+              <button type="button" class="zh-btn-soft" @click="showCloseConfirm = false">继续编辑</button>
+            </div>
           </div>
         </div>
 
@@ -1131,7 +1143,50 @@ function handleKeydown(e: KeyboardEvent) {
   gap: 10px;
 }
 
+.mobile-only-guard-grabber {
+  display: none;
+}
+
 @media (max-width: 768px) {
+  .unsaved-guard-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(12, 20, 15, 0.45);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .unsaved-guard {
+    width: 100%;
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    border-radius: 28px 28px 0 0;
+    border-bottom: none;
+    background: var(--zh-panel);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.24);
+  }
+  .mobile-only-guard-grabber {
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--zh-border-strong, rgba(120, 134, 125, 0.35));
+    margin: 0 auto;
+  }
+  .guard-actions {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .guard-actions button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
   .editor-modal {
     border-radius: var(--m-r-20, 20px);
   }
