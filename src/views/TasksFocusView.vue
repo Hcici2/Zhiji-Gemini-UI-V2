@@ -19,7 +19,6 @@ const showQuickPlanOpts = ref(false)
 const taskKeyword = ref('')
 const taskTab = ref<'pending' | 'overdue' | 'today' | 'nodate' | 'done' | 'all'>('pending')
 const presetMinutes = [15, 25, 45, 60]
-const priorityShortOptions = ['普通', '重要', '紧急']
 const linkedNoteOptions = computed(() => [
   { value: '', label: '无关联笔记' },
   ...store.knowledgeNotes.value.map(n => ({ value: n.id, label: store.getNoteDisplayTitle(n) }))
@@ -615,77 +614,111 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
               </div>
             </div>
 
-            <!-- 展开的任务计划与关联编辑区 -->
-            <div v-if="expandedTaskId === task.id" class="task-detail-drawer">
-              <label class="drawer-full-field">
-                <span>任务内容</span>
-                <input
-                  type="text"
-                  :value="task.text"
-                  class="zh-input sm-field"
-                  placeholder="修改待办标题…"
-                  @change="($event.target as HTMLInputElement).value.trim() && store.updateTask(task.id, task.sourceReviewId, { text: ($event.target as HTMLInputElement).value.trim() })"
-                />
-              </label>
-              <label>
-                <span>优先级</span>
-                <ZhSelect
-                  :model-value="task.priority ?? '普通'"
-                  :options="priorityShortOptions"
-                  size="sm"
-                  min-width="100%"
-                  @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { priority: val as TaskPriority })"
-                />
-              </label>
-              <label>
-                <span>截止日期</span>
-                <ZhDatePicker
-                  :model-value="task.dueDate ?? ''"
-                  size="sm"
-                  placeholder="无截止日"
-                  min-width="100%"
-                  @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { dueDate: val || undefined })"
-                />
-              </label>
-              <label>
-                <span>计划开始</span>
-                <input
-                  type="time"
-                  :value="task.plannedStart ?? ''"
-                  class="zh-input sm-field"
-                  @change="store.updateTask(task.id, task.sourceReviewId, { plannedStart: ($event.target as HTMLInputElement).value || undefined })"
-                />
-              </label>
-              <label>
-                <span>计划结束</span>
-                <input
-                  type="time"
-                  :value="task.plannedEnd ?? ''"
-                  class="zh-input sm-field"
-                  @change="store.updateTask(task.id, task.sourceReviewId, { plannedEnd: ($event.target as HTMLInputElement).value || undefined })"
-                />
-              </label>
-              <label>
-                <span>预计分钟</span>
-                <input
-                  type="number"
-                  min="5"
-                  max="300"
-                  :value="task.plannedMinutes ?? ''"
-                  class="zh-input sm-field"
-                  @change="store.updateTask(task.id, task.sourceReviewId, { plannedMinutes: Number(($event.target as HTMLInputElement).value) || undefined })"
-                />
-              </label>
-              <label>
-                <span>关联知识笔记</span>
-                <ZhSelect
-                  :model-value="task.linkedNoteId ?? ''"
-                  :options="linkedNoteOptions"
-                  size="sm"
-                  min-width="100%"
-                  @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { linkedNoteId: (val as string) || null })"
-                />
-              </label>
+            <!-- 展开的任务计划与关联编辑区（桌面端内联，移动端升格为 Things 3 风格 2 列分组底部弹层，点击空白自动收回） -->
+            <div
+              v-if="expandedTaskId === task.id"
+              class="task-edit-sheet-wrap"
+              @click.self="expandedTaskId = null"
+            >
+              <div class="task-detail-drawer">
+                <div class="td-mobile-head">
+                  <div class="mobile-sheet-grabber" />
+                  <div class="mobile-sheet-header">
+                    <h3>编辑待办</h3>
+                    <button type="button" class="sheet-close-btn" aria-label="关闭" @click="expandedTaskId = null">
+                      <ZhIcon name="close" :size="16" />
+                    </button>
+                  </div>
+                </div>
+
+                <label class="drawer-full-field">
+                  <span>任务内容</span>
+                  <textarea
+                    rows="2"
+                    :value="task.text"
+                    class="zh-input drawer-textarea"
+                    placeholder="修改待办标题…"
+                    @change="($event.target as HTMLTextAreaElement).value.trim() && store.updateTask(task.id, task.sourceReviewId, { text: ($event.target as HTMLTextAreaElement).value.trim() })"
+                  />
+                </label>
+
+                <div class="drawer-full-field td-prio-field">
+                  <span class="qpo-label">优先级</span>
+                  <div class="qpo-prio-row">
+                    <button
+                      v-for="p in (['普通', '重要', '紧急'] as const)"
+                      :key="`ed-${task.id}-${p}`"
+                      type="button"
+                      class="zh-filter-chip"
+                      :class="{ active: (task.priority ?? '普通') === p }"
+                      @click="store.updateTask(task.id, task.sourceReviewId, { priority: p })"
+                    >
+                      {{ p }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="td-pair-row">
+                  <label>
+                    <span>截止日期</span>
+                    <ZhDatePicker
+                      :model-value="task.dueDate ?? ''"
+                      size="sm"
+                      placeholder="无截止日"
+                      min-width="100%"
+                      @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { dueDate: val || undefined })"
+                    />
+                  </label>
+                  <label>
+                    <span>预计分钟</span>
+                    <input
+                      type="number"
+                      min="5"
+                      max="300"
+                      :value="task.plannedMinutes ?? ''"
+                      class="zh-input sm-field"
+                      placeholder="25"
+                      @change="store.updateTask(task.id, task.sourceReviewId, { plannedMinutes: Number(($event.target as HTMLInputElement).value) || undefined })"
+                    />
+                  </label>
+                </div>
+
+                <div class="td-pair-row">
+                  <label>
+                    <span>计划开始</span>
+                    <input
+                      type="time"
+                      :value="task.plannedStart ?? ''"
+                      class="zh-input sm-field td-time-input"
+                      @change="store.updateTask(task.id, task.sourceReviewId, { plannedStart: ($event.target as HTMLInputElement).value || undefined })"
+                    />
+                  </label>
+                  <label>
+                    <span>计划结束</span>
+                    <input
+                      type="time"
+                      :value="task.plannedEnd ?? ''"
+                      class="zh-input sm-field td-time-input"
+                      @change="store.updateTask(task.id, task.sourceReviewId, { plannedEnd: ($event.target as HTMLInputElement).value || undefined })"
+                    />
+                  </label>
+                </div>
+
+                <label class="drawer-full-field">
+                  <span>关联知识笔记</span>
+                  <ZhSelect
+                    :model-value="task.linkedNoteId ?? ''"
+                    :options="linkedNoteOptions"
+                    size="sm"
+                    min-width="100%"
+                    @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { linkedNoteId: (val as string) || null })"
+                  />
+                </label>
+
+                <div class="td-mobile-foot mobile-sheet-footer">
+                  <button type="button" class="zh-btn-primary" @click="expandedTaskId = null">完成</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1797,6 +1830,38 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
   flex-shrink: 0;
 }
 
+.td-mobile-head,
+.td-mobile-foot {
+  display: none;
+}
+
+.td-pair-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.td-prio-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drawer-textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: none;
+  font-family: inherit;
+}
+
+.td-time-input {
+  width: 100%;
+  padding: 0 12px !important;
+}
+
 .task-body-clickable {
   cursor: pointer;
 }
@@ -1822,6 +1887,49 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
 }
 
 @media (max-width: 768px) {
+  .task-edit-sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(12, 20, 15, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .task-edit-sheet-wrap .task-detail-drawer {
+    width: 100%;
+    max-height: 85vh;
+    overflow-y: auto;
+    margin: 0 !important;
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 28px 28px 0 0 !important;
+    background: var(--zh-panel) !important;
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.22);
+    display: flex !important;
+    flex-direction: column;
+    gap: 12px !important;
+    animation: iosSheetUp 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .td-mobile-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .td-mobile-foot {
+    display: flex !important;
+  }
+  .task-detail-drawer label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .task-detail-drawer .sm-field,
+  .task-detail-drawer .td-time-input {
+    min-height: 44px;
+    border-radius: 12px !important;
+  }
   .mobile-only-rate {
     display: block;
   }
