@@ -855,7 +855,7 @@
     padding-right: var(--m-sp-16) !important;
   }
 
-  /* 15b. 全站多胶囊筛选条统一单行横向平滑滚动，消灭参差不齐的 2-4 行折行 */
+  /* 15b. 全站多胶囊筛选条：右侧延伸至屏幕边缘平滑滚出，消灭文字被硬裁切 */
   .slice-tabs,
   .status-tabs,
   .tab-pills,
@@ -867,7 +867,9 @@
     display: flex !important;
     flex-wrap: nowrap !important;
     overflow-x: auto !important;
-    max-width: 100%;
+    max-width: calc(100% + 16px);
+    margin-right: -16px;
+    padding-right: 16px;
     gap: var(--m-sp-8) !important;
     padding-bottom: 2px;
     scrollbar-width: none;
@@ -956,5 +958,45 @@
   .att-foot,
   .bm-actions {
     align-items: center !important;
+  }
+
+  /* 15h. 顶栏标题与右侧按钮（如「成长数据 · 2026」与年份下拉、「网站与工具」与新增按钮）严格水平中线对齐 */
+  .page-header {
+    align-items: center !important;
+  }
+
+  /* 15i. 回收站多行政策提示条前缀图标对齐文字首行垂直中心 */
+  .policy-banner,
+  .trash-policy-bar {
+    align-items: flex-start !important;
+  }
+
+  .policy-banner :deep(svg),
+  .trash-policy-bar :deep(svg) {
+    margin-top: 3px;
+    flex-shrink: 0;
+  }
+
+  /* 15j. 设置中心右侧下拉选单统一等宽（160px），左右边缘垂直齐平 */
+  .setting-row .zh-select {
+    width: 160px !important;
+    min-width: 160px !important;
+    max-width: 160px !important;
+  }
+
+  /* 15k. 待办状态辅助条与任务卡底部 3 按钮严格等高水平居中对齐 */
+  .task-toolbar-sub,
+  .task-sub-meta,
+  .task-card-actions {
+    display: flex;
+    align-items: center !important;
+    gap: var(--m-sp-8) !important;
+  }
+
+  .task-card-actions > button {
+    min-height: 36px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
   }
 }
