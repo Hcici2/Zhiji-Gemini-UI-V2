@@ -198,8 +198,8 @@ function quickGoKnowledge() {
   position: sticky;
   top: 0;
   z-index: var(--zh-z-topbar);
-  height: var(--zh-topbar-height);
-  padding: 0 clamp(16px, 2.8vw, 36px);
+  min-height: calc(var(--zh-topbar-height) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) clamp(16px, 2.8vw, 36px) 0;
   background: var(--zh-topbar-bg);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--zh-divider);

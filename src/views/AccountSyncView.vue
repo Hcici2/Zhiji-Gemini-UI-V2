@@ -819,6 +819,24 @@ async function unbindLanDevice(scope: 'local-only' | 'both') {
 .cloud-server-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cloud-auth-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--zh-field); }
 .cloud-auth-tabs { display: flex; gap: 8px; }
+.cloud-auth-tabs .zh-chip {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--zh-border);
+  background: var(--zh-panel);
+  color: var(--zh-ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+.cloud-auth-tabs .zh-chip.active {
+  background: var(--zh-accent);
+  border-color: var(--zh-accent);
+  color: #fff;
+  font-weight: 600;
+}
 .cloud-auth-grid { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .cloud-connected-body { display: flex; flex-direction: column; gap: 10px; }
 

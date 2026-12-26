@@ -800,6 +800,7 @@ function bindTaskToFocus(id: string, text: string) {
 
 .quick-add-form input {
   flex: 1;
+  min-width: 0;
   height: 38px;
   padding: 0 14px;
   border-radius: 12px;
@@ -1490,7 +1491,30 @@ function bindTaskToFocus(id: string, text: string) {
 
 @media (max-width: 960px) {
   .focus-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tasks-card,
+  .timer-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .quick-add-form {
+    flex-wrap: wrap;
+  }
+  .quick-add-form input {
+    flex: 1 1 180px;
+  }
+  .task-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .task-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 4px;
   }
 }
 </style>

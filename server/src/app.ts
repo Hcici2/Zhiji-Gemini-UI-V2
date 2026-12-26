@@ -44,6 +44,8 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<{
       if (
         !origin ||
         config.corsOrigins.includes(origin) ||
+        origin === 'https://localhost' ||
+        origin === 'http://localhost' ||
         origin.startsWith('tauri://') ||
         origin.startsWith('capacitor://') ||
         origin.startsWith('https://tauri.localhost')
