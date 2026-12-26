@@ -63,4 +63,20 @@ defineProps<{
   flex-wrap: wrap;
   justify-content: center;
 }
+
+@media (max-width: 768px) {
+  .zh-empty-state {
+    padding: var(--m-sp-24, 24px) var(--m-sp-16, 16px);
+    gap: var(--m-sp-8, 8px);
+  }
+  .empty-badge {
+    width: var(--m-size-48, 48px);
+    height: var(--m-size-48, 48px);
+    border-radius: var(--m-r-12, 12px);
+    margin-bottom: var(--m-sp-4, 4px);
+  }
+  .empty-actions {
+    gap: var(--m-sp-8, 8px);
+  }
+}
 </style>

@@ -742,4 +742,33 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--zh-divider);
   margin: 12px 0;
 }
+
+@media (max-width: 768px) {
+  .rich-toolbar {
+    gap: var(--m-sp-8, 8px);
+  }
+  .tool-btn {
+    min-height: var(--m-size-40, 40px);
+    padding: 0 var(--m-sp-12, 12px);
+    font-size: 13px;
+  }
+  .find-replace-bar {
+    gap: var(--m-sp-8, 8px);
+  }
+  .sm-field {
+    min-width: 0;
+    min-height: var(--m-touch, 44px);
+    font-size: 16px;
+  }
+  .sm-btn {
+    min-height: var(--m-touch, 44px);
+    padding: 0 var(--m-sp-16, 16px);
+  }
+  .rich-canvas {
+    padding: var(--m-sp-16, 16px);
+    min-height: 260px;
+    font-size: 16px;
+    border-radius: var(--m-r-12, 12px);
+  }
+}
 </style>

@@ -251,17 +251,27 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 768px) {
+  .zh-select-trigger,
+  .zh-select.is-sm .zh-select-trigger {
+    min-height: var(--m-touch, 44px);
+    height: auto;
+    padding: 0 var(--m-sp-16, 16px);
+    border-radius: var(--m-r-12, 12px);
+    font-size: 15px;
+  }
+  /* 外圆角 24px - 内边距 8px = 内选项 16px（严格同心） */
   .zh-select-menu {
     position: fixed;
-    left: 14px;
-    right: 14px;
+    left: var(--m-sp-16, 16px);
+    right: var(--m-sp-16, 16px);
     top: auto;
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--m-sp-16, 16px) + env(safe-area-inset-bottom, 0px));
     min-width: 0;
     max-width: none;
     max-height: 55dvh;
-    padding: 10px;
-    border-radius: 18px;
+    padding: var(--m-sp-8, 8px);
+    gap: var(--m-sp-4, 4px);
+    border-radius: var(--m-r-24, 24px);
     background: var(--zh-panel);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -269,10 +279,10 @@ onBeforeUnmount(() => {
     box-shadow: 0 20px 56px rgba(10, 22, 15, 0.34), 0 0 0 100vmax rgba(15, 25, 19, 0.36);
   }
   .zh-select-option {
-    min-height: 44px;
-    padding: 10px 14px;
-    font-size: 14.5px;
-    border-radius: 12px;
+    min-height: var(--m-touch, 44px);
+    padding: var(--m-sp-8, 8px) var(--m-sp-16, 16px);
+    font-size: 15px;
+    border-radius: calc(var(--m-r-24, 24px) - var(--m-sp-8, 8px));
   }
   .zh-pop-enter-from,
   .zh-pop-leave-to {

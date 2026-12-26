@@ -110,4 +110,20 @@ const shortcuts = [
   color: var(--zh-muted);
   line-height: 1.55;
 }
+
+@media (max-width: 768px) {
+  .sc-card {
+    width: calc(100vw - 32px);
+    max-width: 100%;
+    padding: var(--m-sp-16, 16px);
+    border-radius: var(--m-r-24, 24px);
+    gap: var(--m-sp-8, 8px);
+  }
+  .sc-row {
+    min-height: var(--m-touch, 44px);
+    padding: var(--m-sp-8, 8px) var(--m-sp-16, 16px);
+    border-radius: var(--m-r-12, 12px);
+    gap: var(--m-sp-8, 8px);
+  }
+}
 </style>

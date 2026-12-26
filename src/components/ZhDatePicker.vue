@@ -393,6 +393,14 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 768px) {
+  .zh-dp-trigger,
+  .zh-dp.is-sm .zh-dp-trigger {
+    min-height: var(--m-touch, 44px);
+    height: auto;
+    padding: 0 var(--m-sp-16, 16px);
+    border-radius: var(--m-r-12, 12px);
+    font-size: 15px;
+  }
   .zh-dp-popover,
   .zh-dp-popover.align-right {
     position: fixed;
@@ -400,25 +408,32 @@ onBeforeUnmount(() => {
     top: 50%;
     right: auto;
     transform: translate(-50%, -50%);
-    width: min(332px, calc(100vw - 24px));
-    padding: 18px;
+    width: min(358px, calc(100vw - 32px));
+    padding: var(--m-sp-16, 16px);
+    gap: var(--m-sp-8, 8px);
+    border-radius: var(--m-r-24, 24px);
     background: var(--zh-panel);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     z-index: 1200;
     box-shadow: 0 24px 60px rgba(10, 22, 15, 0.36), 0 0 0 100vmax rgba(15, 25, 19, 0.38);
   }
+  .dp-grid {
+    gap: var(--m-sp-4, 4px);
+  }
   .dp-cell {
-    height: 38px;
-    font-size: 13.5px;
+    height: var(--m-size-40, 40px);
+    border-radius: var(--m-r-8, 8px);
+    font-size: 14px;
   }
   .dp-step {
-    width: 34px;
-    height: 34px;
+    width: var(--m-size-40, 40px);
+    height: var(--m-size-40, 40px);
   }
   .dp-foot-btn {
-    padding: 8px 14px;
-    font-size: 13.5px;
+    min-height: var(--m-size-40, 40px);
+    padding: 0 var(--m-sp-16, 16px);
+    font-size: 14px;
   }
   .zh-pop-enter-from,
   .zh-pop-leave-to {

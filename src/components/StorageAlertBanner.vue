@@ -68,4 +68,25 @@ const store = useZhijiStore()
   border-color: var(--zh-danger);
   color: #ffffff;
 }
+
+@media (max-width: 768px) {
+  .storage-alert {
+    margin-bottom: var(--m-sp-16, 16px);
+    padding: var(--m-sp-16, 16px);
+    border-radius: var(--m-r-16, 16px);
+    gap: var(--m-sp-8, 8px);
+  }
+  .alert-left {
+    align-items: flex-start;
+    gap: var(--m-sp-8, 8px);
+  }
+  .alert-icon {
+    margin-top: 2px;
+  }
+  .alert-btn {
+    min-height: var(--m-touch, 44px);
+    padding: 0 var(--m-sp-16, 16px);
+    font-size: 13.5px;
+  }
+}
 </style>

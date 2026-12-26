@@ -360,4 +360,26 @@ function handleEsc(e: KeyboardEvent) {
   font-size: 13px;
   color: var(--zh-muted);
 }
+
+@media (max-width: 768px) {
+  .cmd-dialog {
+    width: calc(100vw - 32px);
+    max-width: 100%;
+    border-radius: var(--m-r-24, 24px);
+  }
+  .cmd-results {
+    padding: var(--m-sp-8, 8px) var(--m-sp-16, 16px) var(--m-sp-16, 16px);
+    gap: var(--m-sp-4, 4px);
+  }
+  .cmd-row {
+    min-height: var(--m-touch, 44px);
+    padding: var(--m-sp-8, 8px) var(--m-sp-12, 12px);
+    border-radius: var(--m-r-12, 12px);
+    gap: var(--m-sp-8, 8px);
+  }
+  .quick-pill {
+    min-height: var(--m-size-40, 40px);
+    padding: 0 var(--m-sp-16, 16px);
+  }
+}
 </style>
