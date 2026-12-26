@@ -1775,13 +1775,15 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
 .precision-dial {
   position: relative;
   z-index: 1;
-  width: 204px;
-  height: 204px;
+  width: 100%;
+  height: 100%;
   display: block;
 }
 
 .timer-center {
   z-index: 2;
+  text-align: center;
+  pointer-events: none;
 }
 
 .dial-arc {

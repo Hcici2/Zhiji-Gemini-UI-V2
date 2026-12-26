@@ -334,6 +334,67 @@
     display: flex;
     align-items: flex-end;
     justify-content: center;
+    overscroll-behavior: contain;
+    touch-action: none;
+  }
+
+  /* 全站底部弹窗/遮罩打开时锁定底层页面滚动，防止鼠标滚轮或手指滑动穿透带动背景页面 */
+  html:has(
+    .mobile-sheet-overlay,
+    .mobile-sheet-backdrop,
+    .timer-sheet-wrap.is-mobile-open,
+    .task-edit-sheet-wrap,
+    .quick-plan-sheet-wrap,
+    .bm-form-sheet-wrap,
+    .kb-filter-sheet-wrap,
+    .kb-mgr-sheet-wrap,
+    .cmd-overlay,
+    .sc-overlay,
+    .lock-overlay
+  ),
+  body:has(
+    .mobile-sheet-overlay,
+    .mobile-sheet-backdrop,
+    .timer-sheet-wrap.is-mobile-open,
+    .task-edit-sheet-wrap,
+    .quick-plan-sheet-wrap,
+    .bm-form-sheet-wrap,
+    .kb-filter-sheet-wrap,
+    .kb-mgr-sheet-wrap,
+    .cmd-overlay,
+    .sc-overlay,
+    .lock-overlay
+  ) {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+
+  body:has(
+    .mobile-sheet-overlay,
+    .mobile-sheet-backdrop,
+    .timer-sheet-wrap.is-mobile-open,
+    .task-edit-sheet-wrap,
+    .quick-plan-sheet-wrap,
+    .bm-form-sheet-wrap,
+    .kb-filter-sheet-wrap,
+    .kb-mgr-sheet-wrap,
+    .cmd-overlay,
+    .sc-overlay,
+    .lock-overlay
+  ) .zhiji-workspace {
+    overflow: hidden !important;
+    touch-action: none !important;
+  }
+
+  .mobile-sheet-backdrop,
+  .timer-sheet-wrap.is-mobile-open,
+  .task-edit-sheet-wrap,
+  .quick-plan-sheet-wrap,
+  .bm-form-sheet-wrap,
+  .kb-filter-sheet-wrap,
+  .kb-mgr-sheet-wrap {
+    overscroll-behavior: contain;
+    touch-action: none;
   }
 
   /* 外圆角 28px + 内边距 16px → 内部操作项圆角 12px（严格同心 28 - 16 = 12） */
@@ -341,6 +402,8 @@
     width: 100%;
     max-height: 82vh;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     padding: var(--m-sp-12) var(--m-sp-16) calc(var(--m-sp-24) + env(safe-area-inset-bottom, 0px));
     border-radius: var(--m-r-28) var(--m-r-28) 0 0;
     background: var(--zh-panel);
@@ -350,6 +413,16 @@
     flex-direction: column;
     gap: var(--m-sp-16);
     animation: iosSheetUp 220ms var(--ios-spring-sheet);
+  }
+
+  .timer-sheet-wrap.is-mobile-open .timer-card,
+  .task-edit-sheet-wrap .task-detail-drawer,
+  .quick-plan-sheet-wrap .quick-plan-opts,
+  .bm-form-sheet-wrap .form-card,
+  .kb-filter-sheet-wrap .filter-panel,
+  .kb-mgr-sheet-wrap .mgr-panel {
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
 
   @keyframes iosSheetUp {
