@@ -15,6 +15,7 @@
 - 更新 `GEMINI.md` 与 `README.md`，确立每次修改验证通过后实时同步至 GitHub 的工程纪律。
 - 新增全局自研确认弹窗 `ZhConfirmDialog` 并替换全站 16 处原生 `window.confirm`，修复 `App.vue` 全局 `Esc` 层级冲突。
 - 新增 `StorageAdapter`（`LocalStorageAdapter` + `IndexedDBAdapter` + 持久化设备 ID）、离线优先变更队列 `syncQueue`（含同实体编辑自动合并）与真 WebCrypto（`PBKDF2-SHA256 + AES-256-GCM`）客户端加密备份引擎，核心自动化测试扩充至 7/7 套件。
+- 新增 `server/` 后端服务骨架（Fastify 5 + TypeScript + WebSocket + RateLimit + Zod）、生产级 PostgreSQL Prisma Schema（`server/prisma/schema.prisma`）及 `docker/docker-compose.yml`（PostgreSQL 16 + Redis 7 + MinIO）。
 
 ---
 

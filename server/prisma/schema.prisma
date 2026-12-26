@@ -1,0 +1,101 @@
+// 知己 ZHIJI 生产级 PostgreSQL 数据库模型（Prisma Schema）
+// 涵盖：用户、设备授权、8 类统一离线同步实体（含复盘软删除）、游标变更流水、SHA-256 去重附件表
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String       @id @default(uuid())
+  email        String       @unique
+  passwordHash String       @map("password_hash")
+  displayName  String       @map("display_name")
+  avatarUrl    String?      @map("avatar_url")
+  settingsJson Json?        @map("settings_json")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  devices      Device[]
+  entities     SyncEntity[]
+  changes      SyncChange[]
+
+  @@map("users")
+}
+
+model Device {
+  id               String    @id
+  userId           String    @map("user_id")
+  deviceName       String    @map("device_name")
+  platform         String    // web | windows | macos | ios | android
+  refreshTokenHash String    @map("refresh_token_hash")
+  pushToken        String?   @map("push_token")
+  lastSeenAt       DateTime  @default(now()) @map("last_seen_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("devices")
+}
+
+// 统一同步实体表：覆盖 note / review / task / focus_session / bookmark / attachment / template / saved_filter
+model SyncEntity {
+  id                String    @id @default(uuid())
+  userId            String    @map("user_id")
+  spaceId           String    @map("space_id")
+  entityType        String    @map("entity_type")
+  entityId          String    @map("entity_id")
+  version           Int       @default(1)
+  syncSeq           BigInt    @default(0) @map("sync_seq")
+  payloadJson       Json?     @map("payload_json")
+  contentHash       String    @map("content_hash")
+  encryptedEnvelope String?   @map("encrypted_envelope") // 预留：二期可选端到端加密载荷
+  updatedByDevice   String    @map("updated_by_device")
+  deletedAt         DateTime? @map("deleted_at") // 软删除（进入回收站）
+  purgedAt          DateTime? @map("purged_at")  // 永久删除墓碑（通知多端同步清除）
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, spaceId, entityType, entityId])
+  @@index([userId, spaceId, syncSeq])
+  @@map("sync_entities")
+}
+
+// 仅追加的全局增量同步流水表，支持客户端游标 Pull（GET /api/v1/sync/pull?since=seq）
+model SyncChange {
+  seq            BigInt   @id @default(autoincrement())
+  userId         String   @map("user_id")
+  spaceId        String   @map("space_id")
+  entityType     String   @map("entity_type")
+  entityId       String   @map("entity_id")
+  operation      String   // upsert | soft_delete | purge
+  version        Int
+  payloadJson    Json?    @map("payload_json")
+  sourceDeviceId String   @map("source_device_id")
+  changedAt      DateTime @default(now()) @map("changed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, spaceId, seq])
+  @@map("sync_changes")
+}
+
+// 附件原件去重元数据表（实际大文件直传 S3 / OSS / MinIO）
+model AttachmentBlob {
+  sha256    String   @id
+  objectKey String   @unique @map("object_key")
+  mimeType  String   @map("mime_type")
+  sizeBytes BigInt   @map("size_bytes")
+  refCount  Int      @default(1) @map("ref_count")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("attachment_blobs")
+}
