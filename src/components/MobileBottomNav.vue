@@ -177,11 +177,15 @@ function openNewReview() {
     z-index: 25;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
-    background: var(--zh-popover-bg, var(--zh-panel));
-    border-top: 1px solid var(--zh-border);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    padding: 5px 4px calc(5px + env(safe-area-inset-bottom, 0px));
+    background: rgba(250, 252, 250, 0.86);
+    border-top: 0.5px solid var(--zh-border);
+    backdrop-filter: saturate(180%) blur(24px);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+  }
+
+  :root[data-theme='dark'] .mobile-bottom-bar {
+    background: rgba(18, 26, 21, 0.86);
   }
 
   .mobile-tab-btn {
@@ -193,34 +197,43 @@ function openNewReview() {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    font-size: 11px;
+    gap: 2px;
+    font-size: 10.5px;
     font-weight: 500;
-    border-radius: 12px;
-    transition: color 150ms ease, background 150ms ease;
+    letter-spacing: 0.01em;
+    border-radius: 10px;
+    transition: color 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mobile-tab-btn:active {
+    transform: scale(0.92);
   }
 
   .mobile-tab-btn.active {
-    color: var(--zh-accent-deep);
-    background: var(--zh-accent-soft);
-    font-weight: 700;
+    color: var(--zh-accent);
+    background: transparent;
+    font-weight: 600;
   }
 
   .mobile-fab {
     position: fixed;
-    right: 16px;
+    right: 18px;
     bottom: calc(74px + env(safe-area-inset-bottom, 0px));
     z-index: 26;
-    width: 52px;
-    height: 52px;
+    width: 50px;
+    height: 50px;
     border-radius: 999px;
     border: none;
     background: var(--zh-accent);
     color: #fff;
     display: grid;
     place-items: center;
-    box-shadow: 0 10px 26px rgba(31, 92, 55, 0.32);
-    transition: transform 180ms var(--zh-ease-spring), background 180ms ease;
+    box-shadow: 0 8px 24px rgba(31, 92, 55, 0.28);
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease;
+  }
+
+  .mobile-fab:active {
+    transform: scale(0.92);
   }
 
   .mobile-sheet-backdrop {

@@ -92,15 +92,16 @@ function handleMobileBack() {
         <ZhIcon name="panel-left" :size="16" />
       </button>
 
-      <!-- 移动端二级页面返回上一级按钮（仅 <=768px 且处于子页面时显示） -->
+      <!-- 移动端二级页面 SwiftUI 风格返回按钮（‹ 返回，主题色无框） -->
       <button
         v-if="store.isSubPage.value"
         type="button"
-        class="zh-icon-btn mobile-back-btn"
+        class="mobile-back-btn"
         aria-label="返回上一级"
         @click="handleMobileBack"
       >
-        <ZhIcon name="arrow-left" :size="18" />
+        <ZhIcon name="chevron-left" :size="20" />
+        <span>返回</span>
       </button>
 
       <!-- 移动端/平板菜单按钮（子页面时由返回按钮替代，小屏一级 Tab 页隐藏） -->
@@ -427,6 +428,15 @@ function handleMobileBack() {
 }
 
 @media (max-width: 768px) {
+  .zh-topbar {
+    background: rgba(242, 245, 243, 0.82);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 0.5px solid var(--zh-border);
+  }
+  :root[data-theme='dark'] .zh-topbar {
+    background: rgba(11, 17, 13, 0.82);
+  }
   .create-wrap {
     display: none;
   }
@@ -435,9 +445,37 @@ function handleMobileBack() {
   }
   .mobile-back-btn {
     display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 40px;
+    padding: 0 6px 0 0;
+    margin-left: -4px;
+    border: none;
+    background: transparent;
+    color: var(--zh-accent);
+    font-size: 15.5px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: opacity 140ms ease, transform 140ms ease;
+  }
+  .mobile-back-btn:active {
+    opacity: 0.55;
+    transform: translateX(-2px);
+  }
+  .crumb-title {
+    font-size: 16.5px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .topbar-right .zh-icon-btn,
+  .topbar-right .topbar-search {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    color: var(--zh-accent);
     width: 38px;
     height: 38px;
-    color: var(--zh-ink);
   }
 }
 

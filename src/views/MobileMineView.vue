@@ -272,34 +272,42 @@ function openPage(page: NavPage) {
 }
 
 .group-label {
-  margin: 0 0 0 4px;
+  margin: 0 0 0 14px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   color: var(--zh-muted);
 }
 
 .list-card {
-  padding: 4px 0;
+  padding: 2px 0;
   overflow: hidden;
 }
 
 .mine-row {
+  position: relative;
   width: 100%;
-  min-height: 58px;
-  padding: 12px 16px;
+  min-height: 56px;
+  padding: 11px 16px;
   border: none;
-  border-bottom: 1px solid var(--zh-divider, var(--zh-border));
   background: transparent;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
   text-align: left;
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: background 120ms ease;
 }
 
-.mine-row:last-child {
-  border-bottom: none;
+/* Apple SwiftUI InsetGrouped 经典缩进式发丝分割线（从文字左侧对齐，不穿透图标） */
+.mine-row:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 61px;
+  right: 0;
+  bottom: 0;
+  height: 0.5px;
+  background: var(--zh-divider, var(--zh-border));
 }
 
 .mine-row:active {
@@ -307,11 +315,11 @@ function openPage(page: NavPage) {
 }
 
 .row-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background: var(--zh-accent-soft);
-  color: var(--zh-accent-deep);
+  color: var(--zh-accent);
   display: grid;
   place-items: center;
   flex-shrink: 0;

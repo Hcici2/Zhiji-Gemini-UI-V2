@@ -1,0 +1,177 @@
+/* ==========================================================================
+   知己 ZHIJI · Apple SwiftUI / iOS HIG 移动端视觉规范（仅作用于 <= 768px）
+   严格保留知己森林绿浅深品牌色，电脑端（> 768px）零影响
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  :root {
+    --zh-bg: #f2f5f3;
+    --zh-panel: #ffffff;
+    --zh-field: rgba(118, 138, 125, 0.11);
+    --zh-field-hover: rgba(118, 138, 125, 0.16);
+    --zh-border: rgba(24, 42, 31, 0.08);
+    --zh-divider: rgba(24, 42, 31, 0.075);
+    --zh-shadow-sm: 0 1px 2px rgba(15, 30, 20, 0.03);
+    --zh-shadow-md: 0 4px 16px -6px rgba(15, 30, 20, 0.06);
+  }
+
+  :root[data-theme='dark'] {
+    --zh-bg: #0b110d;
+    --zh-panel: #162019;
+    --zh-field: rgba(255, 255, 255, 0.075);
+    --zh-field-hover: rgba(255, 255, 255, 0.11);
+    --zh-border: rgba(255, 255, 255, 0.085);
+    --zh-divider: rgba(255, 255, 255, 0.08);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC',
+      'HarmonyOS Sans SC', 'Noto Sans SC', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--zh-bg);
+  }
+
+  /* 1. SwiftUI InsetGrouped 留白与排版节奏 */
+  .workspace-inner {
+    padding: 16px 16px 32px !important;
+  }
+
+  .page-title {
+    font-size: 28px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.025em !important;
+    line-height: 1.2 !important;
+  }
+
+  .page-subtitle {
+    font-size: 13px !important;
+    line-height: 1.45 !important;
+    color: var(--zh-muted) !important;
+    margin-top: 5px !important;
+  }
+
+  /* 2. SwiftUI Card：去重边框与厚阴影，使用纯净表面明度层级 */
+  .zh-card {
+    border-radius: 16px !important;
+    border: 0.5px solid var(--zh-border) !important;
+    background: var(--zh-panel) !important;
+    box-shadow: var(--zh-shadow-sm) !important;
+  }
+
+  /* 3. SwiftUI Button：HIG 44px 触控热区 + 细腻弹簧按压反馈 */
+  .zh-btn-primary,
+  .zh-btn-soft,
+  .zh-btn-danger {
+    min-height: 40px;
+    border-radius: 12px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.01em;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease,
+      background-color 140ms ease !important;
+  }
+
+  .zh-btn-primary:active,
+  .zh-btn-soft:active,
+  .zh-btn-danger:active,
+  .zh-filter-chip:active,
+  .zh-icon-btn:active {
+    transform: scale(0.96);
+    opacity: 0.88;
+  }
+
+  .zh-btn-soft {
+    border: none !important;
+    background: var(--zh-field) !important;
+  }
+
+  /* 4. SwiftUI 柔和无框输入框（聚焦才显主题环） */
+  .zh-input {
+    min-height: 40px;
+    border-radius: 12px !important;
+    border: 1px solid transparent !important;
+    background: var(--zh-field) !important;
+    font-size: 14.5px;
+  }
+
+  .zh-input:focus {
+    background: var(--zh-panel) !important;
+    border-color: var(--zh-accent) !important;
+    box-shadow: 0 0 0 3px var(--zh-accent-ring) !important;
+  }
+
+  /* 5. SwiftUI SegmentedControl（视图切换 / 计时切换 / 登录注册切换） */
+  .view-switcher,
+  .timer-mode-switch,
+  .cloud-auth-tabs {
+    padding: 3px !important;
+    border-radius: 11px !important;
+    border: none !important;
+    background: var(--zh-field) !important;
+    gap: 2px !important;
+  }
+
+  .view-switcher button,
+  .timer-mode-switch button,
+  .cloud-auth-tabs .zh-chip {
+    border: none !important;
+    border-radius: 8.5px !important;
+    background: transparent !important;
+    color: var(--zh-ink-secondary) !important;
+    font-weight: 500 !important;
+    min-height: 32px;
+  }
+
+  .view-switcher button.active,
+  .timer-mode-switch button.active,
+  .cloud-auth-tabs .zh-chip.active {
+    background: var(--zh-panel) !important;
+    color: var(--zh-ink) !important;
+    font-weight: 600 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0.5px 1px rgba(0, 0, 0, 0.06) !important;
+  }
+
+  /* 6. SwiftUI 胶囊筛选条：更柔和的对比与平滑触感 */
+  .zh-filter-chip {
+    border: none !important;
+    background: var(--zh-field) !important;
+    border-radius: 999px !important;
+    min-height: 34px !important;
+    padding: 0 13px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+  }
+
+  .zh-filter-chip.active {
+    background: var(--zh-accent) !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+  }
+
+  .zh-filter-chip.active .chip-count {
+    background: rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+  }
+
+  /* 7. SwiftUI Alert / Sheet 圆角与质感升级 */
+  .zh-confirm-card {
+    border-radius: 20px !important;
+    border: 0.5px solid var(--zh-border) !important;
+    background: var(--zh-panel) !important;
+  }
+
+  .zh-toast {
+    border-radius: 999px !important;
+    border: 0.5px solid var(--zh-border) !important;
+    background: rgba(28, 36, 31, 0.9) !important;
+    color: #ffffff !important;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22) !important;
+  }
+
+  :root[data-theme='dark'] .zh-toast {
+    background: rgba(242, 247, 243, 0.94) !important;
+    color: #111914 !important;
+  }
+}
