@@ -54,7 +54,6 @@ function handleTabClick(id: NavPage) {
 }
 
 function openQuickSheet() {
-  void triggerHaptic('medium')
   quickSheetOpen.value = true
 }
 

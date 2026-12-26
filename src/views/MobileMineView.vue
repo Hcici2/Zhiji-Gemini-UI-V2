@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import ZhIcon, { type ZhIconName } from '../components/ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { getSavedCloudSession } from '../services/api/zhijiApiClient'
-import { triggerHaptic } from '../services/native/mobileBridge'
 import type { NavPage } from '../types'
 
 const store = useZhijiStore()
@@ -72,7 +71,6 @@ const systemGroup = computed<MineMenuItem[]>(() => [
 ])
 
 function openPage(page: NavPage) {
-  void triggerHaptic('light')
   store.navigateTo(page)
 }
 </script>

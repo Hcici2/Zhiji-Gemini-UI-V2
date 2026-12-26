@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
-import { triggerHaptic } from '../services/native/mobileBridge'
 import type { NavPage } from '../types'
 
 const store = useZhijiStore()
@@ -73,7 +72,6 @@ function quickGoKnowledge() {
   store.showToast('已在收集箱新建知识笔记', 'success')
 }
 function handleMobileBack() {
-  void triggerHaptic('light')
   store.goBack()
 }
 </script>

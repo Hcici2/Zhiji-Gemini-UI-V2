@@ -776,7 +776,7 @@ async function unbindLanDevice(scope: 'local-only' | 'both') {
 .muted { font-size: 12px; color: var(--zh-muted); margin-top: 3px; }
 
 .ws-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.ws-card { text-align: left; padding: 16px; border-radius: 14px; border: 1.5px solid transparent; background: var(--zh-field); display: flex; flex-direction: column; gap: 6px; transition: all 180ms var(--zh-ease-spring); }
+.ws-card { text-align: left; padding: 16px; border-radius: 14px; border: 1.5px solid transparent; background: var(--zh-field); display: flex; flex-direction: column; gap: 6px; transition: background-color 150ms ease, border-color 150ms ease; }
 .ws-card:hover { background: var(--zh-field-hover); }
 .ws-card.active { border-color: var(--zh-accent); background: var(--zh-accent-soft); }
 .ws-top { display: flex; align-items: center; justify-content: space-between; color: var(--zh-accent-deep); }
@@ -826,7 +826,7 @@ async function unbindLanDevice(scope: 'local-only' | 'both') {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 .cloud-auth-tabs .zh-chip.active {
   background: var(--zh-accent);

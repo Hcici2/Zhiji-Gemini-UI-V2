@@ -1038,7 +1038,7 @@ async function handleResetDemo() {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .ios-seg-control button.active {

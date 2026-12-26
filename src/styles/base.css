@@ -388,7 +388,7 @@ input[type="datetime-local"].zh-input {
   color: var(--zh-ink-secondary);
   font-size: 13px;
   font-weight: 500;
-  transition: all 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
   white-space: nowrap;
 }
 

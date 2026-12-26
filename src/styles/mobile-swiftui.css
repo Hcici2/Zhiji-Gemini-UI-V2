@@ -113,9 +113,19 @@
     contain-intrinsic-size: auto 128px;
   }
 
-  .zh-dropdown-menu {
+  .zh-dropdown-menu,
+  .cmd-overlay,
+  .sc-overlay,
+  .confirm-overlay,
+  .confirm-dialog,
+  .lock-overlay {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+  }
+
+  .dial-arc,
+  .timer-ring-wrap.is-running .dial-tip {
+    filter: none !important;
   }
 
   .zh-btn-primary:active,
@@ -676,35 +686,20 @@
     color: #101913 !important;
   }
 
-  /* 13. 轻量 GPU 推入/返回转场（主 Tab 走 KeepAlive 秒切，子页 150ms 顺滑推进） */
+  /* 13. 二级子页仅做轻量 GPU 进场（0ms 离场，返回主 Tab 绝不双页叠压） */
   .ios-push-enter-active,
   .ios-pop-enter-active {
-    transition: transform 150ms var(--ios-spring-sheet), opacity 130ms ease;
-    will-change: transform, opacity;
+    transition: opacity 110ms ease-out;
   }
 
   .ios-push-leave-active,
   .ios-pop-leave-active {
-    transition: transform 80ms ease-out, opacity 80ms ease-out;
-    will-change: transform, opacity;
+    display: none;
   }
 
-  .ios-push-enter-from {
-    opacity: 0;
-    transform: translate3d(18px, 0, 0);
-  }
-  .ios-push-leave-to {
-    opacity: 0;
-    transform: translate3d(-10px, 0, 0);
-  }
-
+  .ios-push-enter-from,
   .ios-pop-enter-from {
     opacity: 0;
-    transform: translate3d(-16px, 0, 0);
-  }
-  .ios-pop-leave-to {
-    opacity: 0;
-    transform: translate3d(16px, 0, 0);
   }
 
   /* ========================================================================

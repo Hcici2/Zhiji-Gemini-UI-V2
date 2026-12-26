@@ -693,7 +693,7 @@ const focusFormatted = computed(() => {
   place-items: center;
   flex-shrink: 0;
   color: var(--zh-on-accent);
-  transition: all 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .action-row.done .custom-check {
@@ -1152,7 +1152,7 @@ const focusFormatted = computed(() => {
   background: var(--zh-field);
   color: var(--zh-ink-secondary);
   font-size: 12px;
-  transition: all 0.16s ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .space-metric-chip:hover {

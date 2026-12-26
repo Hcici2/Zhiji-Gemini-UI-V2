@@ -180,14 +180,20 @@ watch(
   { immediate: true }
 )
 
-// 自动追踪脏状态并暂存草稿（即使暂存失败也保留 editorDirty = true）
+// 自动追踪脏状态并防抖暂存草稿（避免每次按键同步写盘阻塞输入）
+let draftSaveTimer: number | null = null
 watch(
   [title, date, period, topic, mood, energy, pinned, insight, sections, actions, tagsInput],
   () => {
     if (!store.editorModalOpen.value || isHydrating.value) return
     store.editorDirty.value = true
-    const ok = store.saveEditorDraft(buildCurrentDraft())
-    draftSaveNotice.value = ok ? '草稿已自动暂存' : '草稿本地暂存失败（改动仍保留在当前编辑窗口）'
+    if (draftSaveTimer !== null) window.clearTimeout(draftSaveTimer)
+    draftSaveTimer = window.setTimeout(() => {
+      draftSaveTimer = null
+      if (!store.editorModalOpen.value) return
+      const ok = store.saveEditorDraft(buildCurrentDraft())
+      draftSaveNotice.value = ok ? '草稿已自动暂存' : '草稿本地暂存失败（改动仍保留在当前编辑窗口）'
+    }, 350)
   },
   { deep: true }
 )
