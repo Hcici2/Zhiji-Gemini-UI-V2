@@ -864,6 +864,7 @@ function downloadNoteMd() {
   .note-pn-bar { flex-direction: column; align-items: stretch; }
   .pn-btn { width: 100%; max-width: 100%; }
   .editor-meta-grid { grid-template-columns: minmax(0, 1fr); }
+  .editor-sub-fields { grid-template-columns: minmax(0, 1fr); }
   .suggest-bar { flex-wrap: wrap; }
 }
 </style>

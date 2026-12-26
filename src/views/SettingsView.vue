@@ -870,10 +870,12 @@ async function handleResetDemo() {
 .passcode-row {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .passcode-row input {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 .mini-note {
@@ -924,7 +926,25 @@ async function handleResetDemo() {
 
 @media (max-width: 960px) {
   .settings-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .pref-inline-row,
+  .select-row,
+  .two-col-fields,
+  .dual-select-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    flex-direction: column;
+  }
+  .form-field {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 </style>

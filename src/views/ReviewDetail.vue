@@ -1011,7 +1011,20 @@ async function confirmDelete() {
 
 @media (max-width: 1080px) {
   .detail-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reading-card,
+  .detail-rail,
+  .rail-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .rail-card button,
+  .rail-card code {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+    white-space: normal;
   }
   .detail-rail {
     position: static;

@@ -1520,5 +1520,13 @@ function bindTaskToFocus(id: string, text: string) {
     white-space: nowrap;
     flex-shrink: 0;
   }
+  .task-detail-drawer {
+    margin-left: 0;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+  .corr-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

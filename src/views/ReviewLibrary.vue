@@ -949,6 +949,8 @@ function resetFilters() {
   gap: 5px;
   height: 32px;
   padding: 0 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
   border-radius: 999px;
   border: 1px solid var(--zh-border);
   background: var(--zh-panel);
