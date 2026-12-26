@@ -169,27 +169,28 @@ function openNewReview() {
     display: block;
   }
 
+  /* iOS 26 标志性悬浮 Liquid Glass 液态玻璃底栏坞 */
   .mobile-bottom-bar {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 14px;
+    right: 14px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     z-index: 25;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding: 5px 4px calc(5px + env(safe-area-inset-bottom, 0px));
-    background: rgba(250, 252, 250, 0.86);
-    border-top: 0.5px solid var(--zh-border);
-    backdrop-filter: saturate(180%) blur(24px);
-    -webkit-backdrop-filter: saturate(180%) blur(24px);
-  }
-
-  :root[data-theme='dark'] .mobile-bottom-bar {
-    background: rgba(18, 26, 21, 0.86);
+    gap: 2px;
+    padding: 5px;
+    border-radius: 32px;
+    background: var(--ios-glass-surface, rgba(252, 254, 252, 0.74));
+    border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.09));
+    box-shadow: var(--ios-glass-shadow, 0 10px 30px -6px rgba(15, 32, 21, 0.14)),
+      inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.85));
+    backdrop-filter: saturate(200%) blur(28px);
+    -webkit-backdrop-filter: saturate(200%) blur(28px);
   }
 
   .mobile-tab-btn {
-    min-height: 48px;
+    min-height: 50px;
     border: none;
     background: transparent;
     color: var(--zh-muted);
@@ -201,39 +202,45 @@ function openNewReview() {
     font-size: 10.5px;
     font-weight: 500;
     letter-spacing: 0.01em;
-    border-radius: 10px;
-    transition: color 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-radius: 26px;
+    transition: color 180ms ease, background-color 220ms var(--ios-spring-snappy),
+      transform 180ms var(--ios-spring-bounce);
   }
 
   .mobile-tab-btn:active {
-    transform: scale(0.92);
+    transform: scale(0.88);
   }
 
   .mobile-tab-btn.active {
     color: var(--zh-accent);
-    background: transparent;
-    font-weight: 600;
+    background: var(--ios-active-pill, rgba(47, 125, 77, 0.13));
+    font-weight: 650;
   }
 
+  .mobile-tab-btn.active :deep(svg) {
+    transform: scale(1.06);
+  }
+
+  /* 配套悬浮液态镜面 + 速记球 */
   .mobile-fab {
     position: fixed;
     right: 18px;
-    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
     z-index: 26;
-    width: 50px;
-    height: 50px;
+    width: 52px;
+    height: 52px;
     border-radius: 999px;
-    border: none;
-    background: var(--zh-accent);
+    border: 0.5px solid rgba(255, 255, 255, 0.35);
+    background: linear-gradient(145deg, var(--zh-accent), var(--zh-accent-deep, #1f5c37));
     color: #fff;
     display: grid;
     place-items: center;
-    box-shadow: 0 8px 24px rgba(31, 92, 55, 0.28);
-    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease;
+    box-shadow: 0 10px 26px -4px rgba(31, 92, 55, 0.42), inset 0 1.5px 0 rgba(255, 255, 255, 0.38);
+    transition: transform 180ms var(--ios-spring-bounce), box-shadow 180ms ease;
   }
 
   .mobile-fab:active {
-    transform: scale(0.92);
+    transform: scale(0.88);
   }
 
   .mobile-sheet-backdrop {

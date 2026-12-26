@@ -1,27 +1,49 @@
 /* ==========================================================================
-   知己 ZHIJI · Apple SwiftUI / iOS HIG 移动端视觉规范（仅作用于 <= 768px）
-   严格保留知己森林绿浅深品牌色，电脑端（> 768px）零影响
+   知己 ZHIJI · 最新 iOS（iOS 26 Liquid Glass + SwiftUI HIG）全站移动端视觉与动效系统
+   作用于 <= 768px 全部 14 个页面与全部交互控件，电脑端（> 768px）零影响
    ========================================================================== */
 
 @media (max-width: 768px) {
   :root {
-    --zh-bg: #f2f5f3;
+    /* iOS Grouped Surface Hierarchy (Calm Forest Tint) */
+    --zh-bg: #f1f5f2;
     --zh-panel: #ffffff;
-    --zh-field: rgba(118, 138, 125, 0.11);
-    --zh-field-hover: rgba(118, 138, 125, 0.16);
-    --zh-border: rgba(24, 42, 31, 0.08);
-    --zh-divider: rgba(24, 42, 31, 0.075);
-    --zh-shadow-sm: 0 1px 2px rgba(15, 30, 20, 0.03);
-    --zh-shadow-md: 0 4px 16px -6px rgba(15, 30, 20, 0.06);
+    --zh-field: rgba(110, 134, 118, 0.105);
+    --zh-field-hover: rgba(110, 134, 118, 0.16);
+    --zh-border: rgba(20, 38, 27, 0.075);
+    --zh-divider: rgba(20, 38, 27, 0.07);
+    --zh-shadow-sm: 0 2px 10px -4px rgba(14, 28, 19, 0.055);
+    --zh-shadow-md: 0 10px 28px -10px rgba(14, 28, 19, 0.11);
+
+    /* iOS 26 Liquid Glass Material Tokens */
+    --ios-glass-surface: rgba(252, 254, 252, 0.74);
+    --ios-glass-pill: rgba(255, 255, 255, 0.78);
+    --ios-glass-rim: rgba(255, 255, 255, 0.85);
+    --ios-glass-edge: rgba(20, 40, 28, 0.09);
+    --ios-glass-shadow: 0 10px 30px -6px rgba(15, 32, 21, 0.14), 0 2px 8px -2px rgba(15, 32, 21, 0.06);
+    --ios-active-pill: rgba(47, 125, 77, 0.13);
+
+    /* Apple UISpringTimingParameters Curves */
+    --ios-spring-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+    --ios-spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ios-spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   :root[data-theme='dark'] {
-    --zh-bg: #0b110d;
-    --zh-panel: #162019;
-    --zh-field: rgba(255, 255, 255, 0.075);
-    --zh-field-hover: rgba(255, 255, 255, 0.11);
-    --zh-border: rgba(255, 255, 255, 0.085);
+    --zh-bg: #080d0a;
+    --zh-panel: #151f19;
+    --zh-field: rgba(255, 255, 255, 0.08);
+    --zh-field-hover: rgba(255, 255, 255, 0.12);
+    --zh-border: rgba(255, 255, 255, 0.09);
     --zh-divider: rgba(255, 255, 255, 0.08);
+    --zh-shadow-sm: 0 2px 12px -4px rgba(0, 0, 0, 0.4);
+
+    --ios-glass-surface: rgba(22, 32, 26, 0.76);
+    --ios-glass-pill: rgba(30, 43, 35, 0.8);
+    --ios-glass-rim: rgba(255, 255, 255, 0.16);
+    --ios-glass-edge: rgba(255, 255, 255, 0.12);
+    --ios-glass-shadow: 0 14px 36px -6px rgba(0, 0, 0, 0.55), 0 2px 10px -2px rgba(0, 0, 0, 0.35);
+    --ios-active-pill: rgba(102, 204, 138, 0.2);
   }
 
   body {
@@ -30,54 +52,104 @@
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
     background: var(--zh-bg);
+    overscroll-behavior-y: contain;
   }
 
-  /* 1. SwiftUI InsetGrouped 留白与排版节奏 */
+  /* 1. 全站移动端工作区留白（为底部悬浮 Liquid Glass Dock 预留充足呼吸空间） */
+  .zhiji-workspace {
+    padding-bottom: calc(106px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
   .workspace-inner {
-    padding: 16px 16px 32px !important;
+    padding: 14px 16px 28px !important;
+  }
+
+  /* 2. iOS Large Title 排版层级（全站 14 页统一） */
+  .page-header {
+    gap: 10px !important;
+    margin-bottom: 6px !important;
   }
 
   .page-title {
-    font-size: 28px !important;
+    font-size: 30px !important;
     font-weight: 700 !important;
-    letter-spacing: -0.025em !important;
-    line-height: 1.2 !important;
+    letter-spacing: -0.03em !important;
+    line-height: 1.15 !important;
   }
 
   .page-subtitle {
     font-size: 13px !important;
     line-height: 1.45 !important;
     color: var(--zh-muted) !important;
-    margin-top: 5px !important;
+    margin-top: 4px !important;
   }
 
-  /* 2. SwiftUI Card：去重边框与厚阴影，使用纯净表面明度层级 */
+  /* 3. iOS Concentric Rounded Cards（同心圆角 20px + 极微高光边，零厚重边框） */
   .zh-card {
-    border-radius: 16px !important;
+    border-radius: 20px !important;
     border: 0.5px solid var(--zh-border) !important;
     background: var(--zh-panel) !important;
-    box-shadow: var(--zh-shadow-sm) !important;
+    box-shadow: var(--zh-shadow-sm), inset 0 0.5px 0 var(--ios-glass-rim) !important;
   }
 
-  /* 3. SwiftUI Button：HIG 44px 触控热区 + 细腻弹簧按压反馈 */
+  /* 卡片内次级子区块采用同心小圆角（14px） */
+  .fact-item,
+  .device-row,
+  .hist-row,
+  .lan-meta-box,
+  .task-detail-drawer,
+  .correction-form,
+  .cloud-auth-box,
+  .tpl-chip,
+  .ws-card {
+    border-radius: 14px !important;
+  }
+
+  /* 4. iOS 弹簧触觉反馈（所有按钮、卡片、胶囊、列表行统一响应） */
   .zh-btn-primary,
   .zh-btn-soft,
-  .zh-btn-danger {
-    min-height: 40px;
-    border-radius: 12px !important;
-    font-weight: 600 !important;
-    letter-spacing: -0.01em;
-    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease,
-      background-color 140ms ease !important;
+  .zh-btn-danger,
+  .zh-filter-chip,
+  .zh-icon-btn,
+  .date-chip,
+  .ws-card,
+  .tpl-chip,
+  .profile-card,
+  .stat-cell {
+    transition: transform 180ms var(--ios-spring-bounce), opacity 140ms ease,
+      background-color 160ms ease, box-shadow 160ms ease !important;
   }
 
   .zh-btn-primary:active,
   .zh-btn-soft:active,
   .zh-btn-danger:active,
   .zh-filter-chip:active,
-  .zh-icon-btn:active {
-    transform: scale(0.96);
+  .zh-icon-btn:active,
+  .date-chip:active {
+    transform: scale(0.95);
     opacity: 0.88;
+  }
+
+  .ws-card:active,
+  .tpl-chip:active,
+  .profile-card:active {
+    transform: scale(0.985);
+  }
+
+  /* 5. iOS 胶囊化按钮体系（iOS 26 标志性圆润胶囊主按钮） */
+  .zh-btn-primary,
+  .zh-btn-soft,
+  .zh-btn-danger {
+    min-height: 42px;
+    border-radius: 999px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.01em;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+
+  .zh-btn-primary {
+    box-shadow: 0 6px 18px -4px rgba(47, 125, 77, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
   }
 
   .zh-btn-soft {
@@ -85,27 +157,33 @@
     background: var(--zh-field) !important;
   }
 
-  /* 4. SwiftUI 柔和无框输入框（聚焦才显主题环） */
-  .zh-input {
-    min-height: 40px;
-    border-radius: 12px !important;
+  /* 6. iOS 无框柔和输入框 & 全站搜索框统一 */
+  .zh-input,
+  .title-input,
+  .search-wrap,
+  .quick-add-form input {
+    min-height: 42px;
+    border-radius: 14px !important;
     border: 1px solid transparent !important;
     background: var(--zh-field) !important;
-    font-size: 14.5px;
+    font-size: 15px;
+    transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease !important;
   }
 
-  .zh-input:focus {
+  .zh-input:focus,
+  .title-input:focus,
+  .quick-add-form input:focus {
     background: var(--zh-panel) !important;
     border-color: var(--zh-accent) !important;
-    box-shadow: 0 0 0 3px var(--zh-accent-ring) !important;
+    box-shadow: 0 0 0 3.5px var(--zh-accent-ring) !important;
   }
 
-  /* 5. SwiftUI SegmentedControl（视图切换 / 计时切换 / 登录注册切换） */
+  /* 7. iOS SegmentedControl（全站分段控制器统一白胶囊滑块） */
   .view-switcher,
   .timer-mode-switch,
   .cloud-auth-tabs {
     padding: 3px !important;
-    border-radius: 11px !important;
+    border-radius: 999px !important;
     border: none !important;
     background: var(--zh-field) !important;
     gap: 2px !important;
@@ -115,11 +193,12 @@
   .timer-mode-switch button,
   .cloud-auth-tabs .zh-chip {
     border: none !important;
-    border-radius: 8.5px !important;
+    border-radius: 999px !important;
     background: transparent !important;
     color: var(--zh-ink-secondary) !important;
     font-weight: 500 !important;
-    min-height: 32px;
+    min-height: 34px;
+    transition: all 220ms var(--ios-spring-snappy) !important;
   }
 
   .view-switcher button.active,
@@ -128,50 +207,185 @@
     background: var(--zh-panel) !important;
     color: var(--zh-ink) !important;
     font-weight: 600 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0.5px 1px rgba(0, 0, 0, 0.06) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 0.5px 1px rgba(0, 0, 0, 0.06) !important;
   }
 
-  /* 6. SwiftUI 胶囊筛选条：更柔和的对比与平滑触感 */
-  .zh-filter-chip {
+  /* 8. iOS 筛选胶囊与标签 */
+  .zh-filter-chip,
+  .date-chip {
     border: none !important;
     background: var(--zh-field) !important;
     border-radius: 999px !important;
-    min-height: 34px !important;
-    padding: 0 13px !important;
-    font-size: 13px !important;
+    min-height: 36px !important;
+    padding: 0 14px !important;
+    font-size: 13.5px !important;
     font-weight: 500 !important;
   }
 
-  .zh-filter-chip.active {
+  .zh-filter-chip.active,
+  .date-chip.active {
     background: var(--zh-accent) !important;
     color: #ffffff !important;
     font-weight: 600 !important;
+    box-shadow: 0 4px 12px -2px rgba(47, 125, 77, 0.34);
   }
 
   .zh-filter-chip.active .chip-count {
-    background: rgba(255, 255, 255, 0.22) !important;
+    background: rgba(255, 255, 255, 0.24) !important;
     color: #ffffff !important;
   }
 
-  /* 7. SwiftUI Alert / Sheet 圆角与质感升级 */
+  /* 9. iOS 原生滑块（设置中心字号/行距 Slider） */
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--zh-field);
+    outline: none;
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 0.5px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18), 0 0.5px 2px rgba(0, 0, 0, 0.1);
+    cursor: pointer;
+    transition: transform 150ms var(--ios-spring-bounce);
+  }
+
+  input[type='range']:active::-webkit-slider-thumb {
+    transform: scale(1.12);
+  }
+
+  /* 10. iOS 原生胶囊开关（设置中心与局域网同步复选框） */
+  .toggle-line input[type='checkbox'],
+  .switch-row input[type='checkbox'] {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    width: 48px;
+    height: 28px;
+    border-radius: 999px;
+    background: rgba(120, 136, 126, 0.28);
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 220ms var(--ios-spring-snappy);
+  }
+
+  .toggle-line input[type='checkbox']::after,
+  .switch-row input[type='checkbox']::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    transition: transform 240ms var(--ios-spring-bounce);
+  }
+
+  .toggle-line input[type='checkbox']:checked,
+  .switch-row input[type='checkbox']:checked {
+    background: var(--zh-accent);
+  }
+
+  .toggle-line input[type='checkbox']:checked::after,
+  .switch-row input[type='checkbox']:checked::after {
+    transform: translateX(20px);
+  }
+
+  /* 11. iOS 26 弹窗、日历、下拉选单：26px 同心大圆角 + 苹果弹簧曲线 */
   .zh-confirm-card {
-    border-radius: 20px !important;
-    border: 0.5px solid var(--zh-border) !important;
+    border-radius: 26px !important;
+    padding: 24px 22px 20px !important;
+    border: 0.5px solid var(--ios-glass-edge) !important;
     background: var(--zh-panel) !important;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28) !important;
   }
 
+  .zh-dp-popover {
+    border-radius: 26px !important;
+    border: 0.5px solid var(--ios-glass-edge) !important;
+  }
+
+  .zh-select-menu {
+    border-radius: 26px !important;
+    border: 0.5px solid var(--ios-glass-edge) !important;
+  }
+
+  .cmd-dialog {
+    border-radius: 24px !important;
+    border: 0.5px solid var(--ios-glass-edge) !important;
+  }
+
+  /* 12. iOS Dynamic Island 灵动岛风格顶部轻提示 */
   .zh-toast {
+    top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+    bottom: auto !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    max-width: calc(100vw - 32px);
+    padding: 10px 18px !important;
     border-radius: 999px !important;
-    border: 0.5px solid var(--zh-border) !important;
-    background: rgba(28, 36, 31, 0.9) !important;
+    border: 0.5px solid rgba(255, 255, 255, 0.16) !important;
+    background: rgba(18, 24, 20, 0.92) !important;
     color: #ffffff !important;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22) !important;
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.26) !important;
+    font-size: 13px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   :root[data-theme='dark'] .zh-toast {
-    background: rgba(242, 247, 243, 0.94) !important;
-    color: #111914 !important;
+    background: rgba(244, 248, 245, 0.95) !important;
+    color: #101913 !important;
+  }
+
+  /* 13. iOS 原生 Push / Pop / Tab 弹簧页面转场动画 */
+  .ios-push-enter-active,
+  .ios-push-leave-active,
+  .ios-pop-enter-active,
+  .ios-pop-leave-active,
+  .ios-tab-enter-active,
+  .ios-tab-leave-active {
+    transition: transform 240ms var(--ios-spring-sheet), opacity 200ms ease;
+    will-change: transform, opacity;
+  }
+
+  .ios-push-enter-from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+  .ios-push-leave-to {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+
+  .ios-pop-enter-from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  .ios-pop-leave-to {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+
+  .ios-tab-enter-from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .ios-tab-leave-to {
+    opacity: 0;
   }
 }

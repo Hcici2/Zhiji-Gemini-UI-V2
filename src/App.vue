@@ -39,8 +39,27 @@ import {
 const store = useZhijiStore()
 const { state: confirmState } = useConfirmDialogState()
 const shortcutsOpen = ref(false)
+const navTransitionName = ref<'ios-push' | 'ios-pop' | 'ios-tab'>('ios-tab')
 let stopAutoSync: (() => void) | null = null
 let unlistenQuickCapture: (() => void) | null = null
+
+const ROOT_TABS = new Set(['home', 'knowledge', 'focus', 'reviews', 'mine'])
+
+watch(
+  () => store.activePage.value,
+  (next, prev) => {
+    if (!prev || next === prev) return
+    const nextIsRoot = ROOT_TABS.has(next)
+    const prevIsRoot = ROOT_TABS.has(prev)
+    if (!nextIsRoot && prevIsRoot) {
+      navTransitionName.value = 'ios-push'
+    } else if (nextIsRoot && !prevIsRoot) {
+      navTransitionName.value = 'ios-pop'
+    } else {
+      navTransitionName.value = 'ios-tab'
+    }
+  }
+)
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   if (e.isComposing) return
@@ -180,21 +199,23 @@ onBeforeUnmount(() => {
         <div class="workspace-inner">
           <StorageAlertBanner />
 
-          <!-- 全量 12 个页面路由（UI-03 深化 + UI-04 六大全新页面全部上线） -->
-          <DashboardHome v-if="store.activePage.value === 'home'" />
-          <KnowledgeBaseView v-else-if="store.activePage.value === 'knowledge'" />
-          <KnowledgeDetailView v-else-if="store.activePage.value === 'note-detail'" />
-          <BookmarksView v-else-if="store.activePage.value === 'bookmarks'" />
-          <AttachmentsView v-else-if="store.activePage.value === 'attachments'" />
-          <ReviewLibrary v-else-if="store.activePage.value === 'reviews'" />
-          <ReviewDetail v-else-if="store.activePage.value === 'detail'" />
-          <ReviewEditorModal v-else-if="store.activePage.value === 'review-editor'" />
-          <TasksFocusView v-else-if="store.activePage.value === 'focus'" />
-          <GrowthAnalytics v-else-if="store.activePage.value === 'analytics'" />
-          <TrashView v-else-if="store.activePage.value === 'trash'" />
-          <SettingsView v-else-if="store.activePage.value === 'settings'" />
-          <AccountSyncView v-else-if="store.activePage.value === 'account'" />
-          <MobileMineView v-else-if="store.activePage.value === 'mine'" />
+          <!-- 全量 14 个页面路由（移动端自动带 iOS Push / Pop / Tab 弹簧转场） -->
+          <Transition :name="navTransitionName" mode="out-in">
+            <DashboardHome v-if="store.activePage.value === 'home'" key="home" />
+            <KnowledgeBaseView v-else-if="store.activePage.value === 'knowledge'" key="knowledge" />
+            <KnowledgeDetailView v-else-if="store.activePage.value === 'note-detail'" key="note-detail" />
+            <BookmarksView v-else-if="store.activePage.value === 'bookmarks'" key="bookmarks" />
+            <AttachmentsView v-else-if="store.activePage.value === 'attachments'" key="attachments" />
+            <ReviewLibrary v-else-if="store.activePage.value === 'reviews'" key="reviews" />
+            <ReviewDetail v-else-if="store.activePage.value === 'detail'" key="detail" />
+            <ReviewEditorModal v-else-if="store.activePage.value === 'review-editor'" key="review-editor" />
+            <TasksFocusView v-else-if="store.activePage.value === 'focus'" key="focus" />
+            <GrowthAnalytics v-else-if="store.activePage.value === 'analytics'" key="analytics" />
+            <TrashView v-else-if="store.activePage.value === 'trash'" key="trash" />
+            <SettingsView v-else-if="store.activePage.value === 'settings'" key="settings" />
+            <AccountSyncView v-else-if="store.activePage.value === 'account'" key="account" />
+            <MobileMineView v-else-if="store.activePage.value === 'mine'" key="mine" />
+          </Transition>
         </div>
       </main>
     </div>

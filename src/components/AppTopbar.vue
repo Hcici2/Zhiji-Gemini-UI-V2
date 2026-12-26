@@ -152,26 +152,27 @@ function handleMobileBack() {
         </button>
       </div>
 
-      <!-- 统一全局搜索入口 -->
-      <button type="button" class="zh-search-trigger topbar-search" @click="store.commandSearchOpen.value = true">
-        <ZhIcon name="search" :size="15" />
-        <span class="search-placeholder">搜索知识库、复盘、待办与附件…</span>
-        <kbd class="zh-kbd">Ctrl K</kbd>
-      </button>
-
-      <!-- 统一全局新建入口 -->
-      <div ref="createWrap" class="create-wrap">
-        <button
-          type="button"
-          class="zh-btn-primary topbar-create-btn"
-          aria-haspopup="menu"
-          :aria-expanded="createMenuOpen"
-          @click="createMenuOpen = !createMenuOpen"
-        >
-          <ZhIcon name="plus" :size="15" />
-          <span class="create-text">新建</span>
-          <ZhIcon name="chevron-down" :size="13" />
+      <!-- 统一全局搜索与主题切换（移动端合体为 iOS 26 双联液态玻璃胶囊） -->
+      <div class="ios-glass-action-group">
+        <button type="button" class="zh-search-trigger topbar-search" @click="store.commandSearchOpen.value = true">
+          <ZhIcon name="search" :size="15" />
+          <span class="search-placeholder">搜索知识库、复盘、待办与附件…</span>
+          <kbd class="zh-kbd">Ctrl K</kbd>
         </button>
+
+        <!-- 统一全局新建入口 -->
+        <div ref="createWrap" class="create-wrap">
+          <button
+            type="button"
+            class="zh-btn-primary topbar-create-btn"
+            aria-haspopup="menu"
+            :aria-expanded="createMenuOpen"
+            @click="createMenuOpen = !createMenuOpen"
+          >
+            <ZhIcon name="plus" :size="15" />
+            <span class="create-text">新建</span>
+            <ZhIcon name="chevron-down" :size="13" />
+          </button>
 
         <div v-if="createMenuOpen" class="zh-card create-menu" role="menu">
           <button type="button" class="menu-item" role="menuitem" @click="quickNewReview">
@@ -200,15 +201,16 @@ function handleMobileBack() {
       </div>
 
       <!-- 统一主题切换入口 -->
-      <button
-        type="button"
-        class="zh-icon-btn"
-        :title="store.preferences.value.theme === 'light' ? '切换至深色模式' : '切换至浅色模式'"
-        :aria-label="store.preferences.value.theme === 'light' ? '切换至深色模式' : '切换至浅色模式'"
-        @click="store.toggleTheme()"
-      >
-        <ZhIcon :name="store.preferences.value.theme === 'light' ? 'moon' : 'sun'" :size="16" />
-      </button>
+        <button
+          type="button"
+          class="zh-icon-btn"
+          :title="store.preferences.value.theme === 'light' ? '切换至深色模式' : '切换至浅色模式'"
+          :aria-label="store.preferences.value.theme === 'light' ? '切换至深色模式' : '切换至浅色模式'"
+          @click="store.toggleTheme()"
+        >
+          <ZhIcon :name="store.preferences.value.theme === 'light' ? 'moon' : 'sun'" :size="16" />
+        </button>
+      </div>
     </div>
   </header>
 </template>
@@ -427,15 +429,18 @@ function handleMobileBack() {
   }
 }
 
+.ios-glass-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 @media (max-width: 768px) {
   .zh-topbar {
-    background: rgba(242, 245, 243, 0.82);
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background: var(--ios-glass-surface, rgba(242, 245, 243, 0.78));
+    backdrop-filter: saturate(200%) blur(24px);
+    -webkit-backdrop-filter: saturate(200%) blur(24px);
     border-bottom: 0.5px solid var(--zh-border);
-  }
-  :root[data-theme='dark'] .zh-topbar {
-    background: rgba(11, 17, 13, 0.82);
   }
   .create-wrap {
     display: none;
@@ -443,30 +448,41 @@ function handleMobileBack() {
   .mobile-menu-btn {
     display: none;
   }
+  /* iOS 26 Liquid Glass 返回胶囊 */
   .mobile-back-btn {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    min-height: 40px;
-    padding: 0 6px 0 0;
-    margin-left: -4px;
-    border: none;
-    background: transparent;
+    height: 36px;
+    padding: 0 12px 0 6px;
+    border-radius: 999px;
+    border: 0.5px solid var(--ios-glass-edge);
+    background: var(--ios-glass-pill);
+    box-shadow: 0 2px 10px -2px rgba(15, 32, 21, 0.08), inset 0 1px 0 var(--ios-glass-rim);
     color: var(--zh-accent);
-    font-size: 15.5px;
-    font-weight: 500;
+    font-size: 14.5px;
+    font-weight: 600;
     letter-spacing: -0.01em;
     cursor: pointer;
-    transition: opacity 140ms ease, transform 140ms ease;
+    transition: opacity 140ms ease, transform 160ms var(--ios-spring-bounce);
   }
   .mobile-back-btn:active {
-    opacity: 0.55;
-    transform: translateX(-2px);
+    opacity: 0.7;
+    transform: scale(0.93);
   }
   .crumb-title {
-    font-size: 16.5px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  /* iOS 26 双联液态玻璃操作胶囊（搜索 + 主题） */
+  .ios-glass-action-group {
+    gap: 2px;
+    padding: 2px 4px;
+    border-radius: 999px;
+    border: 0.5px solid var(--ios-glass-edge);
+    background: var(--ios-glass-pill);
+    box-shadow: 0 2px 10px -2px rgba(15, 32, 21, 0.08), inset 0 1px 0 var(--ios-glass-rim);
   }
   .topbar-right .zh-icon-btn,
   .topbar-right .topbar-search {
@@ -474,8 +490,10 @@ function handleMobileBack() {
     background: transparent;
     box-shadow: none;
     color: var(--zh-accent);
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 32px;
+    min-width: 34px;
+    border-radius: 999px;
   }
 }
 
