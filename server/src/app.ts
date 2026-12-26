@@ -3,26 +3,39 @@ import cors from '@fastify/cors'
 import rateLimit from '@fastify/rate-limit'
 import websocket from '@fastify/websocket'
 import { loadConfig, type AppConfig } from './config.js'
+import { ZhijiSqliteStore } from './db/sqliteStore.js'
+import { SyncRealtimeHub } from './ws/syncHub.js'
+import { registerAuthRoutes } from './routes/auth.js'
+import { registerSyncRoutes } from './routes/sync.js'
 
 export interface BuildServerOptions {
   config?: Partial<AppConfig>
   logger?: boolean
+  sqlitePath?: string
 }
 
 export async function buildServer(opts: BuildServerOptions = {}): Promise<{
   app: FastifyInstance
   config: AppConfig
+  store: ZhijiSqliteStore
+  hub: SyncRealtimeHub
 }> {
   const baseConfig = loadConfig()
   const config: AppConfig = { ...baseConfig, ...opts.config }
+
+  const store = new ZhijiSqliteStore(opts.sqlitePath ?? config.SQLITE_PATH)
+  const hub = new SyncRealtimeHub()
 
   const app = Fastify({
     logger: opts.logger ?? config.NODE_ENV === 'development'
   })
 
+  app.addHook('onClose', async () => {
+    store.close()
+  })
+
   await app.register(cors, {
     origin: (origin, cb) => {
-      // 允许无 Origin 请求（桌面端/移动端原生请求、curl）以及白名单源 / Tauri / Capacitor 协议
       if (
         !origin ||
         config.corsOrigins.includes(origin) ||
@@ -54,7 +67,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<{
     timestamp: new Date().toISOString()
   }))
 
-  // 客户端元信息与版本检查接口（供桌面端/手机端启动握手）
+  // 客户端元信息与版本检查接口
   app.get('/api/v1/meta', async () => ({
     product: '知己 ZHIJI',
     apiVersion: 'v1',
@@ -71,5 +84,8 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<{
     ]
   }))
 
-  return { app, config }
+  registerAuthRoutes(app, { store, hub, jwtSecret: config.JWT_SECRET })
+  registerSyncRoutes(app, { store, hub, jwtSecret: config.JWT_SECRET })
+
+  return { app, config, store, hub }
 }

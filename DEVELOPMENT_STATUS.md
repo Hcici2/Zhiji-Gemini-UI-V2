@@ -24,7 +24,7 @@
    - [x] 抽象前端 `StorageAdapter`（同步 `LocalStorageAdapter` + 大容量异步 `IndexedDBAdapter` + 持久化设备 ID）、离线变更队列 `syncQueue`（支持同实体多次离线编辑自动合并并保留 `baseVersion`）与真 WebCrypto `PBKDF2 + AES-256-GCM` 客户端加密备份引擎，核心测试扩充至 7/7 套件通过；同步修复 `App.vue` 中 `Esc` 与确认弹窗层级冲突。
 2. **后端工程初始化（`server/`）**：
    - [x] 搭建 TypeScript + Fastify 5 + WebSocket + RateLimit + Zod 后端骨架（`server/`）、生产级 Prisma PostgreSQL Schema（`server/prisma/schema.prisma`）与 Docker Compose 编排（PostgreSQL 16 + Redis 7 + MinIO），`/api/v1/health` 与 `/api/v1/meta` 实测 `200 OK` 通过。
-   - [ ] 实现核心模块：用户注册登录（密码哈希 + JWT/Refresh Token）、设备授权与撤销、业务表同步模型、`/api/v1/sync/push` & `/api/v1/sync/pull` 增量同步、WebSocket 实时唤醒与附件预签名接口。
+   - [x] 实现核心模块：`scrypt` 加盐密码哈希 + HMAC-SHA256 JWT / Refresh Token 轮换、设备授权与远程吊销、Node 24 原生 SQLite 事务存储（WAL 模式）、`/api/v1/sync/push` & `/api/v1/sync/pull` 增量同步与乐观锁冲突检测、WebSocket 实时唤醒与跨端专注状态广播，后端 7/7 集成测试全部通过。
 3. **前后端真实联调**：
    - 将前端 4 大 Mock 域平滑切换为真实后端 API，验证双浏览器/多设备实时双向同步与冲突裁决。
 
