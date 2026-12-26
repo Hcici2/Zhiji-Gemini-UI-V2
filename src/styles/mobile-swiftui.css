@@ -1019,18 +1019,50 @@
     justify-content: center !important;
   }
 
-  /* 15l. 全站移动端底部批量操作弹层坞（借鉴 Apple Mail/Notes：从底部弹出，不挤压上方列表） */
+  /* 15l. 全站移动端底部批量操作弹层坞（与全站底部弹层统一视觉对齐：顶部拖拽条 + 28px-16px=12px 同心控件 + 左右齐边） */
+  .mobile-bottom-batch-dock {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    z-index: 48 !important;
+    margin: 0 !important;
+    border-radius: 28px 28px 0 0 !important;
+    border: none !important;
+    border-top: 0.5px solid var(--ios-glass-edge) !important;
+    background: var(--zh-panel) !important;
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 8px !important;
+    box-shadow: 0 -14px 36px rgba(12, 24, 16, 0.18) !important;
+    animation: iosSheetUp 220ms var(--ios-spring-sheet);
+  }
+
+  .mobile-bottom-batch-dock::before {
+    content: '';
+    grid-column: 1 / -1;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--zh-border-strong, rgba(120, 134, 125, 0.35));
+    justify-self: center;
+    margin-bottom: 4px;
+  }
+
   .batch-dock-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     grid-column: 1 / -1;
-    padding-bottom: 6px;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
     border-bottom: 0.5px solid var(--zh-divider);
   }
 
   .batch-dock-head > span {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--zh-ink);
     white-space: nowrap;
     flex-shrink: 0;
   }
@@ -1042,26 +1074,19 @@
     border: none;
     background: transparent;
     color: var(--zh-accent);
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
-    padding: 4px 8px;
+    padding: 4px 0;
     min-height: 36px;
     white-space: nowrap;
   }
 
-  .mobile-bottom-batch-dock {
-    position: fixed !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    z-index: 48 !important;
-    margin: 0 !important;
-    border-radius: 24px 24px 0 0 !important;
-    border: none !important;
-    border-top: 0.5px solid var(--ios-glass-edge) !important;
-    background: var(--zh-panel) !important;
-    padding: 14px 16px calc(20px + env(safe-area-inset-bottom, 0px)) !important;
-    box-shadow: 0 -14px 36px rgba(12, 24, 16, 0.18) !important;
-    animation: iosSheetUp 220ms var(--ios-spring-sheet);
+  /* 底部批量坞内所有按钮、输入、选择器统一 12px 同心圆角与 44px 等高，边缘严格对齐 */
+  .mobile-bottom-batch-dock > button,
+  .mobile-bottom-batch-dock > input,
+  .mobile-bottom-batch-dock .zh-select-trigger,
+  .mobile-bottom-batch-dock .zh-dp-trigger {
+    min-height: 44px !important;
+    border-radius: 12px !important;
   }
 }
