@@ -214,6 +214,7 @@ async function confirmRemoveTask(task: (typeof store.allActions.value)[number]) 
 
 const mobileSearchOpen = ref(false)
 const mobileAddSheetOpen = ref(false)
+const mobileTimerSheetOpen = ref(false)
 
 function toggleMobileSearch() {
   const next = !mobileSearchOpen.value
@@ -222,6 +223,7 @@ function toggleMobileSearch() {
     batchMode.value = false
     selectedTaskIds.value = []
     mobileAddSheetOpen.value = false
+    mobileTimerSheetOpen.value = false
     showQuickPlanOpts.value = false
   }
 }
@@ -233,6 +235,7 @@ function toggleBatchMode() {
   if (next) {
     mobileSearchOpen.value = false
     mobileAddSheetOpen.value = false
+    mobileTimerSheetOpen.value = false
     showQuickPlanOpts.value = false
   }
 }
@@ -246,8 +249,19 @@ function openMobileAddSheet() {
   mobileSearchOpen.value = false
   batchMode.value = false
   selectedTaskIds.value = []
+  mobileTimerSheetOpen.value = false
   showQuickPlanOpts.value = false
   mobileAddSheetOpen.value = true
+}
+
+function openMobileTimerSheet() {
+  mobileSearchOpen.value = false
+  batchMode.value = false
+  selectedTaskIds.value = []
+  mobileAddSheetOpen.value = false
+  showQuickPlanOpts.value = false
+  expandedTaskId.value = null
+  mobileTimerSheetOpen.value = true
 }
 
 function submitTask() {
@@ -264,6 +278,10 @@ function submitTask() {
 const timerCardEl = ref<HTMLElement | null>(null)
 
 function scrollToTimerCard() {
+  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+    openMobileTimerSheet()
+    return
+  }
   timerCardEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
@@ -281,7 +299,11 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
     store.activeTimer.value.activeTaskText = text
   }
   store.showToast(`已设为聚焦任务「${text.slice(0, 14)}」`, 'success')
-  window.setTimeout(scrollToTimerCard, 80)
+  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+    openMobileTimerSheet()
+  } else {
+    window.setTimeout(scrollToTimerCard, 80)
+  }
 }
 </script>
 
@@ -729,10 +751,24 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
         </div>
       </section>
 
-      <!-- 右 38%：持久化计时器 + 最近执行履历 -->
+      <!-- 右 38%：持久化计时器 + 最近执行履历（移动端按需从底部弹出） -->
       <aside class="focus-side">
-        <section ref="timerCardEl" class="zh-card timer-card">
-          <div class="timer-head">
+        <div
+          class="timer-sheet-wrap"
+          :class="{ 'is-mobile-open': mobileTimerSheetOpen }"
+          @click.self="mobileTimerSheetOpen = false"
+        >
+          <section ref="timerCardEl" class="zh-card timer-card">
+            <div class="timer-mobile-sheet-head">
+              <div class="mobile-sheet-grabber" />
+              <div class="mobile-sheet-header">
+                <h3>专注计时</h3>
+                <button type="button" class="sheet-close-btn" aria-label="关闭专注计时" @click="mobileTimerSheetOpen = false">
+                  <ZhIcon name="close" :size="16" />
+                </button>
+              </div>
+            </div>
+            <div class="timer-head">
             <div class="mode-switch">
               <button
                 type="button"
@@ -881,7 +917,8 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
             <ZhIcon name="check" :size="14" />
             <span>完成任务并结束</span>
           </button>
-        </section>
+          </section>
+        </div>
 
         <!-- 真实执行历史（精确到秒、含暂停/总跨度/计划差异/更正原因） -->
         <section class="zh-card history-card">
@@ -1882,7 +1919,8 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
   display: none;
 }
 
-.mobile-focus-strip {
+.mobile-focus-strip,
+.timer-mobile-sheet-head {
   display: none;
 }
 
@@ -2045,6 +2083,43 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
   }
   .mfs-actions {
     flex-shrink: 0;
+  }
+  .timer-sheet-wrap:not(.is-mobile-open) {
+    display: none !important;
+  }
+  .timer-sheet-wrap.is-mobile-open {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(12, 20, 15, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .timer-sheet-wrap.is-mobile-open .timer-card {
+    width: 100%;
+    max-height: 88vh;
+    overflow-y: auto;
+    margin: 0 !important;
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 28px 28px 0 0 !important;
+    background: var(--zh-panel) !important;
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.22);
+    gap: 12px;
+    animation: iosSheetUp 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .timer-mobile-sheet-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+  .timer-sheet-wrap.is-mobile-open .timer-ring-wrap {
+    width: 184px;
+    height: 184px;
+    margin: 0 auto 2px;
   }
 }
 
