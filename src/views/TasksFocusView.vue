@@ -586,17 +586,23 @@ function bindTaskToFocus(id: string, text: string) {
               {{ m }} 分钟
             </button>
             <div class="custom-min-wrap">
-              <input
-                v-model.number="customMinutesInput"
-                type="number"
-                min="1"
-                max="240"
-                :disabled="store.isTimerActive.value"
-                class="zh-input custom-min-input"
-              />
-              <button type="button" class="preset-btn" :disabled="store.isTimerActive.value" @click="applyCustomMinutes">
-                自定义
-              </button>
+              <span class="custom-min-label">自定义时长</span>
+              <div class="custom-min-right">
+                <input
+                  v-model.number="customMinutesInput"
+                  type="number"
+                  min="1"
+                  max="240"
+                  :disabled="store.isTimerActive.value"
+                  class="zh-input custom-min-input tnum"
+                  aria-label="自定义分钟数"
+                  @keydown.enter.prevent="applyCustomMinutes"
+                />
+                <span class="custom-min-unit">分钟</span>
+                <button type="button" class="preset-btn custom-apply-btn" :disabled="store.isTimerActive.value" @click="applyCustomMinutes">
+                  应用
+                </button>
+              </div>
             </div>
           </div>
 
@@ -986,8 +992,11 @@ function bindTaskToFocus(id: string, text: string) {
 
 .timer-ring-wrap {
   position: relative;
-  width: 164px;
-  height: 164px;
+  width: 204px;
+  height: 204px;
+  display: grid;
+  place-items: center;
+  margin: 4px auto 6px;
 }
 
 .timer-svg {
@@ -1278,20 +1287,57 @@ function bindTaskToFocus(id: string, text: string) {
 }
 
 .custom-min-wrap {
-  display: inline-flex;
+  grid-column: 1 / -1;
+  display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 5px 8px 5px 12px;
+  border-radius: 10px;
+  background: var(--zh-panel);
+  border: 1px solid var(--zh-border);
 }
 
-.custom-min-wrap .preset-btn {
-  white-space: nowrap;
+.custom-min-label {
+  font-size: 12px;
+  color: var(--zh-muted);
+  font-weight: 500;
+}
+
+.custom-min-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .custom-min-input {
   width: 58px;
   height: 28px;
   padding: 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 8px;
+}
+
+.custom-min-unit {
   font-size: 12px;
+  color: var(--zh-muted);
+}
+
+.custom-apply-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--zh-accent-soft);
+  border-color: var(--zh-accent-ring);
+  color: var(--zh-accent-deep);
+  white-space: nowrap;
+}
+
+.custom-apply-btn:hover:not(:disabled) {
+  background: var(--zh-accent-soft-hover);
 }
 
 .due-prompt-card {
@@ -1367,16 +1413,10 @@ function bindTaskToFocus(id: string, text: string) {
   color: var(--zh-muted);
 }
 
-.timer-ring-wrap {
-  position: relative;
-  display: grid;
-  place-items: center;
-  margin: 4px auto 6px;
-}
-
 .precision-dial {
   width: 204px;
   height: 204px;
+  display: block;
 }
 
 .dial-arc {
