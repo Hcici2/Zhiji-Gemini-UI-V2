@@ -20,6 +20,7 @@ import BookmarksView from './views/BookmarksView.vue'
 import AttachmentsView from './views/AttachmentsView.vue'
 import TrashView from './views/TrashView.vue'
 import AccountSyncView from './views/AccountSyncView.vue'
+import MobileMineView from './views/MobileMineView.vue'
 import { useZhijiStore } from './store/useZhijiStore'
 import { useConfirmDialogState } from './composables/useConfirmDialog'
 import { startAutoSyncEngine } from './services/sync/autoSyncEngine'
@@ -184,6 +185,7 @@ onBeforeUnmount(() => {
           <TrashView v-else-if="store.activePage.value === 'trash'" />
           <SettingsView v-else-if="store.activePage.value === 'settings'" />
           <AccountSyncView v-else-if="store.activePage.value === 'account'" />
+          <MobileMineView v-else-if="store.activePage.value === 'mine'" />
         </div>
       </main>
     </div>

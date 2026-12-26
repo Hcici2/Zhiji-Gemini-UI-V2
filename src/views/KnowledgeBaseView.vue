@@ -686,7 +686,8 @@ function resetAllFilters() {
 .filter-panel, .mgr-panel { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .search-wrap { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 36px; border-radius: 10px; border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-muted); }
-.search-wrap input { flex: 1; border: none; outline: none; background: transparent; font-size: 13px; color: var(--zh-ink); }
+.search-wrap :deep(svg) { flex-shrink: 0; }
+.search-wrap input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 13px; color: var(--zh-ink); }
 .f-select { height: 36px; width: 126px; font-size: 12.5px; }
 .f-date { height: 36px; width: 134px; font-size: 12px; }
 .muted { font-size: 12px; color: var(--zh-muted); }

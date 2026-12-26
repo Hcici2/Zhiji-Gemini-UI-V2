@@ -18,6 +18,7 @@ export type NavPage =
   | 'trash'       // 底部固定 · 回收站 (UI-04)
   | 'settings'    // 底部固定 · 设置中心
   | 'account'     // 底部固定 · 个人账号 (UI-04)
+  | 'mine'        // 移动端独立全屏 · 我的空间
 
 export type LibraryDisplayMode = 'grid' | 'list' | 'timeline'
 export type KnowledgeViewMode = 'split' | 'cards' | 'table'

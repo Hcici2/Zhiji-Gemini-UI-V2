@@ -1088,5 +1088,13 @@ function resetFilters() {
     flex-direction: column;
     align-items: flex-start;
   }
+  .list-main {
+    width: 100%;
+    max-width: 100%;
+  }
+  .list-excerpt {
+    white-space: normal;
+    word-break: break-word;
+  }
 }
 </style>

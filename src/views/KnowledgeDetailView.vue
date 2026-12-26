@@ -855,6 +855,15 @@ function downloadNoteMd() {
 .pn-btn:hover { background: var(--zh-field-hover); }
 
 @media (max-width: 1020px) {
-  .detail-layout, .conflict-compare { grid-template-columns: 1fr; }
+  .detail-layout, .conflict-compare { grid-template-columns: minmax(0, 1fr); }
+  .main-canvas, .detail-side, .side-card { min-width: 0; max-width: 100%; }
+}
+
+@media (max-width: 640px) {
+  .main-canvas { padding: 18px 16px; }
+  .note-pn-bar { flex-direction: column; align-items: stretch; }
+  .pn-btn { width: 100%; max-width: 100%; }
+  .editor-meta-grid { grid-template-columns: minmax(0, 1fr); }
+  .suggest-bar { flex-wrap: wrap; }
 }
 </style>

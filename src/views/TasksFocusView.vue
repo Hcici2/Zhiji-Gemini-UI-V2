@@ -1516,5 +1516,9 @@ function bindTaskToFocus(id: string, text: string) {
     justify-content: flex-end;
     padding-top: 4px;
   }
+  .correct-link-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
 }
 </style>

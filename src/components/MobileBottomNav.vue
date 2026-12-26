@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ZhIcon, { type ZhIconName } from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { triggerHaptic } from '../services/native/mobileBridge'
 import type { NavPage } from '../types'
 
 const store = useZhijiStore()
-const mineSheetOpen = ref(false)
 const quickSheetOpen = ref(false)
 const quickNoteTitle = ref('')
 const quickTaskText = ref('')
 
-const tabs: { id: NavPage | 'mine'; label: string; icon: ZhIconName }[] = [
+const tabs: { id: NavPage; label: string; icon: ZhIconName }[] = [
   { id: 'home', label: '首页', icon: 'home' },
   { id: 'knowledge', label: '知识库', icon: 'book' },
   { id: 'focus', label: '待办专注', icon: 'timer' },
@@ -19,47 +18,39 @@ const tabs: { id: NavPage | 'mine'; label: string; icon: ZhIconName }[] = [
   { id: 'mine', label: '我的', icon: 'user' }
 ]
 
-const minePages: { id: NavPage; label: string; desc: string; icon: ZhIconName }[] = [
-  { id: 'analytics', label: '成长数据', desc: '53 周热力图与趋势', icon: 'chart' },
-  { id: 'bookmarks', label: '网站与工具', desc: '高频网址收藏', icon: 'globe' },
-  { id: 'attachments', label: '附件管理', desc: '原件与引用关系', icon: 'paperclip' },
-  { id: 'trash', label: '回收站', desc: '已删笔记/任务/附件', icon: 'trash' },
-  { id: 'account', label: '账号与同步', desc: '多端双向实时同步', icon: 'cloud' },
-  { id: 'settings', label: '设置中心', desc: '主题、备份与安全锁', icon: 'settings' }
-]
-
 const isMineActive = computed(() =>
-  ['analytics', 'bookmarks', 'attachments', 'trash', 'account', 'settings'].includes(store.activePage.value)
+  ['mine', 'analytics', 'bookmarks', 'attachments', 'trash', 'account', 'settings'].includes(
+    store.activePage.value
+  )
 )
 
-function isTabActive(id: NavPage | 'mine') {
-  if (id === 'mine') return mineSheetOpen.value || isMineActive.value
+const showFab = computed(
+  () => !quickSheetOpen.value && ['home', 'knowledge', 'focus', 'reviews'].includes(store.activePage.value)
+)
+
+watch(
+  () => store.editorModalOpen.value,
+  opened => {
+    if (opened) quickSheetOpen.value = false
+  }
+)
+
+function isTabActive(id: NavPage) {
+  if (id === 'mine') return isMineActive.value
   if (id === 'knowledge') return store.activePage.value === 'knowledge' || store.activePage.value === 'note-detail'
   if (id === 'reviews') return store.activePage.value === 'reviews' || store.activePage.value === 'detail'
   return store.activePage.value === id
 }
 
-function handleTabClick(id: NavPage | 'mine') {
+function handleTabClick(id: NavPage) {
   void triggerHaptic('light')
   quickSheetOpen.value = false
-  if (id === 'mine') {
-    mineSheetOpen.value = !mineSheetOpen.value
-    return
-  }
-  mineSheetOpen.value = false
   store.navigateTo(id)
-}
-
-function goMinePage(page: NavPage) {
-  void triggerHaptic('light')
-  mineSheetOpen.value = false
-  store.navigateTo(page)
 }
 
 function openQuickSheet() {
   void triggerHaptic('medium')
-  mineSheetOpen.value = false
-  quickSheetOpen.value = !quickSheetOpen.value
+  quickSheetOpen.value = true
 }
 
 function submitQuickNote() {
@@ -101,9 +92,9 @@ function openNewReview() {
 <template>
   <!-- 仅在移动端视口（<= 768px）显示底部 5 Tab 导航与单手悬浮速记按钮 -->
   <div class="mobile-nav-root">
-    <!-- 单手悬浮速记按钮（抽屉展开时自动收起避免遮挡） -->
+    <!-- 单手悬浮速记按钮（仅在核心工作页显示，不遮挡「我的」与设置页） -->
     <button
-      v-if="!quickSheetOpen && !mineSheetOpen"
+      v-if="showFab"
       type="button"
       class="mobile-fab"
       aria-label="快速记录"
@@ -117,7 +108,7 @@ function openNewReview() {
       <div v-if="quickSheetOpen" class="mobile-sheet-backdrop" @click.self="quickSheetOpen = false">
         <div class="mobile-sheet-card">
           <div class="sheet-handle" />
-          <div class="mine-head">
+          <div class="sheet-head">
             <h3>随时速记</h3>
             <button type="button" class="sheet-close-btn" aria-label="关闭速记" @click="quickSheetOpen = false">
               <ZhIcon name="close" :size="16" />
@@ -151,36 +142,7 @@ function openNewReview() {
       </div>
     </Transition>
 
-    <!-- 「我的」功能聚合上拉抽屉 -->
-    <Transition name="sheet-slide">
-      <div v-if="mineSheetOpen" class="mobile-sheet-backdrop" @click.self="mineSheetOpen = false">
-        <div class="mobile-sheet-card">
-          <div class="sheet-handle" />
-          <div class="mine-head">
-            <h3>更多空间与设置</h3>
-            <span class="zh-pill zh-pill-green">{{ store.currentWorkspaceInfo.value.label }}</span>
-          </div>
-          <div class="mine-grid">
-            <button
-              v-for="item in minePages"
-              :key="item.id"
-              type="button"
-              class="mine-tile"
-              :class="{ active: store.activePage.value === item.id }"
-              @click="goMinePage(item.id)"
-            >
-              <span class="mine-icon">
-                <ZhIcon :name="item.icon" :size="18" />
-              </span>
-              <strong>{{ item.label }}</strong>
-              <span class="mine-desc">{{ item.desc }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
-
-    <!-- 底部 5 Tab 导航栏（适配 iOS Home Bar 安全区） -->
+    <!-- 底部 5 Tab 导航栏（适配 iOS/Android 安全区） -->
     <nav class="mobile-bottom-bar" aria-label="移动端主导航">
       <button
         v-for="tab in tabs"
@@ -261,11 +223,6 @@ function openNewReview() {
     transition: transform 180ms var(--zh-ease-spring), background 180ms ease;
   }
 
-  .mobile-fab.open {
-    transform: rotate(90deg);
-    background: var(--zh-ink);
-  }
-
   .mobile-sheet-backdrop {
     position: fixed;
     inset: 0;
@@ -297,18 +254,18 @@ function openNewReview() {
     margin: 0 auto 2px;
   }
 
-  .mobile-sheet-card h3 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--zh-ink);
-  }
-
-  .mine-head {
+  .sheet-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+  }
+
+  .sheet-head h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--zh-ink);
   }
 
   .sheet-close-btn {
@@ -321,44 +278,6 @@ function openNewReview() {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-  }
-
-  .mine-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .mine-tile {
-    text-align: left;
-    padding: 13px;
-    border-radius: 14px;
-    border: 1.5px solid transparent;
-    background: var(--zh-field);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-height: 82px;
-  }
-
-  .mine-tile.active {
-    border-color: var(--zh-accent);
-    background: var(--zh-accent-soft);
-  }
-
-  .mine-icon {
-    color: var(--zh-accent-deep);
-    display: inline-flex;
-  }
-
-  .mine-tile strong {
-    font-size: 13.5px;
-    color: var(--zh-ink);
-  }
-
-  .mine-desc {
-    font-size: 11.5px;
-    color: var(--zh-muted);
   }
 
   .quick-row {

@@ -470,6 +470,7 @@ async function confirmDelete() {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .zh-icon-btn.is-pinned {
