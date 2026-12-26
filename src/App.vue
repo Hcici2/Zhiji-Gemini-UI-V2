@@ -222,9 +222,9 @@ function handleMobileFocusOut() {
 }
 
 const SHEET_BACKDROP_SELECTOR =
-  '.mobile-sheet-overlay, .mobile-sheet-backdrop, .timer-sheet-wrap.is-mobile-open, .task-edit-sheet-wrap, .quick-plan-sheet-wrap, .bm-form-sheet-wrap, .kb-filter-sheet-wrap, .kb-mgr-sheet-wrap, .cmd-overlay, .sc-overlay, .lock-overlay'
+  '.mobile-sheet-overlay, .mobile-sheet-backdrop, .timer-sheet-wrap.is-mobile-open, .task-edit-sheet-wrap, .quick-plan-sheet-wrap, .bm-form-sheet-wrap, .kb-filter-sheet-wrap, .kb-mgr-sheet-wrap, .cmd-overlay, .sc-overlay, .lock-overlay, .ztp-backdrop'
 const SHEET_SCROLLABLE_SELECTOR =
-  '.mobile-sheet-panel, .mobile-sheet-card, .timer-card, .task-detail-drawer, .quick-plan-opts, .form-card, .filter-panel, .mgr-panel, .cmd-dialog'
+  '.mobile-sheet-panel, .mobile-sheet-card, .timer-card, .task-detail-drawer, .quick-plan-opts, .form-card, .filter-panel, .mgr-panel, .cmd-dialog, .ztp-col-list, .ztp-panel'
 
 function handleSheetWheelGuard(e: WheelEvent) {
   if (window.innerWidth > 768) return

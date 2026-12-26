@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
+import ZhTimePicker from '../components/ZhTimePicker.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import { useBatchOutsideDismiss } from '../composables/useMobileOutsideClose'
@@ -209,7 +210,8 @@ async function confirmRemoveTask(task: (typeof store.allActions.value)[number]) 
     tone: 'danger'
   })
   if (!ok) return
-  store.removeStandaloneTask(task.id)
+  if (expandedTaskId.value === task.id) expandedTaskId.value = null
+  store.removeStandaloneTask(task.id, task.sourceReviewId)
 }
 
 const mobileSearchOpen = ref(false)
@@ -625,7 +627,6 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
                   <span>计时</span>
                 </button>
                 <button
-                  v-if="!task.sourceReviewId"
                   type="button"
                   class="mini-del-btn"
                   title="移入回收站（可恢复）"
@@ -708,20 +709,20 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
                 <div class="td-pair-row">
                   <label>
                     <span>计划开始</span>
-                    <input
-                      type="time"
-                      :value="task.plannedStart ?? ''"
-                      class="zh-input sm-field td-time-input"
-                      @change="store.updateTask(task.id, task.sourceReviewId, { plannedStart: ($event.target as HTMLInputElement).value || undefined })"
+                    <ZhTimePicker
+                      :model-value="task.plannedStart ?? ''"
+                      title="选择计划开始时间"
+                      placeholder="选择时间"
+                      @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { plannedStart: val || undefined })"
                     />
                   </label>
                   <label>
                     <span>计划结束</span>
-                    <input
-                      type="time"
-                      :value="task.plannedEnd ?? ''"
-                      class="zh-input sm-field td-time-input"
-                      @change="store.updateTask(task.id, task.sourceReviewId, { plannedEnd: ($event.target as HTMLInputElement).value || undefined })"
+                    <ZhTimePicker
+                      :model-value="task.plannedEnd ?? ''"
+                      title="选择计划结束时间"
+                      placeholder="选择时间"
+                      @update:model-value="val => store.updateTask(task.id, task.sourceReviewId, { plannedEnd: val || undefined })"
                     />
                   </label>
                 </div>
@@ -967,8 +968,38 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
 
               <div v-if="correctingLogId === log.id" class="correction-form">
                 <div class="corr-grid">
-                  <label>开始 <input v-model="correctStartStr" type="datetime-local" class="zh-input sm-field" /></label>
-                  <label>结束 <input v-model="correctEndStr" type="datetime-local" class="zh-input sm-field" /></label>
+                  <label>
+                    开始日期与时间
+                    <div class="corr-dt-row">
+                      <ZhDatePicker
+                        :model-value="correctStartStr.slice(0, 10)"
+                        size="sm"
+                        @update:model-value="d => (correctStartStr = `${d || store.todayStr.value}T${correctStartStr.slice(11, 16) || '09:00'}`)"
+                      />
+                      <ZhTimePicker
+                        :model-value="correctStartStr.slice(11, 16)"
+                        title="更正开始时间"
+                        :clearable="false"
+                        @update:model-value="t => (correctStartStr = `${correctStartStr.slice(0, 10) || store.todayStr.value}T${t || '09:00'}`)"
+                      />
+                    </div>
+                  </label>
+                  <label>
+                    结束日期与时间
+                    <div class="corr-dt-row">
+                      <ZhDatePicker
+                        :model-value="correctEndStr.slice(0, 10)"
+                        size="sm"
+                        @update:model-value="d => (correctEndStr = `${d || store.todayStr.value}T${correctEndStr.slice(11, 16) || '09:30'}`)"
+                      />
+                      <ZhTimePicker
+                        :model-value="correctEndStr.slice(11, 16)"
+                        title="更正结束时间"
+                        :clearable="false"
+                        @update:model-value="t => (correctEndStr = `${correctEndStr.slice(0, 10) || store.todayStr.value}T${t || '09:30'}`)"
+                      />
+                    </div>
+                  </label>
                 </div>
                 <input
                   v-model="correctReason"
@@ -1899,6 +1930,12 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
 .td-time-input {
   width: 100%;
   padding: 0 12px !important;
+}
+
+.corr-dt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 8px;
 }
 
 .task-body-clickable {

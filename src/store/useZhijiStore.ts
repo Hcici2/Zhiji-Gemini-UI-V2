@@ -1060,18 +1060,33 @@ function batchUpdateTasks(
   showToast(`已批量更新 ${targets.length} 条任务`, 'success')
 }
 
-function removeStandaloneTask(id: string) {
+function removeStandaloneTask(id: string, sourceReviewId?: string | null) {
   dataSourceMode.value = 'user'
-  const idx = standaloneTasks.value.findIndex(t => t.id === id)
-  if (idx < 0) return
-  const [removed] = standaloneTasks.value.splice(idx, 1)
+  let removed: ActionItem | undefined
+  let sourceTitle = ''
+  if (sourceReviewId) {
+    const rev = reviews.value.find(r => r.id === sourceReviewId)
+    if (rev) {
+      const idx = rev.actions.findIndex(a => a.id === id)
+      if (idx >= 0) {
+        ;[removed] = rev.actions.splice(idx, 1)
+        sourceTitle = rev.title
+      }
+    }
+  } else {
+    const idx = standaloneTasks.value.findIndex(t => t.id === id)
+    if (idx >= 0) {
+      ;[removed] = standaloneTasks.value.splice(idx, 1)
+    }
+  }
+  if (!removed) return
   knowledgeWs.pushTrashEntry({
     kind: 'task',
     originalId: removed.id,
     title: removed.text,
     summary: removed.dueDate ? `截止 ${removed.dueDate} · 优先级：${removed.priority ?? '普通'}` : '无截止日期',
-    sourceLabel: '待办与专注',
-    relationHint: removed.linkedNoteId ? '关联有知识库来源笔记' : '独立待办任务',
+    sourceLabel: sourceTitle ? `复盘行动项 · ${sourceTitle}` : '待办与专注',
+    relationHint: removed.linkedNoteId ? '关联有知识库来源笔记' : sourceTitle ? `来自复盘「${sourceTitle}」` : '独立待办任务',
     retentionRule: 'note-policy',
     payload: safeClone(removed)
   })

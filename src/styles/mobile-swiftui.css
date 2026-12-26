@@ -102,17 +102,6 @@
     touch-action: manipulation;
   }
 
-  .kb-card,
-  .review-card,
-  .task-card-wrap,
-  .bm-card,
-  .att-card,
-  .history-item-box {
-    contain: layout style;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 128px;
-  }
-
   .zh-dropdown-menu,
   .cmd-overlay,
   .sc-overlay,
