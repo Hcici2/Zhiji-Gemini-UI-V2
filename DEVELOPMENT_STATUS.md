@@ -41,6 +41,7 @@
 - [x] 开发移动端专属 `MobileBottomNav.vue`（底部 5 Tab 导航：首页 / 知识库 / 待办专注 / 复盘 / 我的 + 单手悬浮 `+` 速记抽屉 + 「我的」6 宫格功能聚合抽屉，适配 iOS Home Bar 安全区与 `44px+` 触控热区），清理 `AppSidebar.vue` 旧版重复底栏。
 - [x] 新增移动端原生桥接 `src/services/native/mobileBridge.ts`（Capacitor 7 触觉震动反馈 Haptics、锁屏/后台防冻结专注倒计时本地通知 `LocalNotifications`、深浅状态栏主题联动），并接入 `App.vue`。
 - [x] 新增 `capacitor.config.ts`（iOS / Android 原生打包配置）与 `public/manifest.webmanifest` + `public/icon-256.png`（PWA 主屏幕安装支持），通过 `390×844` 实机视口浏览器实测（0 报错、0 横向溢出）与全栈 15/15 自动化测试。
+- [x] 已安装 Capacitor Android 核心与 3 大原生插件（`@capacitor/haptics`、`@capacitor/local-notifications`、`@capacitor/status-bar`），生成 `android/` 原生工程（已配置通知/震动权限与本地联调 `usesCleartextTraffic`）并已通过本机 Android Studio 与 `Medium_Phone` 模拟器唤起调试。
 
 ## 5. 当前下一阶段：Phase 4（发布工程化、运维与上架收官）
 - **Phase 4**：生产部署与运维手册（Docker Compose 一键上线指南）、PostgreSQL/SQLite 自动备份与一键恢复脚本、安全加固与隐私政策模板、应用商店上架核对清单。

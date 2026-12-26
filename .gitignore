@@ -16,4 +16,9 @@ server/node_modules/
 server/dist/
 server/data/
 src-tauri/target/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/
 
