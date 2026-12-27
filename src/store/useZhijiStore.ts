@@ -13,6 +13,8 @@ import type {
   TaskPriority,
   ThemeMode,
   TimerMode,
+  TodoHabitItem,
+  TodoHabitStatus,
   UserPreferences,
   WorkspaceId
 } from '../types'
@@ -27,6 +29,7 @@ import {
   getWeekStartStr,
   splitSessionSecondsByDate
 } from '../utils/date'
+import { getWeekdayIso } from '../utils/lunarCalendar'
 import { useKnowledgeWorkspace, WORKSPACE_OPTIONS } from './useKnowledgeWorkspace'
 
 const STORAGE_KEY = 'zhiji-workspace-v2'
@@ -39,6 +42,7 @@ interface PersistedWorkspace {
   reviews: ReviewEntry[]
   standaloneTasks: ActionItem[]
   focusSessions: FocusSessionLog[]
+  todoHabits: TodoHabitItem[]
   activeTimer: ActiveTimerState
   preferences: UserPreferences
 }
@@ -94,6 +98,8 @@ function loadInitialWorkspace(): PersistedWorkspace {
 
   // 严格区分“首次初始化”与“用户主动清空”
   if (res.data && res.data.initialized === true) {
+    const fallbackHabits =
+      res.data.dataSourceMode === 'demo' ? createDemoSeedData(todayStr.value).todoHabits : []
     return {
       schemaVersion: 2,
       initialized: true,
@@ -101,6 +107,7 @@ function loadInitialWorkspace(): PersistedWorkspace {
       reviews: Array.isArray(res.data.reviews) ? res.data.reviews : [],
       standaloneTasks: Array.isArray(res.data.standaloneTasks) ? res.data.standaloneTasks : [],
       focusSessions: Array.isArray(res.data.focusSessions) ? res.data.focusSessions : [],
+      todoHabits: Array.isArray(res.data.todoHabits) ? res.data.todoHabits : fallbackHabits,
       activeTimer: res.data.activeTimer ? { ...createIdleTimer(), ...res.data.activeTimer } : createIdleTimer(),
       preferences: { ...defaultPreferences, ...(res.data.preferences ?? {}) }
     }
@@ -115,6 +122,7 @@ function loadInitialWorkspace(): PersistedWorkspace {
     reviews: seed.reviews,
     standaloneTasks: seed.standaloneTasks,
     focusSessions: seed.focusSessions,
+    todoHabits: seed.todoHabits,
     activeTimer: createIdleTimer(),
     preferences: { ...defaultPreferences }
   }
@@ -132,6 +140,7 @@ dataSourceMode.value = initial.dataSourceMode
 const reviews = ref<ReviewEntry[]>(initial.reviews)
 const standaloneTasks = ref<ActionItem[]>(initial.standaloneTasks)
 const focusSessions = ref<FocusSessionLog[]>(initial.focusSessions)
+const todoHabits = ref<TodoHabitItem[]>(initial.todoHabits)
 const activeTimer = ref<ActiveTimerState>(initial.activeTimer)
 const preferences = ref<UserPreferences>(initial.preferences)
 
@@ -188,6 +197,7 @@ function persistWorkspace(): boolean {
     reviews: reviews.value,
     standaloneTasks: standaloneTasks.value,
     focusSessions: focusSessions.value,
+    todoHabits: todoHabits.value,
     activeTimer: activeTimer.value,
     preferences: preferences.value
   }
@@ -255,7 +265,7 @@ if (typeof window !== 'undefined') {
 }
 
 watch(
-  [reviews, standaloneTasks, focusSessions, activeTimer, preferences, dataSourceMode],
+  [reviews, standaloneTasks, focusSessions, todoHabits, activeTimer, preferences, dataSourceMode],
   () => {
     schedulePersistWorkspace()
   },
@@ -570,7 +580,11 @@ const allActions = computed(() => {
   return [...standalone, ...fromReviews]
 })
 
-const pendingActionsCount = computed(() => allActions.value.filter(a => !a.done).length)
+const pendingActionsCount = computed(() => {
+  const today = todayStr.value
+  const pendingHabits = getTodoHabitsForDate(today).filter(h => !h.completedDates[today]).length
+  return pendingHabits
+})
 const doneActionsCount = computed(() => allActions.value.filter(a => a.done).length)
 
 const actionCompletionRate = computed<number | null>(() => {
@@ -1085,7 +1099,7 @@ function removeStandaloneTask(id: string, sourceReviewId?: string | null) {
     originalId: removed.id,
     title: removed.text,
     summary: removed.dueDate ? `截止 ${removed.dueDate} · 优先级：${removed.priority ?? '普通'}` : '无截止日期',
-    sourceLabel: sourceTitle ? `复盘行动项 · ${sourceTitle}` : '待办与专注',
+    sourceLabel: sourceTitle ? `复盘行动项 · ${sourceTitle}` : '待办',
     relationHint: removed.linkedNoteId ? '关联有知识库来源笔记' : sourceTitle ? `来自复盘「${sourceTitle}」` : '独立待办任务',
     retentionRule: 'note-policy',
     payload: safeClone(removed)
@@ -1102,6 +1116,106 @@ function restoreTrashEntry(trashId: string) {
     standaloneTasks.value.unshift(safeClone(item.payload as ActionItem))
   }
   showToast(`已恢复「${item.title}」`, 'success')
+}
+
+// ==================== 全新待办与打卡事项（日历每日待办/打卡） ====================
+function getTodoHabitStatus(item: TodoHabitItem, refDateStr = todayStr.value): TodoHabitStatus {
+  if (item.endedManually) return 'ended'
+  if (item.kind === 'todo') {
+    if (item.startDate > refDateStr) return 'upcoming'
+    if (item.startDate < refDateStr && Boolean(item.completedDates[item.startDate])) return 'ended'
+    return 'active'
+  }
+  if (!item.isLongTerm && item.endDate && item.endDate < refDateStr) return 'ended'
+  if (item.startDate > refDateStr) return 'upcoming'
+  return 'active'
+}
+
+function isTodoHabitScheduledOnDate(item: TodoHabitItem, dateStr: string): boolean {
+  if (item.completedDates[dateStr]) return true
+  if (item.kind === 'todo') {
+    return item.startDate === dateStr
+  }
+  if (dateStr < item.startDate) return false
+  if (item.endedManually && item.endedAt && dateStr > item.endedAt) return false
+  if (!item.isLongTerm && item.endDate && dateStr > item.endDate) return false
+
+  if (item.repeatMode === 'daily') return true
+  if (item.repeatMode === 'once') return item.startDate === dateStr
+  const wd = getWeekdayIso(dateStr)
+  if (item.repeatMode === 'weekdays') return wd >= 1 && wd <= 5
+  if (item.repeatMode === 'weekends') return wd === 6 || wd === 7
+  if (item.repeatMode === 'custom') {
+    return Array.isArray(item.repeatDays) && item.repeatDays.includes(wd)
+  }
+  return true
+}
+
+function getTodoHabitsForDate(dateStr: string): TodoHabitItem[] {
+  return todoHabits.value.filter(item => isTodoHabitScheduledOnDate(item, dateStr))
+}
+
+function addTodoHabit(
+  input: Omit<TodoHabitItem, 'id' | 'completedDates' | 'createdAt' | 'endedManually' | 'endedAt'>
+): TodoHabitItem {
+  dataSourceMode.value = 'user'
+  const created: TodoHabitItem = {
+    ...safeClone(input),
+    id: `habit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    completedDates: {},
+    endedManually: false,
+    endedAt: null,
+    createdAt: new Date().toISOString()
+  }
+  todoHabits.value.unshift(created)
+  showToast(`已添加「${created.title}」`, 'success')
+  return created
+}
+
+function updateTodoHabit(id: string, patch: Partial<TodoHabitItem>) {
+  const target = todoHabits.value.find(item => item.id === id)
+  if (!target) return
+  dataSourceMode.value = 'user'
+  Object.assign(target, safeClone(patch))
+  showToast('已更新待办设置', 'success')
+}
+
+function toggleTodoHabitCheckIn(id: string, dateStr: string): boolean {
+  const target = todoHabits.value.find(item => item.id === id)
+  if (!target) return false
+  dataSourceMode.value = 'user'
+  if (target.completedDates[dateStr]) {
+    delete target.completedDates[dateStr]
+    return false
+  }
+  const now = new Date()
+  const hh = String(now.getHours()).padStart(2, '0')
+  const mm = String(now.getMinutes()).padStart(2, '0')
+  target.completedDates[dateStr] = `${hh}:${mm}`
+  return true
+}
+
+function toggleTodoHabitEnded(id: string) {
+  const target = todoHabits.value.find(item => item.id === id)
+  if (!target) return
+  dataSourceMode.value = 'user'
+  if (target.endedManually) {
+    target.endedManually = false
+    target.endedAt = null
+    showToast(`已重新开启「${target.title}」`, 'success')
+  } else {
+    target.endedManually = true
+    target.endedAt = todayStr.value
+    showToast(`已结束「${target.title}」`, 'info')
+  }
+}
+
+function deleteTodoHabit(id: string) {
+  const idx = todoHabits.value.findIndex(item => item.id === id)
+  if (idx < 0) return
+  dataSourceMode.value = 'user'
+  const [removed] = todoHabits.value.splice(idx, 1)
+  showToast(`已删除「${removed.title}」`, 'info')
 }
 
 function reviewToMarkdown(entry: ReviewEntry): string {
@@ -1171,6 +1285,7 @@ function exportAllJsonBackup() {
           reviews: safeClone(reviews.value),
           standaloneTasks: safeClone(standaloneTasks.value),
           focusSessions: safeClone(focusSessions.value),
+          todoHabits: safeClone(todoHabits.value),
           preferences: safeClone(preferences.value)
         },
         null,
@@ -1193,6 +1308,7 @@ function clearAllData() {
   reviews.value = []
   standaloneTasks.value = []
   focusSessions.value = []
+  todoHabits.value = []
   knowledgeWs.clearKnowledgeSpace()
   resetTimer()
   selectedReviewId.value = ''
@@ -1206,6 +1322,7 @@ function resetDemoData() {
   reviews.value = seed.reviews
   standaloneTasks.value = seed.standaloneTasks
   focusSessions.value = seed.focusSessions
+  todoHabits.value = seed.todoHabits
   knowledgeWs.resetKnowledgeSpace(todayStr.value)
   resetTimer(25, 'countdown')
   selectedReviewId.value = seed.reviews[0]?.id ?? ''
@@ -1222,6 +1339,7 @@ export function useZhijiStore() {
     sortedReviews,
     standaloneTasks,
     focusSessions,
+    todoHabits,
     activeTimer,
     preferences,
     activePage,
@@ -1295,6 +1413,14 @@ export function useZhijiStore() {
     batchUpdateTasks,
     removeStandaloneTask,
     restoreTrashEntry,
+    getTodoHabitStatus,
+    isTodoHabitScheduledOnDate,
+    getTodoHabitsForDate,
+    addTodoHabit,
+    updateTodoHabit,
+    toggleTodoHabitCheckIn,
+    toggleTodoHabitEnded,
+    deleteTodoHabit,
     startTimer,
     pauseTimer,
     continueTimerOvertime,

@@ -469,7 +469,7 @@ const focusFormatted = computed(() => {
             <ZhIcon name="timer" :size="18" />
           </span>
           <button type="button" class="promo-link-btn" @click="store.navigateTo('focus')">
-            待办与专注 →
+            待办 →
           </button>
         </div>
         <div class="promo-kicker">专注计时 · Quick Focus</div>

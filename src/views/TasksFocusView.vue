@@ -313,7 +313,7 @@ function bindTaskToFocus(id: string, text: string, plannedMinutes?: number) {
   <div class="page-focus">
     <header class="page-header">
       <div>
-        <h1 class="page-title">待办与专注</h1>
+        <h1 class="page-title">待办</h1>
         <p v-if="store.actionCompletionRate.value !== null" class="page-subtitle mobile-only-rate tnum">
           待办达成率 <strong>{{ store.actionCompletionRate.value }}%</strong>
         </p>

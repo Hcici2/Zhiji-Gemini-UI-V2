@@ -110,7 +110,7 @@ function handleEsc(e: KeyboardEvent) {
             <ZhIcon name="plus" :size="13" /> 写新复盘
           </button>
           <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('focus')">
-            <ZhIcon name="timer" :size="13" /> 待办与专注
+            <ZhIcon name="check-square" :size="13" /> 待办
           </button>
           <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('bookmarks')">
             <ZhIcon name="globe" :size="13" /> 网站与工具

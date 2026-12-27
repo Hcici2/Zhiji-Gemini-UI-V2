@@ -11,6 +11,7 @@ import {
 } from '../src/utils/date.ts'
 import { createMemoryStorageAdapter, createSyncQueue } from '../src/services/storage/syncQueue.ts'
 import { decryptBackupPayload, encryptBackupPayload } from '../src/services/crypto/backupCrypto.ts'
+import { buildComprehensiveMonthGrid, buildWeekDates, getLunarDayInfo } from '../src/utils/lunarCalendar.ts'
 
 // 1. Leap year & full-year heatmap grid coverage
 assert.equal(isLeapYear(2024), true)
@@ -92,4 +93,15 @@ const restored = await decryptBackupPayload(envelope, 'zhiji-pass-2026')
 assert.deepEqual(restored, secretPayload)
 await assert.rejects(() => decryptBackupPayload(envelope, 'wrong-pass'), /口令错误/)
 
-console.log('ALL CORE ALGORITHM TESTS PASSED (7/7 suites)')
+// 8. Comprehensive calendar & lunar/festival/solar-term helpers
+const monthCells = buildComprehensiveMonthGrid(2026, 12, 1)
+assert.equal(monthCells.length, 42)
+assert.equal(monthCells.filter(c => c.inCurrentMonth).length, 31)
+const weekDates = buildWeekDates('2026-12-27', 1)
+assert.equal(weekDates.length, 7)
+assert.equal(weekDates[0], '2026-12-21')
+assert.equal(weekDates[6], '2026-12-27')
+const lunarNewYear = getLunarDayInfo('2026-01-01')
+assert.equal(lunarNewYear.festival, '元旦')
+
+console.log('ALL CORE ALGORITHM TESTS PASSED (8/8 suites)')

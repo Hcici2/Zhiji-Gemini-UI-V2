@@ -1,0 +1,77 @@
+# 「待办」模块全面重做 · 跨窗口无缝续接开发说明（Handoff）
+
+> **关联仓库**：`https://github.com/Hcici2/Zhiji-Gemini-UI-V2`  
+> **本地项目路径**：`E:\AIProjects\Zhiji-Gemini-UI-V2`  
+> **Android Studio / 模拟器路径**：`E:\AIProjects\Android Studio`（SDK 位于 `C:\Users\20602\AppData\Local\Android\Sdk`，可用 AVD：`Medium_Phone` / `Medium_Phone_API_37.0`）  
+> **当前开发分支**：`feat/todo-calendar-redesign`（**尚未合并入 `main`**，继续在本分支开发验证后再按用户指示合并）
+
+---
+
+## 一、用户核心需求（严格执行）
+
+1. **功能改名**：「待办专注 / 待办与专注」全面改名为 **「待办」**（手机端与电脑端同步修改）。
+2. **彻底重做「待办」页面（`src/views/TasksFocusView.vue`）**：
+   - **以前待办里面的功能全部不要了**（移除旧版番茄钟计时器面板、旧版多筛选待办列表、批量管理条、执行历史与冲突裁决面板）。
+   - **改成用户提供的两张参考图的内容和样式**（清爽极简打卡/待办卡片风格）：
+     - **图 1（主页面：日历 + 当日待办/打卡列表）**：
+       - **顶栏**：左侧六边形日历偏好/设置图标、中间居中标题 **「待办」**、右侧「打卡统计趋势图标（柱状图+上升箭头）」与「全部事项管理图标（列表图标）」。
+       - **日历栏（要求最全面的日历，不只是像参考图只显示一排）**：
+         - 默认展开完整 **6 周（42 格）全月日历**，并支持一键在 **「完整月历 / 精简周历（参考图单排） / 全年 12 月总览」** 之间切换。
+         - 每一格展示：**公历日期**（今日采用参考图标志性的高亮圆章 `今`）+ **农历日期 / 二十四节气 / 公历与农历节日**（节日与节气高亮）+ **当日待办/打卡完成状态指示点/进度**。
+         - 星期表头 `一 二 三 四 五 六 日`（周末 `六`、`日` 暖色高亮，支持切换周一起始/周日起始），支持年月快速选择器与一键回到「今」。
+       - **日历下方区域（严格遵守：日历这一栏下面只展示每天要的待办或打卡事项）**：
+         - 可选轻量化未登录备份提示条（参考图样式：`! 登录后数据可以实时备份，更安全哦`，点击跳转 `account`，可关闭）。
+         - **仅展示当前选中日期的待办/打卡卡片**：
+           - 左侧：圆形彩色图标徽章（如闹钟 `⏰`、阅读 `📖`、喝水 `💧` 等）
+           - 中间：加粗主标题（如 `早起`）+ 灰色副标题（如 `07:00提醒`）
+           - 右侧：圆形勾选打卡按钮（未完成为浅灰圆环对勾，点击后变为实心高亮对勾 + 触觉反馈 `triggerHaptic('success')`）
+       - **右下角悬浮 `+` 按钮**：醒目圆形大号 `+` 按钮，点击打开「新建待办/打卡」弹窗（移动端底部抽屉 / 电脑端居中弹窗）。
+     - **图 2（管理子视图：进行中 / 未开始 / 已结束）**：
+       - 点击主页面右上角列表图标切换进入。
+       - **顶栏**：左侧返回箭头 `<`、中间三栏状态切换 **`进行中` | `未开始` | `已结束`**（选中项高亮 + 底部圆角下划线横条）、右侧 `+` 新建按钮。
+       - **事项卡片列表**：
+         - 左侧：实心柔和彩色圆形图标徽章
+         - 中间：加粗主标题（如 `早起`）+ 灰色副标题（如 `长期目标` 或起止日期范围）
+         - 右侧：大号加粗累计天数 **`0天` / `X天`** + 下方灰色小字 **`已打卡`**
+       - 点击卡片可编辑事项（名称、类型「每日打卡/单日待办」、图标与配色、重复周期、长期目标/起止日期、提醒时间 `ZhTimePicker`、提前结束/重开、删除）。
+3. **手机端与电脑端同步修改 & 实时双端预览**：
+   - 网页端启动 Vite 实时预览（`npm run dev`），让用户实时可见。
+   - 手机 APP 边开发边在 Android 模拟器（`Medium_Phone`）上同步构建安装与实时预览修改（`npm run mobile:sync` + Gradle assembleDebug / `adb install -r`）。
+
+---
+
+## 二、本分支已完成并验证保存的工作 ✅
+
+1. **全面中国日历底层工具已就绪**：
+   - 新增 [`src/utils/lunarCalendar.ts`](../src/utils/lunarCalendar.ts)：内置公历、原生天文农历（`Intl.DateTimeFormat('zh-CN-u-ca-chinese')`）、21 世纪二十四节气、公历/传统农历节日（含除夕自动判定）、干支生肖年、ISO 周次、完整 42 格月历网格与 7 日周历网格生成（支持周一/周日起始）。
+2. **全新待办/打卡数据模型与 Store 持久化已就绪**：
+   - [`src/types.ts`](../src/types.ts)：新增 `TodoHabitItem`、`TodoHabitKind`（`habit` / `todo`）、`TodoRepeatMode`、`TodoHabitStatus`（`active` 进行中 / `upcoming` 未开始 / `ended` 已结束）。
+   - [`src/services/mock/demoSeedService.ts`](../src/services/mock/demoSeedService.ts)：新增演示种子数据 `todoHabits`（含参考图同款 `早起 · 07:00提醒 · 长期目标` 及多状态示例）。
+   - [`src/store/useZhijiStore.ts`](../src/store/useZhijiStore.ts)：已完成 `todoHabits` 本地持久化、备份导出、清空/重置联动，并导出全套方法：
+     - `getTodoHabitStatus(item, refDateStr)`
+     - `isTodoHabitScheduledOnDate(item, dateStr)`
+     - `getTodoHabitsForDate(dateStr)`
+     - `addTodoHabit(input)` / `updateTodoHabit(id, patch)`
+     - `toggleTodoHabitCheckIn(id, dateStr)`
+     - `toggleTodoHabitEnded(id)` / `deleteTodoHabit(id)`
+3. **全站导航与入口改名「待办」已完成**：
+   - 已同步更新 [`AppSidebar.vue`](../src/components/AppSidebar.vue)、[`AppTopbar.vue`](../src/components/AppTopbar.vue)（移动端在 `focus` 页自动隐藏全局顶栏以避免双顶栏叠压）、[`MobileBottomNav.vue`](../src/components/MobileBottomNav.vue)（改名「待办」，并在 `focus` 页隐藏全局速记悬浮球以免与待办页专属 `+` 按钮重叠，速记添加待办已对接 `addTodoHabit`）、[`CommandSearchModal.vue`](../src/components/CommandSearchModal.vue)、[`PagePlaceholder.vue`](../src/components/PagePlaceholder.vue)、[`DashboardHome.vue`](../src/views/DashboardHome.vue)、[`MobileMineView.vue`](../src/views/MobileMineView.vue)。
+
+---
+
+## 三、新窗口接手后的下一步待办清单（Next Steps）
+
+1. **重写 `src/views/TasksFocusView.vue`**：
+   - 直接基于 `store.todoHabits` 与 `src/utils/lunarCalendar.ts` 实现：
+     1. 主视图（自定义顶栏 `⬡ 待办 📈 ☰` + 最全面日历【完整月历/精简周历/全年总览 + 农历节气节日 + 每日完成度圆点 + `今` 高亮圆章】+ 当日待办/打卡卡片列表 + 右下角大号 `+` 按钮）。
+     2. 管理子视图（`<` + `进行中 / 未开始 / 已结束` 下划线 Tab + `+` + `X天 / 已打卡` 卡片列表）。
+     3. 统计子视图（点击右上角趋势图图标查看完成率、连续打卡天数、近 7 天趋势与各事项排行）。
+     4. 新建/编辑弹窗（手机端底部抽屉 + 电脑端居中弹窗，复用 `ZhDatePicker` 与 `ZhTimePicker` 及 `askConfirm`）。
+   - 同时保证手机端（`<= 768px`）与电脑端（`> 768px`）排版精致统一，日历下方只展示每日待办/打卡事项。
+2. **补充核心单测**：
+   - 在 `scripts/verify-core.mjs` 中补充 `lunarCalendar.ts`（农历、节气、月历/周历网格）断言，确保 `npm run test:core` 与 `npm run build` 100% 零报错。
+3. **启动双端实时预览并实机调优**：
+   - 启动网页端开发服务器：`npm run dev`（`http://127.0.0.1:5173`）供用户实时预览。
+   - 启动 Android 模拟器：`C:\Users\20602\AppData\Local\Android\Sdk\emulator\emulator.exe -avd Medium_Phone`，执行 `npm run mobile:sync`，构建并安装 Debug APK 到模拟器打开预览截图核验。
+4. **同步推送分支**：
+   - 将成果提交并推送至 `feat/todo-calendar-redesign` 分支（待用户确认满意后再合并入 `main`）。
