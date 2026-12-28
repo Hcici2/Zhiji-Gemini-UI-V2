@@ -1,25 +1,35 @@
 /**
  * 知己 ZHIJI 移动端原生能力桥接（Capacitor 7 + PWA/Web 自动降级）
  * - 触觉反馈（Haptics）：待办勾选、专注结束给予细腻短震动
- * - 后台防冻结定时通知（LocalNotifications）：锁屏/切后台到点准时响铃提醒
+ * - 倒计时到点提醒及 Android 计时通知，非精确闹钟可能由系统延迟投递
  * - 状态栏主题同步：随森林绿浅色/深色模式自动更新 iOS/Android 状态栏与 PWA theme-color
  */
+
+import { clock } from '../../utils/planTime'
+import type { ActiveTimerState } from '../../types'
+type ClockAction = { action: 'pause' | 'resume' | 'finish' | 'open'; session: string }
 
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean
   getPlatform?: () => 'ios' | 'android' | 'web'
   Plugins?: {
+    PlanClock?: {
+      update: (data: Record<string, unknown>) => Promise<void>
+      addListener: (name: string, listener: (e: ClockAction) => void) => Promise<{remove: () => void}>
+    }
     Haptics?: {
       impact?: (opts: { style: 'LIGHT' | 'MEDIUM' | 'HEAVY' }) => Promise<void>
       notification?: (opts: { type: 'SUCCESS' | 'WARNING' | 'ERROR' }) => Promise<void>
     }
     LocalNotifications?: {
+      checkExactNotificationSetting?: () => Promise<{exact_alarm: string}>
       requestPermissions?: () => Promise<{ display: string }>
       schedule?: (opts: {
         notifications: Array<{
           id: number
           title: string
           body: string
+          isExactNotification: boolean
           schedule: { at: Date }
         }>
       }) => Promise<void>
@@ -72,39 +82,41 @@ export async function triggerHaptic(kind: 'light' | 'medium' | 'success' = 'ligh
   }
 }
 
-export async function scheduleFocusEndNotification(
-  title: string,
-  body: string,
-  fireAtMs: number
-): Promise<void> {
-  const localNotif = getCap()?.Plugins?.LocalNotifications
-  if (!localNotif?.schedule || fireAtMs <= Date.now()) return
-  try {
-    await localNotif.requestPermissions?.()
-    await localNotif.cancel?.({ notifications: [{ id: FOCUS_NOTIF_ID }] })
-    await localNotif.schedule({
-      notifications: [
-        {
-          id: FOCUS_NOTIF_ID,
-          title,
-          body,
-          schedule: { at: new Date(fireAtMs) }
-        }
-      ]
-    })
-  } catch {
-    // ignore outside native mobile
-  }
+export function onClockAction(listener: (event: ClockAction) => void) {
+  const subscription = getCap()?.Plugins?.PlanClock?.addListener('clockAction', listener)
+  return () => { void subscription?.then(handle => handle.remove()) }
 }
 
-export async function cancelFocusEndNotification(): Promise<void> {
-  const localNotif = getCap()?.Plugins?.LocalNotifications
-  if (!localNotif?.cancel) return
-  try {
-    await localNotif.cancel({ notifications: [{ id: FOCUS_NOTIF_ID }] })
-  } catch {
-    // ignore
-  }
+// Serialize updates so a late permission response cannot re-arm a paused timer.
+let pending = Promise.resolve()
+let revision = 0
+export function syncClockNotification(t: ActiveTimerState, elapsed: number, target: number) {
+  const plugins = getCap()?.Plugins
+  const local = plugins?.LocalNotifications
+  if (!local?.schedule) return
+  const version = ++revision
+  const active = t.running || t.paused
+  const countdown = t.mode === 'countdown' && !t.duePromptDismissed
+  const seconds = countdown ? Math.max(0, target - elapsed) : elapsed
+  const when = Date.now() + (countdown ? seconds : -seconds) * 1000
+  const state = active ? {
+    session: String(t.sessionStartedAt), title: t.activeTaskText, when, countdown, running: t.running,
+    label: t.paused ? '已暂停 · ' + clock(seconds) : countdown ? '倒计时' : '正在计时'
+  } : {}
+  pending = pending.then(async () => {
+    if (version !== revision) return
+    await local.cancel?.({ notifications: [{ id: FOCUS_NOTIF_ID }] })
+    if (active && (await local.requestPermissions?.())?.display !== 'granted') return
+    if (version !== revision) return
+    await plugins?.PlanClock?.update(state)
+    if (!t.running || !countdown || when <= Date.now()) return
+    const exact = getMobilePlatform() === 'android' && (await local.checkExactNotificationSetting?.())?.exact_alarm === 'granted'
+    if (version !== revision) return
+    await local.schedule?.({ notifications: [{
+      id: FOCUS_NOTIF_ID, title: '倒计时结束', body: '「' + t.activeTaskText + '」已暂停，点开可继续加时',
+      schedule: { at: new Date(when) }, isExactNotification: exact
+    }] })
+  }).catch(error => console.warn('无法更新计时通知', error))
 }
 
 export async function syncMobileStatusBar(theme: 'light' | 'dark'): Promise<void> {

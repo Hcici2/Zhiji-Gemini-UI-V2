@@ -4,10 +4,17 @@ import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { duration, summarize } from '../utils/planTime'
 import { buildFullYearHeatmapGrid, formatDurationExact, isLeapYear } from '../utils/date'
 import type { ReviewTopic } from '../types'
 
 const store = useZhijiStore()
+const monthPlans = computed(() => {
+  const today = store.todayStr.value
+  const live = store.liveSession.value
+  const logs = store.focusSessions.value
+  return summarize(live ? [live, ...logs] : logs, today.slice(0, 7) + '-01', today)
+})
 
 const selectedYear = ref<number>(Number(store.todayStr.value.slice(0, 4)))
 const hoveredCell = ref<{ date: string; label: string; count: number } | null>(null)
@@ -150,6 +157,7 @@ function onHeatCellClick(dateStr: string, inYear: boolean) {
         <div class="kpi-sub tnum">
           今日 {{ formatDurationExact(store.todayFocusSeconds.value) }} · 本周 {{ store.weekFocusMinutes.value }} 分（排除暂停）
         </div>
+        <div class="kpi-sub">其中本月计划投入 {{ duration(monthPlans.total) }} · {{ monthPlans.rows.length }} 项</div>
       </div>
 
       <div class="zh-card kpi-card">

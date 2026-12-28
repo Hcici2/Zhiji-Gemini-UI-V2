@@ -127,7 +127,7 @@ function handleMobileBack() {
     <div class="topbar-right">
       <!-- 跨页常驻活动计时控制条（仅在运行或暂停时显示） -->
       <div v-if="store.isTimerActive.value" class="live-timer-pill" role="status">
-        <button type="button" class="timer-jump" title="进入待办页面" @click="store.navigateTo('focus')">
+        <button type="button" class="timer-jump" title="查看计时" @click="store.openTimer()">
           <i class="timer-pulse" :class="{ paused: !store.activeTimer.value.running }" />
           <span class="tnum timer-digits">{{ liveTimerText }}</span>
           <span class="timer-task-short">{{ store.activeTimer.value.activeTaskText }}</span>
@@ -144,7 +144,7 @@ function handleMobileBack() {
           type="button"
           class="timer-mini-btn stop"
           title="结束本次计时（不直接完成任务）"
-          @click="store.finishTimerSession(false)"
+          @click="store.settleTimer()"
         >
           <ZhIcon name="stop" :size="12" />
         </button>
@@ -315,7 +315,7 @@ function handleMobileBack() {
 }
 
 .timer-pulse.paused {
-  background: var(--zh-warning);
+  background: var(--zh-muted);
   box-shadow: none;
 }
 
@@ -340,7 +340,12 @@ function handleMobileBack() {
 }
 
 .timer-mini-btn.stop {
-  color: var(--zh-danger);
+  color: var(--zh-muted);
+}
+.search-placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 769px) and (max-width: 1040px) {
+  .topbar-right:has(.live-timer-pill) .topbar-search { min-width: 0; max-width: 188px; }
+  .topbar-right:has(.live-timer-pill) .zh-kbd { display: none; }
 }
 
 /* 新建菜单 */
@@ -434,6 +439,7 @@ function handleMobileBack() {
 }
 
 @media (max-width: 768px) {
+  .live-timer-pill { display:none; }
   .zh-topbar.is-todo-mobile-hidden {
     display: none;
   }

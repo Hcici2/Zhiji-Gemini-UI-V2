@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppTopbar from './components/AppTopbar.vue'
 import StorageAlertBanner from './components/StorageAlertBanner.vue'
@@ -11,8 +11,8 @@ import MobileBottomNav from './components/MobileBottomNav.vue'
 import DashboardHome from './views/DashboardHome.vue'
 import ReviewLibrary from './views/ReviewLibrary.vue'
 import ReviewDetail from './views/ReviewDetail.vue'
-import GrowthAnalytics from './views/GrowthAnalytics.vue'
 import TasksFocusView from './views/TasksFocusView.vue'
+import PlanTimer from './components/PlanTimer.vue'
 import SettingsView from './views/SettingsView.vue'
 import KnowledgeBaseView from './views/KnowledgeBaseView.vue'
 import KnowledgeDetailView from './views/KnowledgeDetailView.vue'
@@ -30,12 +30,13 @@ import {
   syncDesktopCloseToTray
 } from './services/native/desktopBridge'
 import {
-  cancelFocusEndNotification,
-  scheduleFocusEndNotification,
+  onClockAction,
+  syncClockNotification,
   syncMobileStatusBar,
   triggerHaptic
 } from './services/native/mobileBridge'
 
+const GrowthAnalytics = defineAsyncComponent(() => import('./views/GrowthAnalytics.vue'))
 const store = useZhijiStore()
 const { state: confirmState } = useConfirmDialogState()
 const shortcutsOpen = ref(false)
@@ -125,6 +126,10 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   // Escape：若全局确认弹窗打开则交由确认弹窗优先处理，避免一次 Esc 关闭两层浮层
   if (e.key === 'Escape') {
     if (confirmState.open) return
+    if (store.timerPanel.value) {
+      store.timerPanel.value = null
+      return
+    }
     if (shortcutsOpen.value) {
       shortcutsOpen.value = false
     } else if (store.commandSearchOpen.value) {
@@ -151,29 +156,18 @@ watch(
   { immediate: true }
 )
 
-watch(
-  () => [
-    store.activeTimer.value.running,
-    store.activeTimer.value.mode,
-    store.activeTimer.value.targetMinutes,
-    store.activeTimer.value.accumulatedSec,
-    store.activeTimer.value.segmentStartedAt
-  ],
-  ([running, mode]) => {
-    if (running && mode === 'countdown') {
-      const remainingSec = Math.max(0, store.timerTargetSeconds.value - store.timerElapsedSeconds.value)
-      if (remainingSec > 2) {
-        void scheduleFocusEndNotification(
-          '知己专注倒计时已到点',
-          `任务「${store.activeTimer.value.activeTaskText || '专注时段'}」已达到目标时长`,
-          Date.now() + remainingSec * 1000
-        )
-      }
-    } else {
-      void cancelFocusEndNotification()
-    }
-  }
-)
+const removeClockListener = onClockAction(({ session, action }) => {
+  if (!store.isTimerActive.value || String(store.activeTimer.value.sessionStartedAt) !== session) return
+  if (action === 'finish') return store.settleTimer()
+  if (action === 'pause') store.pauseTimer()
+  if (action === 'resume' && store.activeTimer.value.paused) store.startTimer()
+  store.openTimer()
+})
+onBeforeUnmount(removeClockListener)
+
+watch(store.activeTimer, timer => {
+  syncClockNotification(timer, store.timerElapsedSeconds.value, store.timerTargetSeconds.value)
+}, { deep: true, immediate: true })
 
 watch(
   () => store.isTimerDuePromptVisible.value,
@@ -302,6 +296,7 @@ onBeforeUnmount(() => {
     <ShortcutsHelpModal :open="shortcutsOpen" @close="shortcutsOpen = false" />
     <ZhConfirmDialog />
     <MobileBottomNav />
+    <PlanTimer />
 
     <!-- 全局轻提示 Toast -->
     <Transition name="toast-fade">

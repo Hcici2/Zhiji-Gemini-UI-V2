@@ -6,6 +6,7 @@ import ZhDatePicker from './ZhDatePicker.vue'
 import { reviewTemplates } from '../services/mock/demoSeedService'
 import { safeClone } from '../services/storageService'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { duration, periodRange, summarize } from '../utils/planTime'
 import { countRealCharacters, estimateReadMinutes, getIsoWeekLabel } from '../utils/date'
 import type {
   ActionItem,
@@ -353,6 +354,23 @@ function removeAction(id: string) {
   actions.value = actions.value.filter(a => a.id !== id)
 }
 
+const timeSummary = computed(() => summarize(store.focusSessions.value, ...periodRange(period.value, date.value)))
+function addTimeSummary() {
+  const data = timeSummary.value
+  const rows = data.rows.map(row => {
+    const item = store.todoHabits.value.find(h => h.id === row.id)
+    const goal = period.value === '日复盘' && item?.timing?.goalMinutes
+    const status = period.value === '日复盘' && item ? (item.completedDates[date.value] ? ' · 已完成' : ' · 未完成') : ''
+    return (item?.title ?? row.title) + ' · ' + duration(row.seconds) + (goal ? ' / 目标 ' + goal + '分钟' : '') +
+      ' · ' + Math.round(100 * row.seconds / data.total) + '%' + status
+  })
+  sections.value.push({
+    id: 'sec-' + Date.now(), heading: '计划执行情况',
+    content: ['累计投入 ' + duration(data.total) + '，共 ' + data.count + ' 次计时', ...rows].join('\n\n'),
+    subitems: []
+  })
+}
+
 function addSection() {
   sections.value.push({
     id: 'sec-' + Date.now(),
@@ -656,6 +674,9 @@ function handleKeydown(e: KeyboardEvent) {
 
           <!-- 分节正文（支持保留并编辑结构化子章节） -->
           <div class="sections-editor">
+            <button v-if="timeSummary.total" type="button" class="draft-btn" @click="addTimeSummary">
+              ＋ 插入计划用时 · {{ duration(timeSummary.total) }}
+            </button>
             <div class="sections-head">
               <span class="field-label">正文章节（自动生成阅读页目录 TOC）</span>
               <button type="button" class="add-sec-btn" @click="addSection">+ 添加章节</button>

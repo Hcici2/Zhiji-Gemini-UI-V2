@@ -26,9 +26,9 @@ import {
   formatDurationExact,
   formatLocalDate,
   getLocalTodayStr,
-  getWeekStartStr,
-  splitSessionSecondsByDate
+  getWeekStartStr
 } from '../utils/date'
+import { byDay, segmentMs, summarize } from '../utils/planTime'
 import { getWeekdayIso } from '../utils/lunarCalendar'
 import { useKnowledgeWorkspace, WORKSPACE_OPTIONS } from './useKnowledgeWorkspace'
 
@@ -78,7 +78,7 @@ function createIdleTimer(): ActiveTimerState {
     segmentStartedAt: null,
     pauseStartedAt: null,
     sessionStartedAt: null,
-    activeTaskText: '整理今日复盘与核心行动项',
+    activeTaskText: '自由计时',
     activeTaskId: null,
     duePromptDismissed: false,
     deviceLabel: 'Windows 桌面端'
@@ -325,48 +325,39 @@ if (typeof window !== 'undefined') {
   })
 }
 
-/** 当前活动计时的实时有效秒数（暂停期间不增长） */
-const timerElapsedSeconds = computed(() => {
-  const t = activeTimer.value
-  let total = t.accumulatedSec
-  if (t.running && t.segmentStartedAt) {
-    total += Math.max(0, Math.floor((nowMs.value - t.segmentStartedAt) / 1000))
-  }
-  return total
-})
-
-const timerTargetSeconds = computed(() => Math.max(60, activeTimer.value.targetMinutes * 60))
-
-/** 倒计时剩余秒数（不显示负数） */
-const timerRemainingSeconds = computed(() => {
-  if (activeTimer.value.mode === 'stopwatch') return 0
-  return Math.max(0, timerTargetSeconds.value - timerElapsedSeconds.value)
-})
-
-/** 倒计时超时秒数 */
-const timerOvertimeSeconds = computed(() => {
-  if (activeTimer.value.mode === 'stopwatch') return 0
-  return Math.max(0, timerElapsedSeconds.value - timerTargetSeconds.value)
-})
-
+const timerPanel = ref<'setup' | 'running' | 'finish' | null>(null)
+const timerPlan = ref<TodoHabitItem | null>(null)
+const activePlan = computed(() => todoHabits.value.find(h => h.id === activeTimer.value.todoId))
+const timerTargetSeconds = computed(() => activeTimer.value.targetSeconds ?? Math.max(60, activeTimer.value.targetMinutes * 60))
 const isTimerActive = computed(() => activeTimer.value.running || activeTimer.value.paused)
 
-const isTimerDuePromptVisible = computed(
-  () =>
-    activeTimer.value.mode === 'countdown' &&
-    isTimerActive.value &&
-    timerOvertimeSeconds.value >= 0 &&
-    timerElapsedSeconds.value >= timerTargetSeconds.value &&
-    !activeTimer.value.duePromptDismissed
-)
-
-const timerPausedSeconds = computed(() => {
+function accumulatedMs() {
   const t = activeTimer.value
-  let total = t.pausedAccumulatedSec ?? 0
-  if (t.paused && t.pauseStartedAt) {
-    total += Math.max(0, Math.floor((nowMs.value - t.pauseStartedAt) / 1000))
-  }
-  return total
+  return t.segments ? segmentMs(t.segments) : t.accumulatedSec * 1000
+}
+
+function segmentEnd(now: number) {
+  const t = activeTimer.value
+  const start = t.segmentStartedAt ?? now
+  const deadline = t.mode === 'countdown' && !t.duePromptDismissed
+    ? start + timerTargetSeconds.value * 1000 - accumulatedMs() : Infinity
+  return Math.max(start, Math.min(now, deadline))
+}
+
+const timerElapsedSeconds = computed(() => {
+  const t = activeTimer.value
+  const runningMs = t.running && t.segmentStartedAt ? segmentEnd(nowMs.value) - t.segmentStartedAt : 0
+  return Math.floor((accumulatedMs() + runningMs) / 1000)
+})
+const timerRemainingSeconds = computed(() => activeTimer.value.mode === 'countdown'
+  ? Math.max(0, timerTargetSeconds.value - timerElapsedSeconds.value) : 0)
+const timerOvertimeSeconds = computed(() => activeTimer.value.mode === 'countdown'
+  ? Math.max(0, timerElapsedSeconds.value - timerTargetSeconds.value) : 0)
+const isTimerDuePromptVisible = computed(() => activeTimer.value.mode === 'countdown' &&
+  isTimerActive.value && !activeTimer.value.duePromptDismissed && !timerRemainingSeconds.value)
+const timerPausedSeconds = computed(() => {
+  const start = activeTimer.value.sessionStartedAt
+  return start ? Math.max(0, Math.floor((nowMs.value - start) / 1000) - timerElapsedSeconds.value) : 0
 })
 
 function startTimer(opts?: {
@@ -374,33 +365,26 @@ function startTimer(opts?: {
   taskId?: string | null
   mode?: TimerMode
   targetMinutes?: number
-  forceSwitch?: boolean
+  targetSeconds?: number
+  todoId?: string
 }) {
   const t = activeTimer.value
-  // 同一资料库仅允许一个活动计时，切换前保护当前计时
-  if ((t.running || t.paused) && opts?.taskId && opts.taskId !== t.activeTaskId && !opts.forceSwitch) {
-    showToast(`当前已有活动计时「${t.activeTaskText}」，请先结束或重置后再切换任务`, 'warning')
-    return false
-  }
-  if (opts?.taskText !== undefined) t.activeTaskText = opts.taskText
-  if (opts?.taskId !== undefined) t.activeTaskId = opts.taskId
-  if (opts?.mode !== undefined && !t.running && !t.paused) t.mode = opts.mode
-  if (opts?.targetMinutes !== undefined && !t.running && !t.paused) t.targetMinutes = opts.targetMinutes
-
+  if (isTimerActive.value && opts) return false
   if (t.running) return true
   const now = Date.now()
   nowMs.value = now
-  if (t.paused && t.pauseStartedAt) {
-    t.pausedAccumulatedSec = (t.pausedAccumulatedSec ?? 0) + Math.max(0, Math.floor((now - t.pauseStartedAt) / 1000))
-    t.pauseStartedAt = null
+  if (!t.paused) {
+    const minutes = opts?.targetMinutes ?? 25
+    Object.assign(t, createIdleTimer(), {
+      activeTaskText: opts?.taskText ?? '自由计时', activeTaskId: opts?.taskId ?? null,
+      todoId: opts?.todoId, segments: [], mode: opts?.mode ?? 'countdown',
+      targetMinutes: minutes, targetSeconds: opts?.targetSeconds ?? minutes * 60,
+      sessionStartedAt: now, deviceLabel: /Android/i.test(globalThis.navigator?.userAgent ?? '') ? 'Android' : '网页 / 桌面端'
+    })
+  } else if (isTimerDuePromptVisible.value) {
+    t.duePromptDismissed = true
   }
-  if (!t.sessionStartedAt) {
-    t.sessionStartedAt = now
-    t.accumulatedSec = 0
-    t.pausedAccumulatedSec = 0
-    t.duePromptDismissed = false
-    t.deviceLabel = 'Windows 桌面端'
-  }
+  t.pauseStartedAt = null
   t.segmentStartedAt = now
   t.running = true
   t.paused = false
@@ -409,87 +393,130 @@ function startTimer(opts?: {
 
 function pauseTimer() {
   const t = activeTimer.value
-  if (!t.running) return
+  if (!t.running || !t.segmentStartedAt) return
   const now = Date.now()
-  nowMs.value = now
-  if (t.segmentStartedAt) {
-    t.accumulatedSec += Math.max(0, Math.floor((now - t.segmentStartedAt) / 1000))
-  }
+  const end = segmentEnd(now)
+  if (t.segments) {
+    t.segments.push({ start: t.segmentStartedAt, end })
+    t.accumulatedSec = Math.floor(segmentMs(t.segments) / 1000)
+  } else t.accumulatedSec += Math.floor((end - t.segmentStartedAt) / 1000)
   t.segmentStartedAt = null
-  t.pauseStartedAt = now
+  t.pauseStartedAt = end
   t.running = false
   t.paused = true
+  nowMs.value = now
 }
+
+watch(isTimerDuePromptVisible, due => {
+  if (!due) return
+  pauseTimer()
+  timerPanel.value = 'running'
+}, { immediate: true })
 
 function continueTimerOvertime() {
-  activeTimer.value.duePromptDismissed = true
-  if (!activeTimer.value.running) {
-    startTimer()
-  }
-  showToast('已继续计时，将实时记录超时有效用时', 'info')
+  if (isTimerDuePromptVisible.value) startTimer()
 }
-
 function toggleStartOrPauseTimer() {
-  if (activeTimer.value.running) {
-    pauseTimer()
-  } else {
-    startTimer()
-  }
+  if (activeTimer.value.running) pauseTimer()
+  else startTimer()
 }
 
-/**
- * 结束本次计时（严格区分“结束本次计时”与“完成整个任务”）
- */
-function finishTimerSession(markTaskDone = false) {
-  const t = activeTimer.value
-  if (!t.running && !t.paused) return
-  const now = Date.now()
-  nowMs.value = now
-  const effectiveSeconds = timerElapsedSeconds.value
-  const pausedSeconds = timerPausedSeconds.value
-  const startedAt = t.sessionStartedAt ?? now
-  const totalSpanSeconds = Math.max(effectiveSeconds + pausedSeconds, Math.floor((now - startedAt) / 1000))
+function openTimer(plan?: TodoHabitItem) {
+  if (isTimerActive.value) {
+    if (plan && plan.id !== activeTimer.value.todoId) {
+      showToast('请先保存当前计时，再开始其他计划', 'info')
+      pauseTimer()
+      timerPanel.value = 'finish'
+    } else timerPanel.value = 'running'
+    return
+  }
+  timerPlan.value = plan ?? null
+  timerPanel.value = 'setup'
+}
+function settleTimer() {
+  if (!isTimerActive.value) return
+  pauseTimer()
+  timerPanel.value = 'finish'
+}
 
-  if (effectiveSeconds >= 1) {
-    const matchedTask = t.activeTaskId ? allActions.value.find(a => a.id === t.activeTaskId) : null
-    const log: FocusSessionLog = {
-      id: 'fs-' + now,
-      taskId: t.activeTaskId,
-      date: formatLocalDate(new Date(now)),
-      taskText: t.activeTaskText.trim() || '专注工作',
-      mode: t.mode,
-      startedAt,
-      endedAt: now,
-      effectiveSeconds,
-      pausedSeconds,
-      totalSpanSeconds,
-      plannedMinutes: matchedTask?.plannedMinutes ?? (t.mode === 'countdown' ? t.targetMinutes : undefined),
-      completedTask: markTaskDone,
-      deviceLabel: t.deviceLabel || 'Windows 桌面端'
+const liveSession = computed<FocusSessionLog | null>(() => {
+  const t = activeTimer.value
+  if (!isTimerActive.value || !t.sessionStartedAt) return null
+  const endedAt = t.paused ? t.pauseStartedAt ?? nowMs.value : segmentEnd(nowMs.value)
+  const segments = t.segments?.slice()
+  if (t.running && t.segmentStartedAt) segments?.push({ start: t.segmentStartedAt, end: endedAt })
+  const effectiveSeconds = timerElapsedSeconds.value
+  const span = Math.floor((endedAt - t.sessionStartedAt) / 1000)
+  return {
+    id: 'fs-' + t.sessionStartedAt, taskId: t.activeTaskId, todoId: t.todoId, segments,
+    date: formatLocalDate(new Date(t.sessionStartedAt)), taskText: t.activeTaskText.trim() || '自由计时',
+    mode: t.mode, startedAt: t.sessionStartedAt, endedAt, effectiveSeconds,
+    pausedSeconds: Math.max(0, span - effectiveSeconds), totalSpanSeconds: span,
+    plannedMinutes: t.mode === 'countdown' ? t.targetMinutes : undefined,
+    completedTask: false, deviceLabel: t.deviceLabel
+  }
+})
+
+const planDays = computed(() => {
+  const totals = new Map<string, Record<string, number>>()
+  for (const log of focusSessions.value) {
+    if (!log.todoId || log.conflictPending) continue
+    const days = totals.get(log.todoId) ?? {}
+    for (const [key, sec] of Object.entries(byDay(log))) days[key] = (days[key] ?? 0) + sec
+    totals.set(log.todoId, days)
+  }
+  return totals
+})
+function planSeconds(id: string, date: string, live = true) {
+  const saved = planDays.value.get(id)?.[date] ?? 0
+  const log = live && activeTimer.value.todoId === id ? liveSession.value : null
+  return saved + (log ? byDay(log)[date] ?? 0 : 0)
+}
+
+function finishTimerSession(markTaskDone = false) {
+  pauseTimer()
+  const log = liveSession.value
+  if (!log) return
+  const plan = activePlan.value
+  if (log.effectiveSeconds > 0) {
+    if (plan) {
+      for (const day of Object.keys(byDay(log))) {
+        const goal = plan.timing?.goalMinutes
+        const reached = plan.timing?.autoCheck && goal && planSeconds(plan.id, day) >= goal * 60
+        if ((reached || (markTaskDone && day === log.date)) && isTodoHabitScheduledOnDate(plan, day)) {
+          if (!plan.completedDates[day]) toggleTodoHabitCheckIn(plan.id, day)
+          log.completedTask = true
+        }
+      }
+    } else if (markTaskDone && log.taskId) {
+      markActionDoneById(log.taskId, true)
+      log.completedTask = true
     }
     focusSessions.value.unshift(log)
+    showToast('已保存 ' + formatDurationExact(log.effectiveSeconds) + (log.completedTask ? '，已完成' : ''), 'success')
   }
+  resetTimer()
+}
 
-  if (markTaskDone && t.activeTaskId) {
-    markActionDoneById(t.activeTaskId, true)
+function saveManualTime(plan: TodoHabitItem, start: number, end: number, id?: string) {
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end > Date.now() || end - start < 1000 || end - start > 86400000)
+    return '起止时间须在过去，且单次不超过 24 小时'
+  const rows = focusSessions.value
+  const overlap = [...rows, liveSession.value].some(log => log && log.id !== id && !log.conflictPending &&
+    (log.segments ?? [{ start: log.startedAt, end: log.endedAt }]).some(s => start < s.end && end > s.start))
+  if (overlap) return '该时段与已有计时重叠'
+  const seconds = Math.floor((end - start) / 1000)
+  const previous = rows.find(r => r.id === id && r.todoId === plan.id)
+  const record: FocusSessionLog = {
+    id: previous?.id ?? 'manual-' + Date.now(), todoId: plan.id, taskText: plan.title,
+    date: formatLocalDate(new Date(start)), startedAt: start, endedAt: end,
+    mode: previous?.mode ?? 'stopwatch', effectiveSeconds: seconds, completedTask: previous?.completedTask ?? false,
+    totalSpanSeconds: seconds, correctionReason: id ? '手动修正' : '手动补录', correctedAt: formatDateTimeShort(Date.now())
   }
-
-  t.running = false
-  t.paused = false
-  t.accumulatedSec = 0
-  t.pausedAccumulatedSec = 0
-  t.segmentStartedAt = null
-  t.pauseStartedAt = null
-  t.sessionStartedAt = null
-  t.duePromptDismissed = false
-
-  const exactLabel = formatDurationExact(effectiveSeconds)
-  showToast(
-    markTaskDone
-      ? `已结束本次计时（有效 ${exactLabel}）并标记任务完成`
-      : `已结束本次计时，记录有效用时 ${exactLabel}`,
-    'success'
-  )
+  if (previous) rows.splice(rows.indexOf(previous), 1, record)
+  else rows.unshift(record)
+  rows.sort((a, b) => b.startedAt - a.startedAt)
+  return ''
 }
 
 function correctFocusSession(sessionId: string, newStartMs: number, newEndMs: number, reason: string): boolean {
@@ -510,6 +537,7 @@ function correctFocusSession(sessionId: string, newStartMs: number, newEndMs: nu
   target.endedAt = newEndMs
   target.totalSpanSeconds = spanSec
   target.effectiveSeconds = Math.max(1, spanSec - pausedSec)
+  delete target.segments
   target.date = formatLocalDate(new Date(newEndMs))
   target.correctionReason = trimmedReason
   target.correctedAt = formatDateTimeShort(Date.now())
@@ -536,23 +564,16 @@ function resolveFocusSessionConflict(
       : '跨端重叠计时裁决：确认为独立执行段并保留'
   target.correctedAt = formatDateTimeShort(Date.now())
   if (strategy === 'mark-deduped') {
+    delete target.segments
     target.effectiveSeconds = Math.max(60, Math.round(target.effectiveSeconds / 2))
   }
   showToast('已完成跨端重叠计时裁决', 'success')
 }
 
-function resetTimer(minutes?: number, mode?: TimerMode) {
-  const t = activeTimer.value
-  if (minutes !== undefined) t.targetMinutes = minutes
-  if (mode !== undefined) t.mode = mode
-  t.running = false
-  t.paused = false
-  t.accumulatedSec = 0
-  t.pausedAccumulatedSec = 0
-  t.segmentStartedAt = null
-  t.pauseStartedAt = null
-  t.sessionStartedAt = null
-  t.duePromptDismissed = false
+function resetTimer(minutes = 25, mode: TimerMode = 'countdown') {
+  activeTimer.value = { ...createIdleTimer(), targetMinutes: minutes, mode }
+  timerPanel.value = null
+  timerPlan.value = null
 }
 
 // ==================== 统一实时派生指标（零硬编码虚假数据） ====================
@@ -620,44 +641,17 @@ const pendingFocusConflictsCount = computed(
 )
 
 /** 按跨日分摊规则计算每日有效专注秒数（暂停与待裁决重叠争议不重复计入正式总计） */
-const focusSecondsByDate = computed(() => {
-  const map: Record<string, number> = {}
-  for (const s of focusSessions.value) {
-    if (s.conflictPending) continue
-    const split = splitSessionSecondsByDate(s.startedAt, s.endedAt, s.effectiveSeconds)
-    for (const [dateKey, sec] of Object.entries(split)) {
-      map[dateKey] = (map[dateKey] ?? 0) + sec
-    }
-  }
-  return map
-})
-
-const todayFocusSeconds = computed(() => {
-  const logged = focusSecondsByDate.value[todayStr.value] ?? 0
-  return logged + (isTimerActive.value ? timerElapsedSeconds.value : 0)
-})
-
-const weekFocusSeconds = computed(() => {
-  const weekStart = getWeekStartStr(todayStr.value)
-  let total = 0
-  for (const [dateKey, sec] of Object.entries(focusSecondsByDate.value)) {
-    if (dateKey >= weekStart && dateKey <= todayStr.value) {
-      total += sec
-    }
-  }
-  return total + (isTimerActive.value ? timerElapsedSeconds.value : 0)
-})
-
-const monthFocusSeconds = computed(() => {
-  const monthPrefix = todayStr.value.slice(0, 7)
-  let total = 0
-  for (const [dateKey, sec] of Object.entries(focusSecondsByDate.value)) {
-    if (dateKey.startsWith(monthPrefix)) {
-      total += sec
-    }
-  }
-  return total + (isTimerActive.value ? timerElapsedSeconds.value : 0)
-})
+const focusSecondsByDate = computed(() => summarize(focusSessions.value, '', '9999', true).days)
+const currentDays = computed(() => liveSession.value ? byDay(liveSession.value) : {})
+function during(from: string) {
+  const today = todayStr.value
+  const sum = (days: Record<string, number>) => Object.entries(days)
+    .reduce((total, [day, sec]) => total + (day >= from && day <= today ? sec : 0), 0)
+  return sum(focusSecondsByDate.value) + sum(currentDays.value)
+}
+const todayFocusSeconds = computed(() => during(todayStr.value))
+const weekFocusSeconds = computed(() => during(getWeekStartStr(todayStr.value)))
+const monthFocusSeconds = computed(() => during(todayStr.value.slice(0, 7) + '-01'))
 
 const todayFocusMinutes = computed(() => Math.floor(todayFocusSeconds.value / 60))
 const weekFocusMinutes = computed(() => Math.floor(weekFocusSeconds.value / 60))
@@ -1183,6 +1177,7 @@ function updateTodoHabit(id: string, patch: Partial<TodoHabitItem>) {
   if (!target) return
   dataSourceMode.value = 'user'
   Object.assign(target, safeClone(patch))
+  if ('timing' in patch && !patch.timing) delete target.timing
   showToast('已更新待办设置', 'success')
 }
 
@@ -1374,6 +1369,8 @@ export function useZhijiStore() {
     toastMessage,
     toastTone,
     timerElapsedSeconds,
+    timerPanel, timerPlan, activePlan, liveSession, planDays, planSeconds,
+    openTimer, settleTimer, saveManualTime,
     timerTargetSeconds,
     timerRemainingSeconds,
     timerOvertimeSeconds,

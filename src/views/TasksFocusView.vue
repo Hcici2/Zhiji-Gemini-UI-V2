@@ -5,6 +5,9 @@ import ZhIcon from '../components/ZhIcon.vue'
 import TodoCalendar from '../components/TodoCalendar.vue'
 import TodoEditor from '../components/TodoEditor.vue'
 import TodoStats from '../components/TodoStats.vue'
+import PlanDetail from '../components/PlanDetail.vue'
+import PlanStats from '../components/PlanStats.vue'
+import { duration } from '../utils/planTime'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { triggerHaptic } from '../services/native/mobileBridge'
 import { readStorageJson, writeStorageJson } from '../services/storageService'
@@ -17,6 +20,12 @@ const page = ref<'day' | 'manage' | 'stats'>('day')
 const statusNames = { active: '进行中', upcoming: '未开始', ended: '已结束' }
 const status = ref<TodoHabitStatus>('active')
 const preferencesOpen = ref(false)
+const detail = ref<TodoHabitItem>()
+const timeStats = ref(false)
+watch(store.todoHabits, items => {
+  if (detail.value && !items.includes(detail.value)) detail.value = undefined
+}, { deep: true })
+watch(detail, () => scroller.value?.scrollTo(0, 0))
 const editing = ref<TodoHabitItem | null | undefined>()
 watch(store.todoEditorRequest, request => {
   if (!request) return
@@ -41,6 +50,7 @@ watch(page, () => {
 watch(store.activePage, next => {
   if (next !== 'focus') {
     editing.value = undefined
+    detail.value = undefined
     preferencesOpen.value = false
     page.value = 'day'
   }
@@ -52,6 +62,8 @@ const items = computed(() => page.value === 'manage'
 
 function subtitle(item: TodoHabitItem) {
   if (page.value === 'day') {
+    const seconds = store.planSeconds(item.id, date.value)
+    if (seconds) return (item.reminderTime ? item.reminderTime + '提醒 · ' : '') + '已用 ' + duration(seconds)
     if (item.reminderTime) return item.reminderTime + '提醒'
     return item.kind === 'todo' ? '单日待办' : '打卡 · 无提醒'
   }
@@ -71,8 +83,13 @@ function savedItem(item: TodoHabitItem) {
 </script>
 
 <template>
-  <div class="todo-view" :class="{ 'todo-sub': page !== 'day' }">
-    <template v-if="page === 'day'">
+  <div class="todo-view" :class="{ 'todo-sub': page !== 'day' || detail }">
+    <header v-if="detail" class="todo-head">
+      <button aria-label="返回" @click="detail = undefined"><ZhIcon name="chevron-left" :size="27"/></button>
+      <h1>事项详情</h1>
+      <button class="tools" @click="editing = detail">编辑</button>
+    </header>
+    <template v-else-if="page === 'day'">
       <header class="todo-head">
         <button aria-label="日历偏好" title="日历偏好" @click="preferencesOpen = true">
           <svg viewBox="0 0 24 24" class="symbol" aria-hidden="true">
@@ -107,17 +124,29 @@ function savedItem(item: TodoHabitItem) {
         </nav>
         <button class="tools" aria-label="新建待办或打卡" @click="editing = null"><ZhIcon name="plus" :size="28"/></button>
       </template>
-      <h1 v-else>打卡统计</h1>
+      <h1 v-else>数据统计</h1>
     </header>
     <div ref="scroller" class="todo-scroll">
-      <KeepAlive><TodoCalendar v-if="page === 'day'" v-model="date" v-bind="prefs"/></KeepAlive>
-      <TodoStats v-if="page === 'stats'"/>
-      <section v-else class="entries" :aria-label="page === 'day' ? date + '的事项' : statusNames[status]">
+      <KeepAlive><TodoCalendar v-if="!detail && page === 'day'" v-model="date" v-bind="prefs"/></KeepAlive>
+      <PlanDetail v-if="detail" :item="detail"/>
+      <div v-show="!detail" v-if="page === 'stats'">
+        <div class="todo-segment stats-switch">
+          <button :aria-pressed="!timeStats" @click="timeStats = false">打卡统计</button>
+          <button :aria-pressed="timeStats" @click="timeStats = true">时间统计</button>
+        </div>
+        <PlanStats v-if="timeStats" @select="detail = $event"/>
+        <TodoStats v-else/>
+      </div>
+      <section v-else-if="!detail" class="entries" :aria-label="page === 'day' ? date + '的事项' : statusNames[status]">
         <article v-for="item in items" :key="item.id" class="entry zh-card">
-          <button class="details" @click="editing = item">
+          <button class="details" @click="detail = item">
             <span class="badge" :style="{ '--tint': item.color }"><TodoGlyph :icon="item.icon"/></span>
             <span class="copy"><b>{{ item.title }}</b><small>{{ subtitle(item) }}</small></span>
             <span v-if="page === 'manage'" class="count"><b>{{ Object.keys(item.completedDates).length }}天</b><small>已打卡</small></span>
+          </button>
+          <button v-if="page === 'day' && item.timing && !item.endedManually && date === today" class="time-btn"
+            :aria-label="'计时 ' + item.title" :class="{ live: store.activePlan.value === item }" @click="store.openTimer(item)">
+            <ZhIcon :name="store.activePlan.value === item ? 'timer' : 'play'" :size="18"/>
           </button>
           <button v-if="page === 'day'" class="check" :aria-pressed="!!item.completedDates[date]"
             :aria-label="(item.completedDates[date] ? '取消打卡 ' : '打卡 ') + item.title" @click="check(item)">
@@ -283,6 +312,9 @@ nav button[aria-pressed=true]::after {
   height: 3px;
 }
 .entries { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.stats-switch { max-width: 360px; margin: 0 auto 16px; }
+.time-btn { display:grid; place-items:center; flex:none; width:38px; height:38px; border-radius:50%; color:var(--zh-accent-deep); background:var(--zh-accent-soft); }
+.time-btn.live, .time-btn:hover { color:var(--zh-on-accent); background:var(--zh-accent); }
 .calendar + .entries { margin-top: 16px; }
 @container (min-width: 720px) {
   .entries:has(.entry:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

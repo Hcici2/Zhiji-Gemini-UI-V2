@@ -472,10 +472,10 @@ const focusFormatted = computed(() => {
             待办 →
           </button>
         </div>
-        <div class="promo-kicker">专注计时 · Quick Focus</div>
+        <div class="promo-kicker">{{ store.isTimerActive.value ? store.activeTimer.value.activeTaskText : '自由计时' }}</div>
         <div class="promo-timer-row">
           <span class="promo-clock tnum">{{ focusFormatted }}</span>
-          <button type="button" class="promo-play-btn" @click="store.toggleStartOrPauseTimer()">
+          <button type="button" class="promo-play-btn" @click="store.isTimerActive.value ? store.toggleStartOrPauseTimer() : store.openTimer()">
             <ZhIcon :name="store.activeTimer.value.running ? 'pause' : 'play'" :size="14" />
             <span>{{ store.activeTimer.value.running ? '暂停' : store.activeTimer.value.paused ? '继续' : '开始专注' }}</span>
           </button>

@@ -34,6 +34,7 @@ export type TodoRepeatMode = 'daily' | 'weekdays' | 'weekends' | 'custom' | 'onc
 export type TodoHabitStatus = 'active' | 'upcoming' | 'ended'
 
 export interface TodoHabitItem {
+  timing?: { mode: TimerMode; goalMinutes: number; autoCheck: boolean }
   id: string
   title: string
   kind: TodoHabitKind
@@ -121,7 +122,14 @@ export interface ReviewTemplate {
   createdAt?: string
 }
 
+export interface WorkSegment {
+  start: number
+  end: number
+}
+
 export interface FocusSessionLog {
+  todoId?: string
+  segments?: WorkSegment[]
   id: string
   taskId?: string | null
   date: string // YYYY-MM-DD（按实际工作日期归属）
@@ -141,6 +149,9 @@ export interface FocusSessionLog {
 }
 
 export interface ActiveTimerState {
+  todoId?: string
+  segments?: WorkSegment[]
+  targetSeconds?: number
   mode: TimerMode
   targetMinutes: number
   running: boolean

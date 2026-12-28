@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, nextTick } from 'vue'
 import type { TodoHabitItem } from '../types'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
@@ -8,12 +8,21 @@ import { shiftDateStr } from '../utils/date'
 import ZhDatePicker from './ZhDatePicker.vue'
 import ZhTimePicker from './ZhTimePicker.vue'
 import TodoGlyph from './TodoGlyph.vue'
+import TimeOptions from './TimeOptions.vue'
 import ZhIcon from './ZhIcon.vue'
 
 const props = defineProps<{ item: TodoHabitItem | null; date: string }>()
 const emit = defineEmits<{ close: []; saved: [item: TodoHabitItem] }>()
 const store = useZhijiStore()
 const source = props.item
+const timed = ref(!!source?.timing)
+async function revealOptions(event: Event) {
+  const input = event.target as HTMLInputElement
+  await nextTick()
+  if (input.checked) input.closest('label')?.scrollIntoView({block:'center'})
+}
+const timing = ref({ mode: source?.timing?.mode ?? 'stopwatch', goalMinutes: source?.timing?.goalMinutes ?? 0, autoCheck: source?.timing?.autoCheck ?? false })
+const busy = computed(() => !!source && source.id === store.activePlan.value?.id)
 const ended = computed(() => source && store.getTodoHabitStatus(source) === 'ended')
 const icons = ['⏰', '📖', '💧', '📝', '🏃', '✅', '🌱', '🎯', '💪', '🌙', '🎨', '🍎']
 const colors = ['#52a366', '#42bca9', '#4ea3f1', '#9b7ef5', '#d87f9d', '#ef6c57', '#b8a35a', '#7e92a4']
@@ -34,6 +43,9 @@ const draft = ref({
 const error = computed(() => {
   const d = draft.value
   if (!d.title.trim()) return '请填写事项名称'
+  const { goalMinutes: n, mode } = timing.value
+  if (busy.value) return '请先结束本次计时，再编辑事项'
+  if (timed.value && (!Number.isInteger(n) || n < 0 || n > 1440 || (!n && mode === 'countdown'))) return '请设置有效时长，倒计时为 1 至 1440 分钟'
   if (d.kind === 'habit') {
     if (!d.isLongTerm && d.endDate < d.startDate) return '结束日期不能早于开始日期'
     if (d.repeatMode === 'custom' && !d.repeatDays.length) return '请至少选择一天'
@@ -46,6 +58,7 @@ function save() {
   const d = draft.value
   const once = d.kind === 'todo'
   const input = {
+    timing: timed.value ? { ...timing.value, autoCheck: timing.value.goalMinutes > 0 && timing.value.autoCheck } : undefined,
     ...d, title: d.title.trim(), note: d.note.trim(),
     repeatMode: once ? 'once' as const : d.repeatMode,
     repeatDays: !once && d.repeatMode === 'custom' ? d.repeatDays : [],
@@ -123,9 +136,17 @@ function escape() {
         </div>
       </template>
       <div class="row">提醒时间<div><ZhTimePicker v-model="draft.reminderTime" placeholder="不提醒" title="提醒时间" clearable/></div></div>
+      <label class="row">启用计时<input class="todo-toggle" type="checkbox" v-model="timed" @change="revealOptions"/></label>
+      <template v-if="timed">
+        <TimeOptions v-model:mode="timing.mode" v-model:minutes="timing.goalMinutes"
+          @update:mode="mode => { if (mode === 'countdown' && !timing.goalMinutes) timing.goalMinutes = 30 }"/>
+        <label v-if="timing.goalMinutes > 0" class="row">保存时达标自动{{ draft.kind === 'habit' ? '打卡' : '完成' }}
+          <input class="todo-toggle" type="checkbox" v-model="timing.autoCheck"/>
+        </label>
+      </template>
       <input v-model="draft.note" aria-label="备注" placeholder="备注（选填）"/>
       <p v-if="error && draft.title" role="alert">{{ error }}</p>
-      <footer v-if="source">
+      <footer v-if="source && !busy">
         <button @click="toggleEnded">{{ ended ? '重新开启' : '结束事项' }}</button>
         <button class="danger" @click="remove">删除事项</button>
       </footer>
@@ -135,6 +156,8 @@ function escape() {
 
 <style scoped>
 .editor { width: min(100vw, 460px); font-size: 15px; }
+header { position: sticky; top: -22px; background: var(--zh-panel); padding: 6px 0; z-index: 2; }
+@media (max-width: 768px) { header { top: -16px; } }
 header, footer, .row, .colors, .name, .week { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 header button, footer button { height: 40px; }
 .save { color: var(--zh-accent-deep); font-weight: 700; }
