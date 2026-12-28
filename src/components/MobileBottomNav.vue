@@ -80,7 +80,7 @@ function submitQuickTask() {
     title: text,
     kind: 'todo',
     icon: '✅',
-    color: '#ff8a00',
+    color: '#52a366',
     repeatMode: 'once',
     startDate: store.todayStr.value,
     endDate: store.todayStr.value,

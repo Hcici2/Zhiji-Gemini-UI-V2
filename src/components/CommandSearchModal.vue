@@ -65,8 +65,8 @@ const matchedAttachments = computed(() => {
 const matchedTasks = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return []
-  return store.allActions.value
-    .filter(a => a.text.toLowerCase().includes(q))
+  return store.todoHabits.value
+    .filter(item => [item.title, item.note].join(' ').toLowerCase().includes(q))
     .slice(0, 4)
 })
 
@@ -166,11 +166,11 @@ function handleEsc(e: KeyboardEvent) {
               :key="task.id"
               type="button"
               class="cmd-row"
-              @click="store.commandSearchOpen.value = false; store.navigateTo('focus')"
+              @click="store.commandSearchOpen.value = false; store.openTodoEditor(task.id)"
             >
               <div class="cmd-row-main">
-                <div class="cmd-row-title">{{ task.text }}</div>
-                <div class="cmd-row-sub">{{ task.done ? '已完成' : '待完成' }} · {{ task.sourceTitle }}</div>
+                <div class="cmd-row-title">{{ task.icon }} {{ task.title }}</div>
+                <div class="cmd-row-sub">{{ task.kind === 'todo' ? '单日待办' : '重复打卡' }} · {{ task.startDate }}</div>
               </div>
               <span class="cmd-row-arrow"><ZhIcon name="check-square" :size="14" /></span>
             </button>

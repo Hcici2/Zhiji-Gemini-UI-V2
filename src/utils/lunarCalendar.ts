@@ -91,8 +91,9 @@ export function getSolarTerm(year: number, month1Based: number, day: number): st
   for (let i = 0; i < 2; i++) {
     const termIdx = (month1Based - 1) * 2 + i
     const c = SOLAR_TERM_C_21C[termIdx]
-    const leapCount = Math.floor((y - 1) / 4)
-    let termDay = Math.floor(y * d + c) - (termIdx <= 3 ? Math.floor(y / 4) : leapCount)
+    // 一、二月尚未经过当年的闰日，三月起计入当年。
+    const leapCount = Math.floor((termIdx <= 3 ? y - 1 : y) / 4)
+    let termDay = Math.floor(y * d + c) - leapCount
     // 常见世纪微调修正
     if (year === 2026 && termIdx === 3) termDay = 18
     if (day === termDay) {
@@ -169,9 +170,10 @@ export function getLunarDayInfo(dateStr: string): LunarDayInfo {
   const solarFest = SOLAR_FESTIVALS[mmdd] ?? null
   const solarTerm = getSolarTerm(year, month, day)
   const weekLabel = getIsoWeekLabel(dateStr)
-  const ganZhiYear = getGanZhiYearLabel(year)
-
   const parts = parseLunarParts(date)
+  // 春节前仍属上一农历年。
+  const previousYear = month <= 2 && parts && Number(parts.monthNum) >= 11
+  const ganZhiYear = getGanZhiYearLabel(previousYear ? year - 1 : year)
   if (!parts) {
     const highlight = solarFest ?? solarTerm
     const fallback: LunarDayInfo = {
@@ -206,8 +208,8 @@ export function getLunarDayInfo(dateStr: string): LunarDayInfo {
     }
   }
 
-  const festival = lunarFest ?? solarFest
-  const shortLabel = festival ?? solarTerm ?? (parts.dayNum === 1 ? lunarMonthText : lunarDayText)
+  const festival = [lunarFest, solarFest].filter(Boolean).join('·') || null
+  const shortLabel = lunarFest ?? solarFest ?? solarTerm ?? (parts.dayNum === 1 ? lunarMonthText : lunarDayText)
   const extraParts = [festival, solarTerm && solarTerm !== festival ? solarTerm : null].filter(Boolean)
   const info: LunarDayInfo = {
     lunarMonthText,

@@ -56,7 +56,7 @@ function quickNewReview() {
 
 function quickGoFocus() {
   createMenuOpen.value = false
-  store.navigateTo('focus')
+  store.openTodoEditor()
 }
 
 function quickGoKnowledge() {

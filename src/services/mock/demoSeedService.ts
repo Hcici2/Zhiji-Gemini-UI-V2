@@ -602,7 +602,7 @@ export function createDemoSeedData(todayStr: string): {
       title: '早起',
       kind: 'habit',
       icon: '⏰',
-      color: '#f7a45a',
+      color: '#42bca9',
       reminderTime: '07:00',
       repeatMode: 'daily',
       startDate: d7,

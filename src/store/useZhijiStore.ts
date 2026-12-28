@@ -147,6 +147,12 @@ const preferences = ref<UserPreferences>(initial.preferences)
 // 全局导航与界面状态
 const MOBILE_ROOT_PAGES = new Set<NavPage>(['home', 'knowledge', 'focus', 'reviews', 'mine'])
 const activePage = ref<NavPage>('home')
+const todoEditorRequest = ref<{ id?: string } | null>(null)
+
+function openTodoEditor(id?: string) {
+  navigateTo('focus')
+  todoEditorRequest.value = { id }
+}
 const previousPage = ref<NavPage>('home')
 const navHistory = ref<NavPage[]>([])
 const isSubPage = computed(() => !MOBILE_ROOT_PAGES.has(activePage.value))
@@ -1133,11 +1139,11 @@ function getTodoHabitStatus(item: TodoHabitItem, refDateStr = todayStr.value): T
 
 function isTodoHabitScheduledOnDate(item: TodoHabitItem, dateStr: string): boolean {
   if (item.completedDates[dateStr]) return true
+  if (item.endedManually && (!item.endedAt || dateStr >= item.endedAt)) return false
   if (item.kind === 'todo') {
     return item.startDate === dateStr
   }
   if (dateStr < item.startDate) return false
-  if (item.endedManually && item.endedAt && dateStr > item.endedAt) return false
   if (!item.isLongTerm && item.endDate && dateStr > item.endDate) return false
 
   if (item.repeatMode === 'daily') return true
@@ -1199,9 +1205,17 @@ function toggleTodoHabitEnded(id: string) {
   const target = todoHabits.value.find(item => item.id === id)
   if (!target) return
   dataSourceMode.value = 'user'
-  if (target.endedManually) {
+  if (getTodoHabitStatus(target) === 'ended') {
     target.endedManually = false
     target.endedAt = null
+    // 自然到期的周期目标重开为长期目标，已完成的旧待办移到今天，保留历史打卡。
+    if (target.kind === 'todo' && target.startDate < todayStr.value) {
+      target.startDate = todayStr.value
+      target.endDate = todayStr.value
+    } else if (target.kind === 'habit' && target.endDate && target.endDate < todayStr.value) {
+      target.isLongTerm = true
+      target.endDate = null
+    }
     showToast(`已重新开启「${target.title}」`, 'success')
   } else {
     target.endedManually = true
@@ -1413,6 +1427,8 @@ export function useZhijiStore() {
     batchUpdateTasks,
     removeStandaloneTask,
     restoreTrashEntry,
+    openTodoEditor,
+    todoEditorRequest,
     getTodoHabitStatus,
     isTodoHabitScheduledOnDate,
     getTodoHabitsForDate,
