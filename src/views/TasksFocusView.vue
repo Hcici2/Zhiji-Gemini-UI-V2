@@ -132,8 +132,13 @@ function savedItem(item: TodoHabitItem) {
       <div v-if="preferencesOpen" class="todo-shade" @click.self="preferencesOpen = false" @keydown.esc.stop="preferencesOpen = false">
         <section role="dialog" aria-modal="true" aria-label="日历偏好" class="todo-dialog">
           <div class="pref-row"><h2>日历偏好</h2><button aria-label="关闭" @click="preferencesOpen = false"><ZhIcon name="close"/></button></div>
-          <label class="pref-row">每周起始日<select v-model="prefs.weekStart"><option :value="1">周一</option><option :value="0">周日</option></select></label>
-          <label class="pref-row">显示农历、节气与节日<input type="checkbox" v-model="prefs.lunar"/></label>
+          <div class="pref-row">每周起始日
+            <div class="todo-segment" role="group" aria-label="每周起始日">
+              <button :aria-pressed="prefs.weekStart === 1" @click="prefs.weekStart = 1">周一</button>
+              <button :aria-pressed="prefs.weekStart === 0" @click="prefs.weekStart = 0">周日</button>
+            </div>
+          </div>
+          <label class="pref-row">显示农历、节气与节日<input class="todo-toggle" type="checkbox" v-model="prefs.lunar"/></label>
         </section>
       </div>
       <TodoEditor v-if="editing !== undefined" :item="editing" :date="page === 'day' ? date : today"
@@ -173,7 +178,50 @@ function savedItem(item: TodoHabitItem) {
   box-shadow: var(--zh-overlay-shadow);
 }
 .todo-dialog h2 { font-size: var(--zh-title-lg); }
-.todo-dialog input[type=checkbox] { width: 19px; height: 19px; }
+.todo-segment {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--zh-field);
+}
+.todo-segment button { min-height: 36px; border-radius: 10px; font-size: 14px; color: var(--zh-muted); }
+.todo-segment button[aria-pressed=true] {
+  background: var(--zh-panel);
+  color: var(--zh-accent-deep);
+  font-weight: 650;
+  box-shadow: 0 1px 4px rgb(15 32 21 / 12%);
+}
+@media (hover: hover) {
+  .todo-segment button:hover { color: var(--zh-accent-deep); }
+}
+.todo-toggle {
+  appearance: none;
+  cursor: pointer;
+  margin: 0;
+  padding: 3px;
+  width: 42px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: var(--zh-border);
+}
+.todo-toggle::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--zh-on-accent);
+  box-shadow: 0 1px 3px rgb(15 32 21 / 18%);
+}
+.todo-toggle:checked { background: var(--zh-accent); }
+.todo-toggle:checked::before { transform: translateX(18px); }
+@media (prefers-reduced-motion: no-preference) {
+  .todo-toggle { transition: background-color .16s; }
+  .todo-toggle::before { transition: transform .16s; }
+}
 @media (max-width: 768px) {
   .zhiji-workspace.todo-workspace, .todo-workspace .workspace-inner { padding: 0 !important; }
   .zhiji-app-shell:has(.todo-workspace .todo-sub) .mobile-bottom-bar { display: none; }
@@ -303,7 +351,7 @@ nav button[aria-pressed=true]::after {
 .add:active, .check:active { transform: scale(.92); }
 .empty { color: var(--zh-muted); padding: 36px 0; text-align: center; }
 .pref-row { display: flex; align-items: center; justify-content: space-between; min-height: 50px; font-size: 15px; }
-.pref-row select { border: none; background: var(--zh-field); padding: 8px; border-radius: 9px; }
+.pref-row .todo-segment { width: 142px; }
 @media (hover: hover) {
   .todo-head button:hover { background: var(--zh-accent-soft); }
   .details:hover b, .check[aria-pressed=false]:hover { color: var(--zh-accent-deep); }

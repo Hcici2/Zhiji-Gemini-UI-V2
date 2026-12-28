@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatLocalDate, parseLocalDate, shiftDateStr } from '../utils/date'
 import { buildComprehensiveMonthGrid, buildWeekDates, getLunarDayInfo } from '../utils/lunarCalendar'
 import { useZhijiStore } from '../store/useZhijiStore'
@@ -15,11 +15,35 @@ const anchor = computed(() => parseLocalDate(selected.value))
 const year = computed(() => anchor.value.getFullYear())
 const month = computed(() => anchor.value.getMonth() + 1)
 const names = computed(() => props.weekStart ? '一二三四五六日' : '日一二三四五六')
-const years = computed(() => {
-  const first = Math.min(2000, year.value)
-  return Array.from({ length: Math.max(2099, year.value) - first + 1 }, (_, i) => first + i)
-})
-const pickerYear = ref<number | null>(null)
+const picker = ref<HTMLDialogElement>()
+const pickerYear = ref(year.value)
+const yearPage = ref<number | null>(null)
+const firstYear = computed(() => Math.min(2000, year.value))
+const lastYear = computed(() => Math.max(2099, year.value))
+const pageSize = 12
+const pageEnd = computed(() => (yearPage.value ?? pickerYear.value) + pageSize - 1)
+
+function openPicker() {
+  pickerYear.value = year.value
+  yearPage.value = null
+  picker.value?.showModal()
+}
+
+function showYears(start: number) {
+  yearPage.value = Math.max(firstYear.value, Math.min(start, lastYear.value - pageSize + 1))
+}
+
+function movePicker(direction: number) {
+  if (yearPage.value === null) pickerYear.value += direction
+  else showYears(yearPage.value + direction * pageSize)
+}
+
+function pickYear(value: number) {
+  pickerYear.value = value
+  yearPage.value = null
+}
+
+watch(store.activePage, () => picker.value?.close())
 
 function jump(y: number, m: number) {
   const day = Math.min(anchor.value.getDate(), new Date(y, m, 0).getDate())
@@ -33,7 +57,7 @@ function step(delta: number) {
 function openMonth(y: number, m: number) {
   jump(y, m)
   mode.value = 'month'
-  pickerYear.value = null
+  picker.value?.close()
 }
 
 function progress(date: string) {
@@ -66,7 +90,7 @@ const overview = computed(() => Array.from({ length: 12 }, (_, i) =>
     <div class="toolbar">
       <div class="jump">
         <button aria-label="上一期" @click="step(-1)"><ZhIcon name="chevron-left" :size="17"/></button>
-        <button class="heading" title="快速选择年月" @click="pickerYear = year">
+        <button class="heading" title="快速选择年月" aria-haspopup="dialog" @click="openPicker">
           {{ year }}年{{ mode === 'year' ? '' : month + '月' }}<ZhIcon name="chevron-down" :size="13"/>
         </button>
         <button aria-label="下一期" @click="step(1)"><ZhIcon name="chevron-right" :size="17"/></button>
@@ -96,27 +120,40 @@ const overview = computed(() => Array.from({ length: 12 }, (_, i) =>
         <i :class="{ dot: d.record.total }" :style="{ '--amount': d.record.percent + '%' }"/>
       </button>
     </div>
-    <Teleport to="body">
-      <div v-if="pickerYear !== null" class="todo-shade" @click.self="pickerYear = null" @keydown.esc.stop="pickerYear = null">
-        <section class="todo-dialog" role="dialog" aria-modal="true" aria-label="选择年月">
-          <div class="year-select">
-            <select v-model="pickerYear" aria-label="选择年份">
-              <option v-for="y in years" :key="y" :value="y">{{ y }}年</option>
-            </select>
-            <button aria-label="关闭" @click="pickerYear = null"><ZhIcon name="close"/></button>
-          </div>
-          <div class="months">
-            <button v-for="m in 12" :key="m" :aria-pressed="year === pickerYear && m === month" @click="openMonth(pickerYear, m)">{{ m }}月</button>
-          </div>
-        </section>
+    <dialog ref="picker" class="picker" aria-label="选择年月" @click.self="picker?.close()">
+      <div class="picker-body">
+        <div class="picker-head">
+          <button class="picker-title" :aria-label="yearPage === null ? '选择年份' : '返回月份'"
+            @click="yearPage === null ? showYears(pickerYear - 5) : yearPage = null">
+            <span aria-live="polite">{{ yearPage === null ? pickerYear + '年' : yearPage + ' – ' + pageEnd }}</span>
+            <ZhIcon name="chevron-down" :class="{ flipped: yearPage !== null }" :size="16"/>
+          </button>
+          <button :aria-label="yearPage === null ? '上一年' : '上一组年份'"
+            :disabled="(yearPage ?? pickerYear) <= firstYear" @click="movePicker(-1)">
+            <ZhIcon name="chevron-left" :size="18"/>
+          </button>
+          <button :aria-label="yearPage === null ? '下一年' : '下一组年份'"
+            :disabled="(yearPage === null ? pickerYear : pageEnd) >= lastYear" @click="movePicker(1)">
+            <ZhIcon name="chevron-right" :size="18"/>
+          </button>
+          <button aria-label="关闭" @click="picker?.close()"><ZhIcon name="close" :size="18"/></button>
+        </div>
+        <div v-if="yearPage !== null" class="picker-grid" role="group" aria-label="年份">
+          <button v-for="n in pageSize" :key="n" :aria-pressed="pickerYear === yearPage + n - 1"
+            @click="pickYear(yearPage + n - 1)">{{ yearPage + n - 1 }}</button>
+        </div>
+        <div v-else class="picker-grid" role="group" aria-label="月份">
+          <button v-for="m in 12" :key="m" :aria-pressed="year === pickerYear && m === month"
+            @click="openMonth(pickerYear, m)">{{ m }}月</button>
+        </div>
       </div>
-    </Teleport>
+    </dialog>
   </section>
 </template>
 
 <style scoped>
 .calendar { padding: 16px 22px 14px; }
-.toolbar, .jump, .switch, .heading, .year-select { display: flex; align-items: center; }
+.toolbar, .jump, .switch, .heading { display: flex; align-items: center; }
 .toolbar { gap: 14px; margin: 0 0 10px; }
 .jump { margin: 0 auto 0 -8px; }
 .jump button { height: 38px; min-width: 30px; display: grid; place-items: center; }
@@ -146,16 +183,43 @@ const overview = computed(() => Array.from({ length: 12 }, (_, i) =>
 .overview strong { display: block; margin: 0 0 6px; text-align: left; padding-left: 5px; }
 .overview span { font-size: 11px; }
 .overview i { width: min(100%, 21px); margin: auto; font-style: normal; font-size: inherit; }
-.year-select { justify-content: space-between; }
-.year-select select { border: none; padding: 8px; background: var(--zh-field); border-radius: 10px; font-size: 18px; font-weight: bold; }
-.months { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
-.months button { border-radius: 10px; height: 44px; font-size: 15px; background: var(--zh-field); }
-.months button[aria-pressed=true] { background: var(--zh-accent); color: var(--zh-on-accent); }
+.picker {
+  width: min(348px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  background: var(--zh-panel);
+  color: var(--zh-ink);
+  border: 1px solid var(--zh-border);
+  border-radius: var(--zh-radius-xl);
+  box-shadow: var(--zh-overlay-shadow);
+}
+.picker::backdrop { background: rgb(15 32 21 / 28%); }
+.picker-body { padding: 12px 14px 16px; }
+.picker-head { display: flex; align-items: center; padding-bottom: 9px; border-bottom: 1px solid var(--zh-divider); }
+.picker-head button { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; color: var(--zh-muted); }
+.picker-head .picker-title {
+  gap: 5px;
+  width: auto;
+  padding: 0 8px;
+  margin-right: auto;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--zh-accent-deep);
+}
+.flipped { transform: rotate(180deg); }
+.picker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px; }
+.picker-grid button { height: 40px; border-radius: 12px; font-size: 14px; font-weight: 500; }
+.picker-grid button[aria-pressed=true] { background: var(--zh-accent); color: var(--zh-on-accent); font-weight: 650; }
+.picker button:active:not(:disabled) { transform: scale(.95); }
+.picker button:disabled { opacity: .28; }
 @media (hover: hover) {
-  .day:hover, .overview button:hover, .months button:not([aria-pressed=true]):hover { background: var(--zh-accent-soft); }
+  .day:hover, .overview button:hover, .picker button:enabled:not([aria-pressed=true]):hover { background: var(--zh-accent-soft); }
   .jump button:hover { color: var(--zh-accent-deep); }
 }
 @media (max-width: 768px) {
+  .picker-grid button { height: 44px; font-size: 15px; }
   .calendar { padding: 8px 12px; box-shadow: var(--zh-shadow-sm); }
   .toolbar { gap: clamp(7px, 3vw, 16px); margin: 0 0 4px; }
   .days { margin: 0 -8px; }

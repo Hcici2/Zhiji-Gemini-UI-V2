@@ -85,7 +85,7 @@ function escape() {
         <h2 id="editor-title">{{ source ? '编辑事项' : '新建事项' }}</h2>
         <button class="save" :disabled="!!error" @click="save">保存</button>
       </header>
-      <div class="choices">
+      <div class="todo-segment choices" role="group" aria-label="事项类型">
         <button :aria-pressed="draft.kind === 'habit'" @click="draft.kind = 'habit'">重复打卡</button>
         <button :aria-pressed="draft.kind === 'todo'" @click="draft.kind = 'todo'">单日待办</button>
       </div>
@@ -105,15 +105,19 @@ function escape() {
         <ZhDatePicker v-model="draft.startDate" :clearable="false" aria-label="开始日期" align="right"/>
       </div>
       <template v-if="draft.kind === 'habit'">
-        <label class="row">重复周期<select v-model="draft.repeatMode">
-          <option v-for="(name, key) in repeatModes" :key="key" :value="key">{{ name }}</option>
-        </select></label>
-        <div v-if="draft.repeatMode === 'custom'" class="week">
+        <div class="repeat">
+          <span id="repeat-label">重复周期</span>
+          <div class="todo-segment" role="group" aria-labelledby="repeat-label">
+            <button v-for="(name, key) in repeatModes" :key="key" :aria-pressed="draft.repeatMode === key"
+              @click="draft.repeatMode = key">{{ name }}</button>
+          </div>
+        </div>
+        <div v-if="draft.repeatMode === 'custom'" class="week" role="group" aria-label="选择重复日">
           <label v-for="(name, index) in '一二三四五六日'" :key="name">
             <input v-model="draft.repeatDays" type="checkbox" :value="index + 1"/><span>{{ name }}</span>
           </label>
         </div>
-        <label class="row">长期目标<input type="checkbox" v-model="draft.isLongTerm"/></label>
+        <label class="row">长期目标<input class="todo-toggle" type="checkbox" v-model="draft.isLongTerm"/></label>
         <div v-if="!draft.isLongTerm" class="row">
           结束日期<ZhDatePicker v-model="draft.endDate" :clearable="false" aria-label="结束日期" align="right"/>
         </div>
@@ -134,23 +138,26 @@ function escape() {
 header, footer, .row, .colors, .name, .week { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 header button, footer button { height: 40px; }
 .save { color: var(--zh-accent-deep); font-weight: 700; }
-.choices, .icons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin: 12px 0; }
-.choices button, .icons button { height: 38px; background: var(--zh-field); border-radius: 9px; }
-.choices [aria-pressed=true], .icons [aria-pressed=true], .week input:checked + span { background: var(--zh-accent-soft); color: var(--zh-accent-deep); box-shadow: inset 0 0 0 1.5px var(--zh-accent); }
-input:not([type]), select { font-size: 15px; background: var(--zh-field); border: none; width: 100%; padding: 11px 12px; border-radius: 10px; }
+.choices, .icons { margin: 12px 0; }
+.icons [aria-pressed=true] { background: var(--zh-accent-soft); color: var(--zh-accent-deep); box-shadow: inset 0 0 0 1.5px var(--zh-accent); }
+input:not([type]) { font-size: 15px; background: var(--zh-field); border: none; width: 100%; padding: 11px 12px; border-radius: 10px; }
 .name input { min-width: 0; font-weight: bold; }
 .name span { font-size: 23px; border-radius: 50%; display: grid; place-items: center; min-width: 44px; height: 44px; }
-.icons { grid-template-columns: repeat(6,1fr); }
-.icons button { display: grid; place-items: center; background: transparent; font-size: 22px; }
+.icons { display: grid; grid-template-columns: repeat(6,1fr); gap: 4px; }
+.icons button { display: grid; place-items: center; height: 38px; border-radius: 9px; font-size: 22px; }
 .colors { margin: 0 0 12px; padding: 0 5px; }
 .colors button { width: min(8vw, 32px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; color: var(--zh-on-accent); }
 .row { min-height: 52px; border-top: 1px solid var(--zh-divider); }
-.row > div, select { width: 150px; }
+.row > div { width: 150px; }
+.repeat { padding: 12px 0; border-top: 1px solid var(--zh-divider); }
+.repeat .todo-segment { margin-top: 8px; grid-template-columns: 1fr 1.6fr 1fr 1.2fr; }
+.week { gap: 3px; margin-bottom: 12px; }
 .week label { position: relative; cursor: pointer; }
-.week input { position: absolute; opacity: 0; }
-.week span { display: grid; width: min(10vw, 38px); height: 38px; place-items: center; border-radius: 50%; background: var(--zh-field); }
+.week input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.week span { display: grid; width: min(10vw, 38px); aspect-ratio: 1; place-items: center; border-radius: 50%; background: var(--zh-field); }
+.week input:checked + span { background: var(--zh-accent); color: var(--zh-on-accent); }
 .week input:focus-visible + span { outline: 2px solid; }
-.week, .editor > input { margin: 6px 0 10px; }
+.editor > input { margin: 6px 0 10px; }
 .danger, p { color: var(--zh-danger); }
 @media (min-width: 769px) {
   .editor :deep(.zh-dp-popover.align-right) { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 100vmax #0003, var(--zh-overlay-shadow); }
