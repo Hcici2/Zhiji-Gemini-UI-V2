@@ -11,6 +11,7 @@ import {
 } from '../src/utils/date.ts'
 import { createMemoryStorageAdapter, createSyncQueue } from '../src/services/storage/syncQueue.ts'
 import { decryptBackupPayload, encryptBackupPayload } from '../src/services/crypto/backupCrypto.ts'
+import { buildComprehensiveMonthGrid, buildWeekDates, getLunarDayInfo } from '../src/utils/lunarCalendar.ts'
 
 // 1. Leap year & full-year heatmap grid coverage
 assert.equal(isLeapYear(2024), true)
@@ -92,4 +93,31 @@ const restored = await decryptBackupPayload(envelope, 'zhiji-pass-2026')
 assert.deepEqual(restored, secretPayload)
 await assert.rejects(() => decryptBackupPayload(envelope, 'wrong-pass'), /口令错误/)
 
-console.log('ALL CORE ALGORITHM TESTS PASSED (7/7 suites)')
+// 8. Comprehensive calendar & lunar/festival/solar-term helpers
+const monthCells = buildComprehensiveMonthGrid(2026, 12, 1)
+assert.equal(monthCells.length, 42)
+assert.equal(monthCells.filter(c => c.inCurrentMonth).length, 31)
+const weekDates = buildWeekDates('2026-12-27', 1)
+assert.equal(weekDates.length, 7)
+assert.equal(weekDates[0], '2026-12-21')
+assert.equal(weekDates[6], '2026-12-27')
+assert.equal(getLunarDayInfo('2026-01-01').festival, '元旦')
+assert.equal(getLunarDayInfo('2026-02-16').festival, '除夕')
+assert.equal(getLunarDayInfo('2026-02-16').ganZhiYear, '乙巳蛇年')
+assert.equal(getLunarDayInfo('2026-02-17').ganZhiYear, '丙午马年')
+assert.equal(getLunarDayInfo('2026-02-17').festival, '春节')
+assert.equal(getLunarDayInfo('2026-02-17').lunarDayText, '初一')
+assert.equal(getLunarDayInfo('2026-09-25').festival, '中秋')
+assert.equal(getLunarDayInfo('2020-10-01').festival, '中秋·国庆节')
+assert.equal(getLunarDayInfo('2024-04-04').solarTerm, '清明')
+assert.equal(getLunarDayInfo('2024-04-05').solarTerm, null)
+assert.equal(getLunarDayInfo('2024-01-06').solarTerm, '小寒')
+assert.equal(getLunarDayInfo('2026-02-18').solarTerm, '雨水')
+assert.equal(getLunarDayInfo('2026-12-22').solarTerm, '冬至')
+assert.equal(buildWeekDates('2027-01-01', 0)[0], '2026-12-27')
+const leapGrid = buildComprehensiveMonthGrid(2024, 2, 0)
+assert.equal(new Set(leapGrid.map(cell => cell.dateStr)).size, 42)
+assert.equal(leapGrid[0].dateStr, '2024-01-28')
+assert.equal(leapGrid.filter(cell => cell.inCurrentMonth).length, 29)
+
+console.log('ALL CORE ALGORITHM TESTS PASSED (8/8 suites)')

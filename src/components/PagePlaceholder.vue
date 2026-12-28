@@ -47,7 +47,7 @@ const store = useZhijiStore()
         </button>
         <button type="button" class="zh-btn-soft" @click="store.navigateTo('focus')">
           <ZhIcon name="check-square" :size="15" />
-          <span>前往待办与专注</span>
+          <span>前往待办</span>
         </button>
       </div>
     </section>

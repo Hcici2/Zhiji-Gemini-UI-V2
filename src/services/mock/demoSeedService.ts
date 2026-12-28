@@ -1,4 +1,4 @@
-import type { ActionItem, FocusSessionLog, ReviewEntry, ReviewTemplate } from '../../types'
+import type { ActionItem, FocusSessionLog, ReviewEntry, ReviewTemplate, TodoHabitItem } from '../../types'
 import { countRealCharacters, estimateReadMinutes, getIsoWeekLabel, shiftDateStr } from '../../utils/date'
 
 export const reviewTemplates: ReviewTemplate[] = [
@@ -90,6 +90,7 @@ export function createDemoSeedData(todayStr: string): {
   reviews: ReviewEntry[]
   standaloneTasks: ActionItem[]
   focusSessions: FocusSessionLog[]
+  todoHabits: TodoHabitItem[]
 } {
   const d0 = todayStr
   const d1 = shiftDateStr(todayStr, -1)
@@ -595,5 +596,103 @@ export function createDemoSeedData(todayStr: string): {
     }
   ]
 
-  return { reviews, standaloneTasks, focusSessions }
+  const todoHabits: TodoHabitItem[] = [
+    {
+      id: 'habit-early-rise',
+      title: '早起',
+      kind: 'habit',
+      icon: '⏰',
+      color: '#42bca9',
+      reminderTime: '07:00',
+      repeatMode: 'daily',
+      startDate: d7,
+      endDate: null,
+      isLongTerm: true,
+      endedManually: false,
+      endedAt: null,
+      completedDates: {
+        [d1]: '06:58',
+        [d2]: '07:02',
+        [d4]: '06:55'
+      },
+      note: '起床后先喝一杯温水，拉开窗帘清醒 5 分钟',
+      createdAt: `${d7}T07:00:00`
+    },
+    {
+      id: 'habit-reading',
+      title: '每日阅读 30 分钟',
+      kind: 'habit',
+      icon: '📖',
+      color: '#52a366',
+      reminderTime: '21:30',
+      repeatMode: 'daily',
+      startDate: d10,
+      endDate: null,
+      isLongTerm: true,
+      endedManually: false,
+      endedAt: null,
+      completedDates: {
+        [d0]: '21:10',
+        [d1]: '21:40',
+        [d2]: '21:20'
+      },
+      note: '睡前放下手机，专注纸质书或长文阅读',
+      createdAt: `${d10}T21:00:00`
+    },
+    {
+      id: 'habit-water',
+      title: '喝水 8 杯',
+      kind: 'habit',
+      icon: '💧',
+      color: '#4ea3f1',
+      reminderTime: '10:00',
+      repeatMode: 'daily',
+      startDate: d4,
+      endDate: null,
+      isLongTerm: true,
+      endedManually: false,
+      endedAt: null,
+      completedDates: {
+        [d1]: '18:30'
+      },
+      note: '上午下午各补水 4 杯，保持精力清爽',
+      createdAt: `${d4}T09:00:00`
+    },
+    {
+      id: 'todo-today-review',
+      title: '整理本周复盘与核心清单',
+      kind: 'todo',
+      icon: '📝',
+      color: '#9b7ef5',
+      reminderTime: '20:00',
+      repeatMode: 'once',
+      startDate: d0,
+      endDate: d0,
+      isLongTerm: false,
+      endedManually: false,
+      endedAt: null,
+      completedDates: {},
+      note: '梳理本周关键推进与下周重点',
+      createdAt: `${d0}T09:00:00`
+    },
+    {
+      id: 'habit-upcoming-run',
+      title: '晨跑 3 公里',
+      kind: 'habit',
+      icon: '🏃',
+      color: '#ef6c57',
+      reminderTime: '07:30',
+      repeatMode: 'weekdays',
+      startDate: shiftDateStr(d0, 3),
+      endDate: shiftDateStr(d0, 33),
+      isLongTerm: false,
+      endedManually: false,
+      endedAt: null,
+      completedDates: {},
+      note: '下周开始执行 30 天晨跑计划',
+      createdAt: `${d0}T10:00:00`
+    }
+  ]
+
+  return { reviews, standaloneTasks, focusSessions, todoHabits }
 }

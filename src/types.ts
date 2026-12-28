@@ -14,7 +14,7 @@ export type NavPage =
   | 'reviews'       // 个人成长 · 个人复盘
   | 'detail'        // 复盘阅读详情页
   | 'review-editor' // 复盘独立编辑页
-  | 'focus'       // 个人成长 · 待办与专注
+  | 'focus'       // 个人成长 · 待办
   | 'analytics'   // 个人成长 · 成长数据
   | 'trash'       // 底部固定 · 回收站 (UI-04)
   | 'settings'    // 底部固定 · 设置中心
@@ -28,6 +28,30 @@ export type TimerMode = 'countdown' | 'stopwatch'
 export type TaskPriority = '普通' | '重要' | '紧急'
 export type DateRangePreset = 'all' | 'today' | '7d' | '30d' | 'month' | 'custom'
 export type WorkspaceId = 'local' | 'account-linmu' | 'account-research'
+
+export type TodoHabitKind = 'habit' | 'todo'
+export type TodoRepeatMode = 'daily' | 'weekdays' | 'weekends' | 'custom' | 'once'
+export type TodoHabitStatus = 'active' | 'upcoming' | 'ended'
+
+export interface TodoHabitItem {
+  id: string
+  title: string
+  kind: TodoHabitKind
+  icon: string
+  color: string
+  reminderTime?: string // HH:mm
+  repeatMode: TodoRepeatMode
+  repeatDays?: number[] // 1=周一 .. 7=周日
+  startDate: string // YYYY-MM-DD
+  endDate?: string | null // YYYY-MM-DD
+  isLongTerm: boolean
+  endedManually?: boolean
+  endedAt?: string | null
+  /** 打卡记录映射：YYYY-MM-DD -> 打卡时间 HH:mm */
+  completedDates: Record<string, string>
+  note?: string
+  createdAt: string
+}
 
 export interface ActionItem {
   id: string

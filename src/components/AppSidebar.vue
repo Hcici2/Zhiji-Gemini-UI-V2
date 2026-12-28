@@ -23,7 +23,7 @@ const knowledgeItems: NavItemDef[] = [
 
 const growthItems: NavItemDef[] = [
   { id: 'reviews', label: '个人复盘', icon: 'calendar', badge: () => store.reviews.value.length, badgePrimary: true },
-  { id: 'focus', label: '待办与专注', icon: 'check-square', badge: () => store.pendingActionsCount.value },
+  { id: 'focus', label: '待办', icon: 'check-square', badge: () => store.pendingActionsCount.value },
   { id: 'analytics', label: '成长数据', icon: 'chart' }
 ]
 

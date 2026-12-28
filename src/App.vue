@@ -279,7 +279,7 @@ onBeforeUnmount(() => {
     <div class="zhiji-main-column">
       <AppTopbar />
 
-      <main class="zhiji-workspace">
+      <main class="zhiji-workspace" :class="{ 'todo-workspace': store.activePage.value === 'focus' }">
         <div class="workspace-inner">
           <StorageAlertBanner />
 

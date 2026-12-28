@@ -17,7 +17,7 @@ const pageMetaMap: Record<NavPage, { group: string; title: string }> = {
   reviews: { group: '个人成长', title: '个人复盘' },
   detail: { group: '个人复盘', title: '复盘详情' },
   'review-editor': { group: '个人复盘', title: '写复盘' },
-  focus: { group: '个人成长', title: '待办与专注' },
+  focus: { group: '个人成长', title: '待办' },
   analytics: { group: '个人成长', title: '成长数据' },
   trash: { group: '系统', title: '回收站' },
   settings: { group: '系统', title: '设置中心' },
@@ -56,7 +56,7 @@ function quickNewReview() {
 
 function quickGoFocus() {
   createMenuOpen.value = false
-  store.navigateTo('focus')
+  store.openTodoEditor()
 }
 
 function quickGoKnowledge() {
@@ -77,7 +77,7 @@ function handleMobileBack() {
 </script>
 
 <template>
-  <header class="zh-topbar">
+  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': store.activePage.value === 'focus' }">
     <div class="topbar-left">
       <!-- 桌面端折叠侧栏按钮 -->
       <button
@@ -127,7 +127,7 @@ function handleMobileBack() {
     <div class="topbar-right">
       <!-- 跨页常驻活动计时控制条（仅在运行或暂停时显示） -->
       <div v-if="store.isTimerActive.value" class="live-timer-pill" role="status">
-        <button type="button" class="timer-jump" title="进入待办与专注页面" @click="store.navigateTo('focus')">
+        <button type="button" class="timer-jump" title="进入待办页面" @click="store.navigateTo('focus')">
           <i class="timer-pulse" :class="{ paused: !store.activeTimer.value.running }" />
           <span class="tnum timer-digits">{{ liveTimerText }}</span>
           <span class="timer-task-short">{{ store.activeTimer.value.activeTaskText }}</span>
@@ -184,8 +184,8 @@ function handleMobileBack() {
           <button type="button" class="menu-item" role="menuitem" @click="quickGoFocus">
             <span class="menu-icon"><ZhIcon name="check-square" :size="15" /></span>
             <div class="menu-copy">
-              <strong>添加待办 / 启动计时</strong>
-              <span>前往待办与专注中心</span>
+              <strong>新建待办 / 打卡</strong>
+              <span>前往待办日历与打卡清单</span>
             </div>
           </button>
           <button type="button" class="menu-item" role="menuitem" @click="quickGoKnowledge">
@@ -434,6 +434,9 @@ function handleMobileBack() {
 }
 
 @media (max-width: 768px) {
+  .zh-topbar.is-todo-mobile-hidden {
+    display: none;
+  }
   .zh-topbar {
     background: var(--ios-glass-surface, rgba(252, 254, 252, 0.96));
     backdrop-filter: none;

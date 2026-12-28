@@ -15,10 +15,10 @@ const displayName = computed(
 const avatarLetter = computed(() => displayName.value.slice(0, 1))
 
 const taskDoneRate = computed(() => {
-  const all = store.allActions.value
-  if (!all.length) return '0%'
-  const done = all.filter(t => t.done).length
-  return `${Math.round((done / all.length) * 100)}%`
+  const todayList = store.getTodoHabitsForDate(store.todayStr.value)
+  if (!todayList.length) return '100%'
+  const done = todayList.filter(t => Boolean(t.completedDates[store.todayStr.value])).length
+  return `${Math.round((done / todayList.length) * 100)}%`
 })
 
 interface MineMenuItem {

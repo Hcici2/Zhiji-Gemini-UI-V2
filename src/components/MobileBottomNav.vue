@@ -13,7 +13,7 @@ const quickTaskText = ref('')
 const tabs: { id: NavPage; label: string; icon: ZhIconName }[] = [
   { id: 'home', label: '首页', icon: 'home' },
   { id: 'knowledge', label: '知识库', icon: 'book' },
-  { id: 'focus', label: '待办专注', icon: 'timer' },
+  { id: 'focus', label: '待办', icon: 'check-square' },
   { id: 'reviews', label: '复盘', icon: 'library' },
   { id: 'mine', label: '我的', icon: 'user' }
 ]
@@ -25,7 +25,7 @@ const isMineActive = computed(() =>
 )
 
 const showFab = computed(
-  () => !quickSheetOpen.value && ['home', 'knowledge', 'focus', 'reviews'].includes(store.activePage.value)
+  () => !quickSheetOpen.value && ['home', 'knowledge', 'reviews'].includes(store.activePage.value)
 )
 
 // 详情页与全屏编辑器自带底部大拇指操作栏，隐藏主底栏坞以避免双层叠压（符合 iOS 原生 HIG）
@@ -76,15 +76,19 @@ function submitQuickNote() {
 function submitQuickTask() {
   const text = quickTaskText.value.trim()
   if (!text) return
-  store.addStandaloneTask(text, {
-    dueDate: store.todayStr.value,
-    priority: '普通',
-    plannedMinutes: 25
+  store.addTodoHabit({
+    title: text,
+    kind: 'todo',
+    icon: '✅',
+    color: '#52a366',
+    repeatMode: 'once',
+    startDate: store.todayStr.value,
+    endDate: store.todayStr.value,
+    isLongTerm: false
   })
   quickTaskText.value = ''
   quickSheetOpen.value = false
   void triggerHaptic('success')
-  store.showToast('已添加至今日待办', 'success')
 }
 
 function openNewReview() {
