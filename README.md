@@ -9,7 +9,7 @@
 
 请从[产品与设计决策记录](docs/ZHIJI_PRODUCT_BRIEF.md)开始。这里维护当前首页方案、电脑和手机参考图、产品规划、工程进度与变更历史。更新设计决定时，直接编辑这份 Markdown，并在同一次提交中更新相关图片链接。
 
-当前评审[首页五种状态](docs/ZHIJI_PRODUCT_BRIEF.md#首页五种状态)。查看[电脑首页](docs/design/home-flow/desktop-daily.png)与[手机首页](docs/design/home-flow/mobile-daily.png)，从最近项目进入计划，暂停、结束并留下下一步。此前的[项目接续与交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目接续与交接)、[项目文件夹](docs/ZHIJI_PRODUCT_BRIEF.md#项目文件夹提案)、[阅读器、视频学习和灵感墙](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第二轮提案)及[资料收集与搜索](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第一轮提案)仍可查阅。设计稿尚未接入应用。
+当前评审[首页自定义与日终收尾](docs/ZHIJI_PRODUCT_BRIEF.md#首页自定义与日终收尾)。查看[电脑布局](docs/design/home-arrange/desktop-editor.png)与[手机布局](docs/design/home-arrange/mobile-editor.png)，了解如何保留当天用时并选择明天继续的计划。此前的[首页五种状态](docs/ZHIJI_PRODUCT_BRIEF.md#首页五种状态)、[项目接续与交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目接续与交接)、[项目文件夹](docs/ZHIJI_PRODUCT_BRIEF.md#项目文件夹提案)和[知识库学习工作区](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第二轮提案)仍可查阅。设计稿尚未接入应用。
 
 在 Gemini、Codex 或其他工具里打开仓库时，选择 `feat/todo-time-tracking` 分支。也可以提供[纯文本方案](https://raw.githubusercontent.com/Hcici2/Zhiji-Gemini-UI-V2/refs/heads/feat/todo-time-tracking/docs/ZHIJI_PRODUCT_BRIEF.md)。下方功能说明与设计提案分开维护。
 
