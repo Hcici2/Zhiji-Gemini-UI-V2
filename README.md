@@ -9,7 +9,9 @@
 
 请从[产品与设计决策记录](docs/ZHIJI_PRODUCT_BRIEF.md)开始。这里维护当前首页方案、电脑和手机参考图、产品规划、工程进度与变更历史。更新设计决定时，直接编辑这份 Markdown，并在同一次提交中更新相关图片链接。
 
-手机底栏第五项已确定为「我的」。当前评审[个人页、首次使用与升级接续](docs/ZHIJI_PRODUCT_BRIEF.md#我的与三种使用情境)，查看[电脑端](docs/design/mine/desktop-mine.png)和[手机端](docs/design/mine/mobile-mine.png)。此前的[全局导航与跨页流程](docs/ZHIJI_PRODUCT_BRIEF.md#全局导航与跨页流程)、[首版取舍](docs/ZHIJI_PRODUCT_BRIEF.md#首版取舍)、[计划主页面](docs/ZHIJI_PRODUCT_BRIEF.md#计划主页面)、[一个月的摄影学习计划](docs/ZHIJI_PRODUCT_BRIEF.md#一个月的摄影学习计划)、[首页布局与收尾](docs/ZHIJI_PRODUCT_BRIEF.md#首页自定义与日终收尾)、[首页五种状态](docs/ZHIJI_PRODUCT_BRIEF.md#首页五种状态)、[项目接续与交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目接续与交接)、[项目文件夹](docs/ZHIJI_PRODUCT_BRIEF.md#项目文件夹提案)和[知识库学习工作区](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第二轮提案)仍可查阅。设计稿尚未接入应用。
+当前评审[双端统一界面规范](docs/ZHIJI_PRODUCT_BRIEF.md#双端统一界面规范)，可对照[电脑首页](docs/design/ui-system/desktop-home.png)、[手机首页](docs/design/ui-system/mobile-home.png)、[组件对照图](docs/ZHIJI_PRODUCT_BRIEF.md#双端评审图与复查)和[设计参数 JSON](docs/design/ui-system/tokens.json)。手机底栏第五项已确定为「我的」。前轮[个人页、首次使用与升级接续](docs/ZHIJI_PRODUCT_BRIEF.md#我的与三种使用情境)仍可查阅。
+
+此前的[全局导航与跨页流程](docs/ZHIJI_PRODUCT_BRIEF.md#全局导航与跨页流程)、[首版取舍](docs/ZHIJI_PRODUCT_BRIEF.md#首版取舍)、[计划主页面](docs/ZHIJI_PRODUCT_BRIEF.md#计划主页面)、[一个月的摄影学习计划](docs/ZHIJI_PRODUCT_BRIEF.md#一个月的摄影学习计划)、[首页布局与收尾](docs/ZHIJI_PRODUCT_BRIEF.md#首页自定义与日终收尾)、[首页五种状态](docs/ZHIJI_PRODUCT_BRIEF.md#首页五种状态)、[项目接续与交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目接续与交接)、[项目文件夹](docs/ZHIJI_PRODUCT_BRIEF.md#项目文件夹提案)和[知识库学习工作区](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第二轮提案)仍可查阅。设计稿尚未接入应用。
 
 在 Gemini、Codex 或其他工具里打开仓库时，选择 `feat/todo-time-tracking` 分支。也可以提供[纯文本方案](https://raw.githubusercontent.com/Hcici2/Zhiji-Gemini-UI-V2/refs/heads/feat/todo-time-tracking/docs/ZHIJI_PRODUCT_BRIEF.md)。下方功能说明与设计提案分开维护。
 
