@@ -6,6 +6,7 @@
 
 ## [Unreleased] - 全端软件化与多端同步阶段
 ### 设计讨论
+- 补充[知识库第一轮提案](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第一轮提案)与双端操作截图，记录资料收集、时间点笔记、计划来源及现有任务数据的区别。应用功能未变。
 - 增加[产品与设计决策记录](docs/ZHIJI_PRODUCT_BRIEF.md)与双端静态参考图。首页暂用 E 布局和原应用主题，Logo 延后。README、Gemini 与 Codex 共用同一份可编辑的方案。应用外观和功能未变。
 
 ### Added
