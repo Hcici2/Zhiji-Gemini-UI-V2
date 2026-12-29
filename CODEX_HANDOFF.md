@@ -1,5 +1,7 @@
 # 知己 ZHIJI · UI V2.0 前端完整交付与 Codex 工程交接文档
 
+> **跨对话续接**　首页与知识库重设计请先看[产品与设计决策记录](docs/ZHIJI_PRODUCT_BRIEF.md)，待办和计时看[专项交接第四、五节](docs/TODO_REDESIGN_HANDOFF.md)。下文为早期交付快照，当前布局与配色以产品记录为准。
+
 > **交付对象**：Codex 工程集成侧（真实业务 / 本地数据库 / 跨端同步 / 桌面壳接通）
 > **交付工作区**：`E:\AIProjects\Zhiji-Gemini-UI-V2`（Git 分支：`feature/ui-v2-checkpoint2` · 交付标签：`ui-v2-codex-handoff`）
 > **隔离合规声明**：本工程严格在独立前端原型目录开发，**未修改** `E:\AIProjects\ZhijiKnowledgeHub-UI-V2` 或任何真实仓库/同步分支，不含真实私人数据、真实服务器地址或真实后端凭据。

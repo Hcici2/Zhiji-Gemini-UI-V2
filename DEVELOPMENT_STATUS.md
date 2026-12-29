@@ -1,10 +1,15 @@
 # 知己 ZHIJI · 开发进度记录（DEVELOPMENT_STATUS）
 
 > **主仓库地址**：https://github.com/Hcici2/Zhiji-Gemini-UI-V2  
-> **当前分支**：`main`（已与 `origin/main` 同步）  
+> **设计交接入口**　[产品与设计决策记录](docs/ZHIJI_PRODUCT_BRIEF.md) · [待办与计时交接记录](docs/TODO_REDESIGN_HANDOFF.md)
+>
 > **同步纪律**：每次有效调整经测试构建通过后，必须立即提交并推送到 GitHub。
 
 ---
+
+## 首页概念评审 · 2026-12-29
+
+日历改版已合入 main。计时改版与首页设计文档位于 `feat/todo-time-tracking`。本轮已记录首页布局与主题选择，补充跨工具阅读入口。应用尚未切换新版首页。下文保留各阶段的历史记录。
 
 ## 1. 已完成里程碑
 

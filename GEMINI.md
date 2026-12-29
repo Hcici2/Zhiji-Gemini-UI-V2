@@ -1,5 +1,9 @@
 # 知己 ZHIJI · 全端软件工程开发规范（主研发工作区）
 
+## 产品与设计接续
+
+先读 [docs/ZHIJI_PRODUCT_BRIEF.md](docs/ZHIJI_PRODUCT_BRIEF.md) 顶部的当前方案和末尾的决策变更记录。文中包含无需看图即可读取的双端布局、原主题变量、未定事项与验证范围。旧交付材料和图稿提示词仅作背景。涉及待办与计时时，再读[待办与计时交接记录](docs/TODO_REDESIGN_HANDOFF.md)第四、五节。
+
 ## 1. 项目定位与当前阶段
 本工程（`E:\AIProjects\Zhiji-Gemini-UI-V2`）为 **知己 ZHIJI（个人知识与成长空间）** 的正式全栈与多端软件主仓库，对应 GitHub 公开仓库：
 - **GitHub 仓库**：`https://github.com/Hcici2/Zhiji-Gemini-UI-V2`
@@ -14,13 +18,13 @@
 ## 3. 工程边界与安全禁令
 - **隔离旧目录**：不修改无关目录 `E:\AIProjects\ZhijiKnowledgeHub-UI-V2`。
 - **绝不泄露密钥**：严禁将真实数据库密码、JWT Secret、OSS 密钥或用户真实私人数据提交到 Git；所有环境配置使用 `.env`（已加入 `.gitignore`）并提供 `.env.example`。
-- **保持设计语言一致**：严守知己森林绿/牛油果绿浅深双主题、自定义组件体系（`ZhSelect` / `ZhDatePicker` / `ZhRichEditor` / `ZhMarkdownView` / `ZhConfirmDialog`）与确认的四段式导航架构。
+- **保持设计语言一致**。沿用现有主题变量与自定义组件。首页布局、配色决策与待验证状态以[产品方案](docs/ZHIJI_PRODUCT_BRIEF.md)为准。
 
 ## 4. 强制 GitHub 实时同步纪律（每次修改必须执行）
 每次完成一个功能调整、缺陷修复或文档更新，必须按顺序执行：
 1. **验证通过**：运行对应测试（`npm run test:core` / 后端单测 / 构建 `npm run build`），确保零报错。
 2. **清晰提交**：使用语义化提交信息（`feat:` / `fix:` / `refactor:` / `docs:` / `chore:`）提交至本地分支。
-3. **立即推送 GitHub**：执行 `git push origin main`（及必要时的特性分支/标签），确保 GitHub 始终与本地最新有效成果 100% 同步。
+3. **同步到 GitHub**。核对当前工作分支及远端分支，按用户指定范围推送。方案同步限于方案所在分支，合入 main 需用户另行确认。
 4. **同步进度记录**：更新 `DEVELOPMENT_STATUS.md` 与 `CHANGELOG.md`。
 
 ## 5. 文档索引

@@ -1,8 +1,11 @@
 # 「待办」模块全面重做 · 跨窗口无缝续接开发说明（Handoff）
 
+> **首页、知识库与整体设计**　请先看[产品与设计决策记录](ZHIJI_PRODUCT_BRIEF.md)。本文件记录待办和计时的实现，首页设计以产品记录为准。
+
 > **关联仓库**：`https://github.com/Hcici2/Zhiji-Gemini-UI-V2`  
 > **本地项目路径**：`E:\AIProjects\Zhiji-Gemini-UI-V2`  
-> **Android Studio / 模拟器路径**：`E:\AIProjects\Android Studio`（SDK 位于 `C:\Users\20602\AppData\Local\Android\Sdk`，可用 AVD：`Medium_Phone` / `Medium_Phone_API_37.0`）  
+> **Android 开发环境**　Android Studio 位于 `E:\AIProjects\Android Studio`。SDK 使用本机 `ANDROID_HOME` 或 `%LOCALAPPDATA%\Android\Sdk`，可用 AVD 包括 `Medium_Phone` 和 `Medium_Phone_API_37.0`。
+>
 > **当前开发分支** `feat/todo-time-tracking`。日历改版已通过 `7f95edb` 合并并推送至 `main`。下文前三节保留原改版需求与历史步骤，计时功能以第五节为准。
 
 ---
@@ -72,7 +75,7 @@
    - 在 `scripts/verify-core.mjs` 中补充 `lunarCalendar.ts`（农历、节气、月历/周历网格）断言，确保 `npm run test:core` 与 `npm run build` 100% 零报错。
 3. **启动双端实时预览并实机调优**：
    - 启动网页端开发服务器：`npm run dev`（`http://127.0.0.1:5173`）供用户实时预览。
-   - 启动 Android 模拟器：`C:\Users\20602\AppData\Local\Android\Sdk\emulator\emulator.exe -avd Medium_Phone`，执行 `npm run mobile:sync`，构建并安装 Debug APK 到模拟器打开预览截图核验。
+   - 在 Windows 默认 SDK 路径下使用 PowerShell 执行 `& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd Medium_Phone`，再执行 `npm run mobile:sync`，构建并安装 Debug APK 到模拟器打开预览截图核验。
 4. **同步推送分支**：
    - 将成果提交并推送至 `feat/todo-calendar-redesign` 分支（待用户确认满意后再合并入 `main`）。
 
