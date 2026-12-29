@@ -6,7 +6,9 @@
 
 **首页暂用第二轮 E 的布局，配色沿用知己原应用浅色与深色主题。** 酒红稿只提供布局参考。颜色以后再调整，Logo 延后，设计稿暂用「知己」文字。当前处于设计规划阶段，应用首页尚未按此改版。
 
-**本轮评审[一个月的摄影学习计划](#一个月的摄影学习计划)。** 用户同意区分待办、习惯、目标和项目，支持可选的数量进度，并分别处理单日续办、习惯重复和项目长期积累。先看[电脑计划](design/plan-month/desktop-today.png)和[手机计划](design/plan-month/mobile-today.png)。示例中检查底片的数量、选为成片的数量、实际用时和打卡状态分开记录。操作细节与字段仍是提案，未接入应用。
+**本轮评审[计划主页面](#计划主页面)。** 用户同意以现有日历与当日事项为主，整合全部事项、目标、关联项目和统计。先看[电脑月历](design/plan-hub/desktop-month.png)和[手机月历](design/plan-hub/mobile-month.png)。普通待办只写标题即可保存。局部导航、新建按钮位置、计时入口与统计切换方式仍是提案，未接入正式应用。
+
+**计划的分工已确认。** [一个月的摄影学习计划](#一个月的摄影学习计划)记录了待办、习惯、目标和项目的关系，以及可选数量、单日续办、周期重复与长期积累。两轮使用独立示例，日期与用时分别核算。
 
 **首页的三项原则已确认。** 提供可直接使用的默认布局，允许调序和隐藏。自动变化限于当前计时和近期内容，主要入口保持稳定。AI 按需调用，首页不常驻对话框。见[首页自定义与日终收尾](#首页自定义与日终收尾)。具体的编辑控件、分端偏好和明日安排规则仍是提案。
 
@@ -14,7 +16,7 @@
 
 | 对照 | 电脑端 | 手机端 |
 | --- | --- | --- |
-| 当前评审，默认布局与个性化 | [日常](design/home-arrange/desktop-home.png) · [调整首页](design/home-arrange/desktop-editor.png) | [日常](design/home-arrange/mobile-home.png) · [调整首页](design/home-arrange/mobile-editor.png) |
+| 首页默认布局与个性化 | [日常](design/home-arrange/desktop-home.png) · [调整首页](design/home-arrange/desktop-editor.png) | [日常](design/home-arrange/mobile-home.png) · [调整首页](design/home-arrange/mobile-editor.png) |
 | 上一轮，E 布局与项目接续 | [日常](design/home-flow/desktop-daily.png) · [暂停](design/home-flow/desktop-paused.png) | [日常](design/home-flow/mobile-daily.png) · [暂停](design/home-flow/mobile-paused.png) |
 | 初版 E 原主题浅色示意 | [电脑预览](design/home-e/desktop.png) | [手机预览](design/home-e/mobile.png) |
 | E 的排版依据，忽略酒红配色 | [电脑原稿](design/home-r2/E-desktop.png) | [手机原稿](design/home-r2/E-mobile.png) |
@@ -43,12 +45,63 @@
 本文是产品方向和变更记录的统一入口，可直接在 GitHub 编辑 Markdown。当前方案在 `feat/todo-time-tracking`。向只读取文本的工具提供[原始 Markdown](https://raw.githubusercontent.com/Hcici2/Zhiji-Gemini-UI-V2/refs/heads/feat/todo-time-tracking/docs/ZHIJI_PRODUCT_BRIEF.md)。选择仓库时确认分支，避免读到较早的 main。
 
 1. 先核对本文顶部的现行方案、最后一条变更及用户最新反馈，再看[待办与计时交接记录](TODO_REDESIGN_HANDOFF.md)第四、五节。工程状态以当前分支和实际代码为准。
-2. 先核对[一个月的摄影学习计划](#一个月的摄影学习计划)及最新反馈。下一步建议把数量、续办、成果和复盘放回现有计划页，验证普通用户仅写标题即可保存，隐藏高级选项后仍能完成、计时与回看。沿用六周日历、原主题和现有一级导航。暂未进入新版应用开发。
+2. 先核对[计划主页面](#计划主页面)与最新反馈。建议下一步把首页、计划、知识库和项目放在同一条使用路径中评审，区分首版必需、复用现有和后续再做的内容。先试「收到一条资料 → 安排今天 → 计时 → 留到明天 → 从首页接着做」。暂未进入新版应用开发。
 3. 决策有变化时，在同一次修改里更新顶部现行方案和末尾的变更记录。同步相关原图及相对路径，注明哪些内容是提案。其他工具入口只链接本文，避免维护多份互相矛盾的方案。
 
 **可复制的续接语**
 
 > 请在 Hcici2/Zhiji-Gemini-UI-V2 的 feat/todo-time-tracking 分支读取 docs/ZHIJI_PRODUCT_BRIEF.md，按顶部现行方案和最新决策继续。先区分已实现、暂定、延期及未采用的内容。参考「项目接续与交接」里的实际提交核对进展。涉及计时再核对 docs/TODO_REDESIGN_HANDOFF.md 第四、五节。当前是设计评审阶段。
+
+## 计划主页面
+
+**本轮范围**　保留知己的原主题和完整日历。打开「计划」先回答两个问题，选中这天要做什么，已经投入了多少时间。用户同意这个方向及五个功能分区。以下控件、位置、默认值和示例数据供评审。现有应用的计时和统计能力见[交接记录](TODO_REDESIGN_HANDOFF.md)第四、五节。
+
+### 日常操作与入口
+
+- **电脑**　日历在左，当日清单在右。侧栏在这张局部稿里展示日历、全部事项、我的目标、关联项目、数据统计和日历偏好。窄窗口收为图标。事项详情左侧操作，右侧查关联。结束计时左侧核对时长，右侧填本次新增量并保存。正式整合需保留应用的一级导航。
+- **手机**　顶栏左侧偏好，右侧统计与管理。月历下方只列选中日期的事项，末尾留目标和项目入口。试把「＋ 新建」放在日期右侧，便于确认添加到哪天，也避免覆盖最后一行的打卡按钮。长清单下入口是否好找、与右下角悬浮按钮如何取舍，仍需实机评审。
+- **日期**　默认六周，支持周历、全年十二个月、紧凑的年份与月份网格、一键回到今天。复用[现有日历计算](../src/utils/lunarCalendar.ts)。圆章表示今天，淡底表示所选日期。灰点、半段绿、整段绿分别表示有安排但未完成、完成一部分、全部完成。可切换周起始日和农历显示。
+- **新建**　默认单日待办，沿用所选日期，输入标题后保存或按回车。选择重复习惯才显示周期，用平铺选项和星期按钮。更多设置可选提醒、清单计时按钮、倒计时、数量和关联。临时想计时可以直接打开当天事项详情。
+- **管理**　进行中、未开始、已结束三个页签。习惯显示重复规则和累计打卡天数。编辑、结束事项、重开和删除放在详情。结束计时只处理这次记录，结束事项影响后续安排，打卡只改变当天状态。
+- **目标与项目**　我的目标按短期、长期分组。检查底片的张数与最终入选的成片数量分开。项目内可以查看同一批计划和目标，也能返回书页与视频出处。资料与成果的完整过程沿用[项目文件夹提案](#项目文件夹提案)，避免在计划页再建一份资料库。
+- **统计**　打卡按日看完成项，数量分事项保留单位。用时可以看当日、截至所选日的近七天、所选月或全部计划。运行中的有效时间计入，暂停期间排除。示例在移除事项后保留已保存的用时并标明来源，正式删除和历史保留规则仍待确认。
+
+### 可复查的操作路径
+
+1. 以 2026 年 12 月 29 日为示例日。新建「下班取照片」，只填标题即可保存。打开详情可以计时，确认放弃后不增加用时。
+2. 打开「检查 12 张底片」，从 5 张再记 2 张。数量变为 7 张，打卡与成片目标维持原值。目标「选出一组老街成片」仍是 1 / 3。
+3. 计时 8 分钟，暂停 3 分钟，进入「关联项目」点「结束」。本次新增数量留在 0，选「仅保存记录」。该事项从 18 分钟变为 26 分钟，连同晨间拉伸的 10 分钟，当日共 36 分钟，仍可继续计时。
+4. 在详情选「明天继续」，确认后 30 日只出现一次该事项，沿用 7 / 12 张，今天的 26 分钟保留在 29 日。撤回后明日安排移除，原日记录保留。此处只演示一次续办，更多保护条件见[计划跨天的规则](#计划跨天的规则)。
+5. 阅读倒计时到 25 分钟自动暂停，加时后再读 1 分钟，选「保存并完成」。当日累计 62 分钟，加上此前夜拍的 40 分钟，全部计划合计 102 分钟。下方统计截图取自计时前，初始当日 28 分钟、全部 68 分钟。
+
+### 计划页双端对照
+
+| 评审位置 | 电脑端 | 手机端 |
+| --- | --- | --- |
+| 默认六周月历与当日清单 | [电脑](design/plan-hub/desktop-month.png) | [手机](design/plan-hub/mobile-month.png) |
+| 周历 | [电脑](design/plan-hub/desktop-week.png) | [手机](design/plan-hub/mobile-week.png) |
+| 全年概览 | [电脑](design/plan-hub/desktop-year.png) | [手机](design/plan-hub/mobile-year.png) |
+| 紧凑的年份选择 | [电脑](design/plan-hub/desktop-years.png) | [手机](design/plan-hub/mobile-years.png) |
+| 只写标题 | [电脑](design/plan-hub/desktop-simple.png) | [手机](design/plan-hub/mobile-simple.png) |
+| 自定义习惯与可选设置 | [电脑](design/plan-hub/desktop-advanced.png) | [手机](design/plan-hub/mobile-advanced.png) |
+| 管理全部事项 | [电脑](design/plan-hub/desktop-manage.png) | [手机](design/plan-hub/mobile-manage.png) |
+| 事项详情 | [电脑](design/plan-hub/desktop-detail.png) | [手机](design/plan-hub/mobile-detail.png) |
+| 短期和长期目标 | [电脑](design/plan-hub/desktop-goals.png) | [手机](design/plan-hub/mobile-goals.png) |
+| 目标进度与关联事项 | [电脑](design/plan-hub/desktop-goal.png) | [手机](design/plan-hub/mobile-goal.png) |
+| 查看项目的计划、目标和资料 | [电脑](design/plan-hub/desktop-project.png) | [手机](design/plan-hub/mobile-project.png) |
+| 引用的书页与视频时间点 | [电脑](design/plan-hub/desktop-source.png) | [手机](design/plan-hub/mobile-source.png) |
+| 计时暂停 | [电脑](design/plan-hub/desktop-paused.png) | [手机](design/plan-hub/mobile-paused.png) |
+| 切到项目后仍能结束 | [电脑](design/plan-hub/desktop-pausedprojects.png) | [手机](design/plan-hub/mobile-pausedprojects.png) |
+| 结束计时与记录数量 | [电脑](design/plan-hub/desktop-finish.png) | [手机](design/plan-hub/mobile-finish.png) |
+| 确认明天继续 | [电脑](design/plan-hub/desktop-carry.png) | [手机](design/plan-hub/mobile-carry.png) |
+| 打卡情况 | [电脑](design/plan-hub/desktop-stats.png) | [手机](design/plan-hub/mobile-stats.png) |
+| 当日用时 | [电脑](design/plan-hub/desktop-time.png) | [手机](design/plan-hub/mobile-time.png) |
+| 全部计划累计用时 | [电脑](design/plan-hub/desktop-alltime.png) | [手机](design/plan-hub/mobile-alltime.png) |
+| 按单位分别查看数量 | [电脑](design/plan-hub/desktop-quantity.png) | [手机](design/plan-hub/mobile-quantity.png) |
+
+补充对照有 [320 px 月历](design/plan-hub/narrow-month.png)、[320 px 结算](design/plan-hub/narrow-finish.png)、[736 px 双栏](design/plan-hub/compact-month.png)、[深色月历](design/plan-hub/dark-month.png)和[深色暂停](design/plan-hub/dark-paused.png)。
+
+**验证范围**　独立原型使用临时示例数据，Chrome 检查 320、360、390、706、736、960、1024 和 1320 px。计时长场景用模拟时钟核算。未写入应用数据、发送真实提醒或运行 Android、Tauri 安装包。正式产品仍需验证实际跨午夜、恢复现场、历史记录迁移、多端同步和原生通知。此次没有修改应用源码。
 
 ## 一个月的摄影学习计划
 
@@ -535,5 +588,7 @@
 | 17 | [首页自定义与日终收尾](#首页自定义与日终收尾)试验双端单独调序、隐藏模块、只记一笔、只读书和未完成计划选择性续办。建议复盘保持原位，计划跨天规则另行核对 | 交互提案，未接入应用 |
 | 18 | 用户同意区分待办、习惯、目标和项目，提供可选数量进度与自定义单位，按事项性质处理跨天接续，以一个月学习案例检验关联 | 方向确认 |
 | 19 | [一个月的摄影学习计划](#一个月的摄影学习计划)试验从资料到执行、计时、次日接续、成片与复盘的过程。记录时区分新增量和当天累计量，数量、打卡、成果与用时分别核算 | 交互提案，未接入应用 |
+| 20 | 用户同意回到现有日历，评审计划主页面、全部事项、我的目标、关联项目及统计，普通待办保持简单 | 评审方向确认 |
+| 21 | [计划主页面](#计划主页面)试验双端入口、仅标题新建、临时计时、暂停后跨页结束、明日续办与多周期用时。目标和项目入口的位置、删除后历史处理仍待反馈 | 交互提案，未接入应用 |
 
 后续每次形成新结论，在此追加「用户反馈、受影响的页面、采用或撤回的决定、对应稿件或提交」。同步更新顶部的当前阶段。用户的新指示优先于本文，未确认的建议保留为提案。
