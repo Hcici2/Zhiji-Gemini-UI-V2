@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import TimerActions from './TimerActions.vue'
 import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import type { NavPage } from '../types'
@@ -126,33 +127,18 @@ function handleMobileBack() {
 
     <div class="topbar-right">
       <!-- 跨页常驻活动计时控制条（仅在运行或暂停时显示） -->
-      <div v-if="store.isTimerActive.value" class="live-timer-pill" role="status">
+      <div v-if="store.isTimerActive.value" class="live-timer-pill" role="group" aria-label="顶栏计时">
         <button type="button" class="timer-jump" title="查看计时" @click="store.openTimer()">
           <i class="timer-pulse" :class="{ paused: !store.activeTimer.value.running }" />
           <span class="tnum timer-digits">{{ liveTimerText }}</span>
           <span class="timer-task-short">{{ store.activeTimer.value.activeTaskText }}</span>
         </button>
-        <button
-          type="button"
-          class="timer-mini-btn"
-          :title="store.activeTimer.value.running ? '暂停计时' : '继续计时'"
-          @click="store.toggleStartOrPauseTimer()"
-        >
-          <ZhIcon :name="store.activeTimer.value.running ? 'pause' : 'play'" :size="12" />
-        </button>
-        <button
-          type="button"
-          class="timer-mini-btn stop"
-          title="结束本次计时（不直接完成任务）"
-          @click="store.settleTimer()"
-        >
-          <ZhIcon name="stop" :size="12" />
-        </button>
+        <TimerActions compact/>
       </div>
 
       <!-- 统一全局搜索与主题切换（移动端合体为 iOS 26 双联液态玻璃胶囊） -->
       <div class="ios-glass-action-group">
-        <button type="button" class="zh-search-trigger topbar-search" @click="store.commandSearchOpen.value = true">
+        <button type="button" class="zh-search-trigger topbar-search" aria-label="搜索知识库、复盘、待办与附件…" @click="store.commandSearchOpen.value = true">
           <ZhIcon name="search" :size="15" />
           <span class="search-placeholder">搜索知识库、复盘、待办与附件…</span>
           <kbd class="zh-kbd">Ctrl K</kbd>
@@ -285,10 +271,11 @@ function handleMobileBack() {
 /* 活动计时控制条 */
 .live-timer-pill {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 6px 0 11px;
+  height: 38px;
+  padding: 0 3px 0 13px;
   border-radius: 999px;
   background: var(--zh-accent-soft);
   border: 1px solid var(--zh-accent-ring);
@@ -328,22 +315,8 @@ function handleMobileBack() {
   color: var(--zh-ink-secondary);
 }
 
-.timer-mini-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: none;
-  background: var(--zh-panel);
-  color: var(--zh-accent-deep);
-  display: grid;
-  place-items: center;
-}
-
-.timer-mini-btn.stop {
-  color: var(--zh-muted);
-}
 .search-placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 769px) and (max-width: 1040px) {
+@media (min-width: 769px) and (max-width: 1260px) {
   .topbar-right:has(.live-timer-pill) .topbar-search { min-width: 0; max-width: 188px; }
   .topbar-right:has(.live-timer-pill) .zh-kbd { display: none; }
 }
@@ -420,6 +393,9 @@ function handleMobileBack() {
   color: var(--zh-muted);
 }
 
+@media (max-width: 1260px) {
+  .timer-task-short { display:none; }
+}
 @media (max-width: 960px) {
   .desktop-collapse-btn {
     display: none;
@@ -427,9 +403,8 @@ function handleMobileBack() {
   .mobile-menu-btn {
     display: inline-flex;
   }
-  .timer-task-short {
-    display: none;
-  }
+  .topbar-right:has(.live-timer-pill) .topbar-search { width:36px; justify-content:center; padding:0; }
+  .topbar-right:has(.live-timer-pill) .search-placeholder { display:none; }
 }
 
 .ios-glass-action-group {

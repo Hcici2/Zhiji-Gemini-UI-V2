@@ -8,6 +8,7 @@ import { askConfirm } from '../composables/useConfirmDialog'
 import TodoGlyph from './TodoGlyph.vue'
 import ZhDatePicker from './ZhDatePicker.vue'
 import ZhTimePicker from './ZhTimePicker.vue'
+import TimerActions from './TimerActions.vue'
 
 const props = defineProps<{ item: TodoHabitItem }>()
 const store = useZhijiStore()
@@ -70,7 +71,10 @@ async function remove() {
       <template v-if="item.timing && !item.endedManually && store.isTodoHabitScheduledOnDate(item, today)">
         <div class="line">今日已用 {{ duration(used) }} <small v-if="goal">目标 {{ duration(goal) }}</small></div>
         <div v-if="goal" class="track"><i :style="{width:Math.min(100,used/goal*100)+'%'}"/></div>
-        <button class="primary" @click="store.openTimer(item)">{{ store.activePlan.value === item ? '查看计时' : '开始计时' }}</button>
+        <div class="plan-controls">
+          <button class="primary" @click="store.openTimer(item)">{{ store.activePlan.value === item ? '查看计时' : '开始计时' }}</button>
+          <TimerActions v-if="store.activePlan.value === item" class="inline-actions"/>
+        </div>
       </template>
     </section>
     <section v-if="item.kind === 'habit'" class="zh-card">
@@ -119,6 +123,12 @@ h3 { font-size:16px; }
 .track i { display:block; height:100%; background:var(--zh-accent); }
 button { color:var(--zh-accent-deep); min-height:40px; }
 .primary { background:var(--zh-accent); color:var(--zh-on-accent); border-radius:14px; margin-top:18px; width:100%; height:46px; }
+.plan-controls .inline-actions { display:none; }
+@media(min-width:769px) {
+  .plan-controls { display:flex; align-items:center; justify-content:center; gap:10px; margin-top:18px; }
+  .plan-controls .primary { width:148px; height:36px; min-height:36px; border-radius:11px; margin:0; font-size:14px; }
+  .plan-controls .inline-actions { display:flex; }
+}
 .month { display:grid; grid-template-columns:repeat(7,1fr); justify-items:center; row-gap:5px; margin-top:14px; }
 .month span { display:grid; place-items:center; font-size:14px; height:30px; width:30px; border-radius:50%; }
 .done { background:var(--zh-accent); color:var(--zh-on-accent); }

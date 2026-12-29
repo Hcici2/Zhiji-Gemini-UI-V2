@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import TimerActions from '../components/TimerActions.vue'
+import { duration } from '../utils/planTime'
 import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
@@ -430,7 +432,7 @@ const focusFormatted = computed(() => {
       </aside>
     </section>
 
-    <!-- 底部 4 栏精选卡片（3 张主题速览 + 1 张蓝紫弥散渐变专注与快捷卡） -->
+    <!-- 底部 4 栏精选卡片（3 张主题速览 + 1 张专注计时卡） -->
     <section class="bottom-grid">
       <article
         v-for="item in highlightTopics"
@@ -462,27 +464,26 @@ const focusFormatted = computed(() => {
         </div>
       </article>
 
-      <!-- 第 4 张：蓝紫弥散渐变快捷专注卡 -->
-      <article class="zh-card promo-lavender-card">
+      <!-- 第 4 张：专注计时卡 -->
+      <article class="zh-card focus-card" aria-label="首页专注计时">
         <div class="promo-top">
           <span class="promo-icon">
             <ZhIcon name="timer" :size="18" />
           </span>
+          <span class="promo-kicker">{{ store.isTimerActive.value ? store.activeTimer.value.activeTaskText : '自由计时' }}</span>
           <button type="button" class="promo-link-btn" @click="store.navigateTo('focus')">
             待办 →
           </button>
         </div>
-        <div class="promo-kicker">{{ store.isTimerActive.value ? store.activeTimer.value.activeTaskText : '自由计时' }}</div>
         <div class="promo-timer-row">
-          <span class="promo-clock tnum">{{ focusFormatted }}</span>
-          <button type="button" class="promo-play-btn" @click="store.isTimerActive.value ? store.toggleStartOrPauseTimer() : store.openTimer()">
-            <ZhIcon :name="store.activeTimer.value.running ? 'pause' : 'play'" :size="14" />
-            <span>{{ store.activeTimer.value.running ? '暂停' : store.activeTimer.value.paused ? '继续' : '开始专注' }}</span>
-          </button>
+          <button type="button" class="promo-clock tnum" title="打开计时面板" @click="store.openTimer()">{{ focusFormatted }}</button>
+          <span class="focus-state">{{ !store.isTimerActive.value ? '待开始' : store.isTimerDuePromptVisible.value ? '已到时' : store.activeTimer.value.paused ? '已暂停' : store.activeTimer.value.mode === 'stopwatch' ? '正计时' : '倒计时' }}</span>
         </div>
-        <p class="promo-desc tnum">
-          今日已完成 <strong>{{ store.todayFocusSessionsCount.value }}</strong> 次计时（共 {{ store.todayFocusMinutes.value }} 分钟），切页不中断。
-        </p>
+        <TimerActions v-if="store.isTimerActive.value"/>
+        <button v-else type="button" class="promo-play-btn" @click="store.openTimer()">
+          <ZhIcon name="play" :size="14"/>开始专注
+        </button>
+        <p class="promo-desc tnum">今日累计 {{ duration(store.todayFocusSeconds.value) }} · 已完成 {{ store.todayFocusSessionsCount.value }} 次</p>
         <button
           type="button"
           class="promo-copy-pill"
@@ -998,84 +999,69 @@ const focusFormatted = computed(() => {
   font-weight: 500;
 }
 
-/* 蓝紫弥散渐变卡 */
-.promo-lavender-card {
-  padding: 20px;
-  background: var(--zh-grad-lavender);
+/* 专注计时卡 */
+.focus-card {
+  padding: 18px;
+  background: linear-gradient(145deg, var(--zh-accent-soft), var(--zh-panel) 85%);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
-.promo-top {
+.promo-top, .promo-timer-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .promo-icon {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.72);
-  color: #4f5bd5;
+  background: var(--zh-panel);
+  color: var(--zh-accent-deep);
   display: grid;
   place-items: center;
+  flex-shrink: 0;
 }
 
-[data-theme="dark"] .promo-icon {
-  background: rgba(255, 255, 255, 0.1);
-  color: #a8b4ff;
-}
-
-.promo-link-btn {
+.promo-link-btn, .promo-clock {
   border: none;
   background: transparent;
-  font-size: 12px;
+  padding: 0;
+  white-space: nowrap;
+  color: var(--zh-accent-deep);
   font-weight: 600;
-  color: #4f5bd5;
-}
-
-[data-theme="dark"] .promo-link-btn {
-  color: #b7c1ff;
+  font-size: 12px;
 }
 
 .promo-kicker {
-  font-size: 12px;
+  flex: 1;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--zh-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.promo-timer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 2px 0;
-}
-
-.promo-clock {
-  font-size: 26px;
-  font-weight: 600;
-  color: var(--zh-ink);
-  letter-spacing: -0.025em;
-  margin-left: -2px;
-}
-
+.promo-clock { font-size: 30px; color: var(--zh-ink); letter-spacing: -.025em; }
+.promo-clock:hover { color: var(--zh-accent-deep); }
+.focus-state { color: var(--zh-muted); font-size: 12px; white-space: nowrap; }
 .promo-play-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 12px;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
   border: none;
-  border-radius: 999px;
+  border-radius: 11px;
   background: var(--zh-accent);
   color: var(--zh-on-accent);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  box-shadow: 0 4px 12px -2px rgba(82, 163, 102, 0.4);
 }
+.promo-play-btn:hover { background: var(--zh-accent-hover); }
 
 .promo-desc {
   font-size: 12px;

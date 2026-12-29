@@ -93,6 +93,8 @@ try {
   assert.equal(store.planSeconds(plan.id, yesterday), 10)
   store.finishTimerSession()
   store.finishTimerSession(true)
+  assert.equal(store.isTimerActive.value, false)
+  assert.equal(store.timerPanel.value, null)
   assert.equal(store.focusSessions.value.length, 1)
   assert.equal(store.focusSessions.value[0].pausedSeconds, 80)
   assert.deepEqual(byDay(store.focusSessions.value[0]), { [yesterday]:10, [today]:15 })
@@ -117,7 +119,16 @@ try {
   assert.equal(store.planSeconds(plan.id, today), 104)
   store.startTimer({mode:'stopwatch'})
   now += 5000
+  store.pauseTimer()
+  now += 18000
+  store.settleTimer()
+  assert.equal(store.timerPanel.value, 'finish')
+  assert.equal(store.timerElapsedSeconds.value, 5)
+  store.timerPanel.value = 'running'
+  store.settleTimer()
   store.finishTimerSession()
+  assert.equal(store.isTimerActive.value, false)
+  assert.equal(store.focusSessions.value[0].effectiveSeconds, 5)
   const range = periodRange('日复盘', today)
   assert.equal(summarize(store.focusSessions.value, ...range).total,104)
   assert.equal(summarize(store.focusSessions.value, ...range, true).total,109)

@@ -8,6 +8,7 @@ import TodoStats from '../components/TodoStats.vue'
 import PlanDetail from '../components/PlanDetail.vue'
 import PlanStats from '../components/PlanStats.vue'
 import { duration } from '../utils/planTime'
+import { parseLocalDate } from '../utils/date'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { triggerHaptic } from '../services/native/mobileBridge'
 import { readStorageJson, writeStorageJson } from '../services/storageService'
@@ -59,6 +60,11 @@ watch(store.activePage, next => {
 const items = computed(() => page.value === 'manage'
   ? store.todoHabits.value.filter(item => store.getTodoHabitStatus(item) === status.value)
   : store.getTodoHabitsForDate(date.value))
+const selectedDay = computed(() => parseLocalDate(date.value).toLocaleDateString('zh-CN', {
+  month: 'long', day: 'numeric', weekday: 'short'
+}))
+const completed = computed(() => items.value.filter(item => item.completedDates[date.value]).length)
+const daySeconds = computed(() => items.value.reduce((n,item) => n + store.planSeconds(item.id, date.value), 0))
 
 function subtitle(item: TodoHabitItem) {
   if (page.value === 'day') {
@@ -99,15 +105,18 @@ function savedItem(item: TodoHabitItem) {
         </button>
         <h1>待办</h1>
         <div class="tools">
-          <button aria-label="打卡统计" title="打卡统计" @click="page = 'stats'">
+          <button class="desktop-timer" @click="store.openTimer()">
+            <ZhIcon name="timer" :size="18"/>{{ store.isTimerActive.value ? '查看计时' : '专注计时' }}
+          </button>
+          <button aria-label="数据统计" title="数据统计" @click="page = 'stats'">
             <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 21v-5m6 5V10m6 11v-7m6 7V9M2 11l7-7 6 5 7-7m-4 0h4v4"/>
-            </svg>
+            </svg><span class="desktop-label">数据统计</span>
           </button>
           <button aria-label="全部事项管理" title="全部事项管理" @click="page = 'manage'; status = 'active'">
             <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M2 4h1m5 0h14M2 12h1m5 0h14M2 20h1m5 0h14"/>
-            </svg>
+            </svg><span class="desktop-label">全部事项</span>
           </button>
         </div>
       </header>
@@ -138,6 +147,14 @@ function savedItem(item: TodoHabitItem) {
         <TodoStats v-else/>
       </div>
       <section v-else-if="!detail" class="entries" :aria-label="page === 'day' ? date + '的事项' : statusNames[status]">
+        <div v-if="page === 'day'" class="agenda-head">
+          <div>
+            <h2>{{ selectedDay }}</h2>
+            <small>已完成 {{ completed }} / {{ items.length }}<template v-if="daySeconds"> · 计划用时 {{ duration(daySeconds) }}</template></small>
+          </div>
+          <button aria-label="新建待办或打卡" @click="editing = null"><ZhIcon name="plus" :size="16"/>新建</button>
+          <div class="progress"><i :style="{ width: (items.length ? completed / items.length * 100 : 0) + '%' }"/></div>
+        </div>
         <article v-for="item in items" :key="item.id" class="entry zh-card">
           <button class="details" @click="detail = item">
             <span class="badge" :style="{ '--tint': item.color }"><TodoGlyph :icon="item.icon"/></span>
@@ -145,7 +162,7 @@ function savedItem(item: TodoHabitItem) {
             <span v-if="page === 'manage'" class="count"><b>{{ Object.keys(item.completedDates).length }}天</b><small>已打卡</small></span>
           </button>
           <button v-if="page === 'day' && item.timing && !item.endedManually && date === today" class="time-btn"
-            :aria-label="'计时 ' + item.title" :class="{ live: store.activePlan.value === item }" @click="store.openTimer(item)">
+            :aria-label="'计时 ' + item.title" :title="store.isTimerActive.value ? '查看当前计时' : '开始计时'" :class="{ live: store.activePlan.value === item }" @click="store.openTimer(item)">
             <ZhIcon :name="store.activePlan.value === item ? 'timer' : 'play'" :size="18"/>
           </button>
           <button v-if="page === 'day'" class="check" :aria-pressed="!!item.completedDates[date]"
@@ -299,6 +316,23 @@ function savedItem(item: TodoHabitItem) {
 .symbol { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tools { justify-self: end; display: flex; border-radius: var(--zh-radius-pill); }
 .tools button { height: 40px; }
+.tools .desktop-timer, .desktop-label, .agenda-head { display:none; }
+@media (min-width:769px) {
+  .todo-view:not(.todo-sub) { max-width:1240px; }
+  .todo-view:not(.todo-sub) .todo-head { display:flex; gap:12px; margin-bottom:22px; }
+  .todo-view:not(.todo-sub) h1 { order:-1; font-size:24px; }
+  .todo-head > div.tools { margin-left:auto; background:none; border:none; box-shadow:none; gap:8px; }
+  .desktop-label { display:inline; }
+  .todo-head .tools button {
+    display:flex; align-items:center; gap:7px; width:auto; padding:0 15px;
+    border-radius:12px; font-size:14px; font-weight:550; border:1px solid var(--zh-border);
+    background:var(--zh-panel); color:var(--zh-ink-secondary);
+  }
+  .todo-head .tools .desktop-timer {
+    color:var(--zh-accent-deep); background:var(--zh-accent-soft); border-color:var(--zh-accent-ring);
+  }
+  .todo-head .tools button:hover { border-color:var(--zh-accent); color:var(--zh-accent-deep); }
+}
 .todo-head nav { display: flex; gap: clamp(16px, 6vw, 44px); }
 .todo-head nav button { position: relative; width: auto; font-size: 17px; font-weight: 600; color: var(--zh-muted); }
 .todo-head nav button[aria-pressed=true] { color: var(--zh-accent-deep); }
@@ -317,7 +351,7 @@ nav button[aria-pressed=true]::after {
 .time-btn.live, .time-btn:hover { color:var(--zh-on-accent); background:var(--zh-accent); }
 .calendar + .entries { margin-top: 16px; }
 @container (min-width: 720px) {
-  .entries:has(.entry:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .todo-sub .entries:has(.entry:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 }
 .entry { display: flex; align-items: center; padding: 0 18px; }
 .details {
@@ -381,6 +415,35 @@ nav button[aria-pressed=true]::after {
   transition: transform 160ms var(--zh-ease-spring);
 }
 .add:active, .check:active { transform: scale(.92); }
+@media (min-width:769px) {
+  .add { display:none; }
+  .agenda-head { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; padding:20px 20px 6px; }
+  .agenda-head h2 { font-size:18px; margin-bottom:4px; }
+  .agenda-head small { color:var(--zh-muted); font-size:13px; }
+  .agenda-head button {
+    display:flex; align-items:center; gap:4px; background:var(--zh-accent); color:var(--zh-on-accent);
+    padding:9px 14px; border-radius:11px; font-size:14px; font-weight:600;
+  }
+  .agenda-head button:hover { background:var(--zh-accent-hover); }
+  .progress { grid-column:1/-1; background:var(--zh-field); height:5px; border-radius:5px; }
+  .progress i { display:block; background:var(--zh-accent); height:100%; border-radius:inherit; }
+  .calendar + .entries {
+    background:var(--zh-panel); border:1px solid var(--zh-border); border-radius:var(--zh-radius-lg);
+    gap:0; align-content:start; padding-bottom:8px; box-shadow:var(--zh-shadow-sm);
+  }
+  .calendar + .entries .entry {
+    border:0; box-shadow:none; border-radius:12px; background:transparent; margin:0 8px; padding:0 12px;
+  }
+  .calendar + .entries .entry + .entry { border-top:1px solid var(--zh-divider); }
+  .calendar + .entries .entry:hover { background:var(--zh-field); }
+  .calendar + .entries .details { gap:12px; min-height:80px; }
+  .calendar + .entries .entry b { font-size:15px; }
+  .calendar + .entries .check { flex:none; }
+  @container (min-width: 786px) {
+    .todo-scroll:has(.calendar) { display:grid; grid-template-columns:minmax(0,1.32fr) minmax(340px,1fr); align-items:start; gap:20px; }
+    .calendar + .entries { margin:0; }
+  }
+}
 .empty { color: var(--zh-muted); padding: 36px 0; text-align: center; }
 .pref-row { display: flex; align-items: center; justify-content: space-between; min-height: 50px; font-size: 15px; }
 .pref-row .todo-segment { width: 142px; }

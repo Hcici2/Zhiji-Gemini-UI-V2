@@ -152,7 +152,7 @@ const overview = computed(() => Array.from({ length: 12 }, (_, i) =>
 </template>
 
 <style scoped>
-.calendar { padding: 16px 22px 14px; }
+.calendar { padding: 16px 22px 14px; container-type:inline-size; }
 .toolbar, .jump, .switch, .heading { display: flex; align-items: center; }
 .toolbar { gap: 14px; margin: 0 0 10px; }
 .jump { margin: 0 auto 0 -8px; }
@@ -175,6 +175,12 @@ const overview = computed(() => Array.from({ length: 12 }, (_, i) =>
 .marked { background: var(--zh-accent); color: var(--zh-on-accent); }
 .day i { width: 6px; height: 6px; border-radius: 50%; }
 .dot { background: conic-gradient(var(--zh-accent) var(--amount), var(--zh-border-strong) 0); }
+@media (min-width:769px) {
+  .day { min-height:clamp(54px,7.2dvh,76px); }
+  .day:has(.chosen) { background:color-mix(in srgb, var(--zh-accent-soft) 65%, transparent); }
+  .toolbar { margin-bottom:16px; }
+  .days > span { padding-bottom:12px; }
+}
 .overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container (min-width: 740px) {
   .overview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
