@@ -246,7 +246,7 @@ function clearNoteDraft() {
   removeStorageKey(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`)
 }
 
-function saveKnowledgeNote(input: {
+type NoteInput = {
   id?: string | null
   title: string
   body: string
@@ -257,7 +257,10 @@ function saveKnowledgeNote(input: {
   sourceUrl?: string
   linkedNoteIds?: string[]
   attachmentIds?: string[]
-}): KnowledgeNote {
+  project?: KnowledgeNote['project']
+}
+
+function saveKnowledgeNote(input: NoteInput): KnowledgeNote {
   const nowStr = formatDateTimeShort(Date.now())
   const wc = countRealCharacters(`${input.title}${input.body}`)
   const excerpt = input.body.replace(/[#>*`]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -280,6 +283,8 @@ function saveKnowledgeNote(input: {
     }
     const updated: KnowledgeNote = {
       ...safeClone(existing),
+      project: input.project ?? existing.project,
+      progressAt: Date.now(),
       title: input.title.trim(),
       body: input.body,
       excerpt: excerpt || '暂无正文摘要',
@@ -305,7 +310,9 @@ function saveKnowledgeNote(input: {
   }
 
   const created: KnowledgeNote = {
-    id: 'kn-' + Date.now(),
+    id: 'kn-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+    project: input.project,
+    progressAt: Date.now(),
     title: input.title.trim(),
     body: input.body,
     excerpt: excerpt || '暂无正文摘要',
@@ -328,6 +335,52 @@ function saveKnowledgeNote(input: {
   selectedNoteId.value = created.id
   if (currentWorkspace.value !== 'local') accountSync.value.pendingChangesCount += 1
   return created
+}
+
+// 快速记录和项目操作先确认写入本机。失败时回滚本次改动，表单保留输入供重试。
+function commitNote(input: NoteInput, parentId?: string): KnowledgeNote | null {
+  const notes = knowledgeNotes.value
+  const original = input.id && notes.find(n => n.id === input.id)
+  const parent = parentId && notes.find(n => n.id === parentId)
+  if (input.id && (!original || original.conflict)) return null
+  if (parentId && (!parent || !parent.project || parent.conflict || input.id === parentId)) return null
+  const before = notes.slice()
+  const categories = knowledgeCategories.value.slice()
+  const selected = selectedNoteId.value
+  const pending = accountSync.value.pendingChangesCount
+  const saved = saveKnowledgeNote(input)
+  if (parent && parent.project && !parent.project.noteIds.includes(saved.id)) {
+    saveKnowledgeNote({ ...parent, project: { ...parent.project, noteIds: [saved.id, ...parent.project.noteIds] } })
+  }
+  if (persistKnowledgeSpace()) return saved
+  knowledgeNotes.value = before
+  knowledgeCategories.value = categories
+  selectedNoteId.value = selected
+  accountSync.value.pendingChangesCount = pending
+  syncAttachmentBackLinks(saved.id, original ? original.attachmentIds : [])
+  return null
+}
+
+function captureNote(body: string, attachmentIds: string[] = [], parentId?: string) {
+  const text = body.trim()
+  const files = attachments.value.filter(file => attachmentIds.includes(file.id))
+  if ((!files.length && !text) || files.length !== new Set(attachmentIds).size) return null
+  const link = text.match(/https?:\/\/[^\s<>"，。]+/i)?.[0]
+  return commitNote({
+    title: text.split('\n')[0].slice(0, 48) || files[0]?.fileName || '',
+    body: text, category: '收集箱', tags: ['速记'], archiveDate: getLocalTodayStr(),
+    sourceUrl: link, attachmentIds
+  }, parentId)
+}
+
+function changeProjectMember(projectId: string, kind: 'noteIds' | 'todoIds', id: string, add: boolean) {
+  const note = knowledgeNotes.value.find(n => n.id === projectId)
+  if (!note?.project || note.conflict || id === projectId) return false
+  if (add && kind === 'noteIds' && !knowledgeNotes.value.some(n => n.id === id && !n.project)) return false
+  const ids = note.project[kind]
+  if (ids.includes(id) === add) return true
+  const next = add ? [id, ...ids] : ids.filter(key => key !== id)
+  return !!commitNote({ ...note, project: { ...note.project, [kind]: next } })
 }
 
 function syncAttachmentBackLinks(noteId: string, attachmentIds: string[]) {
@@ -795,6 +848,9 @@ export function useKnowledgeWorkspace() {
     saveNoteDraft,
     clearNoteDraft,
     saveKnowledgeNote,
+    commitNote,
+    captureNote,
+    changeProjectMember,
     duplicateKnowledgeNote,
     togglePinNote,
     linkNotesBidirectional,

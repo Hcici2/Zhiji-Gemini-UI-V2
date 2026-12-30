@@ -29,7 +29,7 @@ const colors = ['#52a366', '#42bca9', '#4ea3f1', '#9b7ef5', '#d87f9d', '#ef6c57'
 const repeatModes = { daily: '每天', weekdays: '周一至周五', weekends: '周末', custom: '自定义' }
 const draft = ref({
   title: source?.title ?? '',
-  kind: source?.kind ?? 'habit',
+  kind: source?.kind ?? 'todo',
   icon: source?.icon ?? icons[0],
   color: source?.color ?? colors[0],
   repeatMode: source?.repeatMode && source.repeatMode !== 'once' ? source.repeatMode : 'daily' as const,
@@ -40,6 +40,23 @@ const draft = ref({
   reminderTime: source?.reminderTime ?? '',
   note: source?.note ?? ''
 })
+function snapshot() {
+  return JSON.stringify([draft.value, timed.value, timing.value])
+}
+const initial = snapshot()
+async function closeEditor() {
+  if (snapshot() === initial || await askConfirm({
+    title: '放弃未保存的修改？', message: '已填写的内容将不会保存。', confirmText: '放弃修改', cancelText: '继续编辑'
+  })) emit('close')
+}
+const firstDate = computed(() => {
+  const d = draft.value
+  if (d.kind !== 'habit' || d.repeatMode === 'daily') return d.startDate
+  const days = d.repeatMode === 'custom' ? d.repeatDays : d.repeatMode === 'weekdays' ? [1,2,3,4,5] : [6,7]
+  if (!days.length) return ''
+  const start = getWeekdayIso(d.startDate)
+  return shiftDateStr(d.startDate, Math.min(...days.map(day => (day + 7 - start) % 7)))
+})
 const error = computed(() => {
   const d = draft.value
   if (!d.title.trim()) return '请填写事项名称'
@@ -49,6 +66,7 @@ const error = computed(() => {
   if (d.kind === 'habit') {
     if (!d.isLongTerm && d.endDate < d.startDate) return '结束日期不能早于开始日期'
     if (d.repeatMode === 'custom' && !d.repeatDays.length) return '请至少选择一天'
+    if (!d.isLongTerm && firstDate.value > d.endDate) return '所选日期范围内没有符合重复周期的日期'
   }
   return ''
 })
@@ -86,15 +104,15 @@ function toggleEnded() {
   else emit('saved', source)
 }
 function escape() {
-  if (!document.querySelector('.ztp-backdrop, .zh-dp-popover, .zh-confirm-backdrop')) emit('close')
+  if (!document.querySelector('.ztp-backdrop, .zh-dp-popover, .zh-confirm-backdrop')) void closeEditor()
 }
 </script>
 
 <template>
-  <div class="todo-shade" @click.self="emit('close')" @keydown.esc="escape">
+  <div class="todo-shade" @click.self="closeEditor" @keydown.esc="escape">
     <section class="todo-dialog editor" role="dialog" aria-modal="true" aria-labelledby="editor-title">
       <header>
-        <button @click="emit('close')">取消</button>
+        <button @click="closeEditor">取消</button>
         <h2 id="editor-title">{{ source ? '编辑事项' : '新建事项' }}</h2>
         <button class="save" :disabled="!!error" @click="save">保存</button>
       </header>
@@ -104,7 +122,8 @@ function escape() {
       </div>
       <div class="name">
         <span :style="{ background: draft.color }"><TodoGlyph :icon="draft.icon"/></span>
-        <input v-model="draft.title" placeholder="事项名称" aria-label="事项名称" maxlength="80" @keydown.enter.exact="!$event.isComposing && save()"/>
+        <textarea v-model="draft.title" rows="1" placeholder="事项名称" aria-label="事项名称" maxlength="80"
+          @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), save())"/>
       </div>
       <div class="icons">
         <button v-for="icon in icons" :key="icon" :aria-pressed="draft.icon === icon" @click="draft.icon = icon" :aria-label="icon"><TodoGlyph :icon="icon"/></button>
@@ -131,6 +150,9 @@ function escape() {
           </label>
         </div>
         <label class="row">长期目标<input class="todo-toggle" type="checkbox" v-model="draft.isLongTerm"/></label>
+        <small v-if="firstDate && firstDate !== draft.startDate && (draft.isLongTerm || firstDate <= draft.endDate)" class="first-date">
+          首次安排在 {{ firstDate }} · 周{{ '一二三四五六日'[getWeekdayIso(firstDate) - 1] }}
+        </small>
         <div v-if="!draft.isLongTerm" class="row">
           结束日期<ZhDatePicker v-model="draft.endDate" :clearable="false" aria-label="结束日期" align="right"/>
         </div>
@@ -144,7 +166,7 @@ function escape() {
           <input class="todo-toggle" type="checkbox" v-model="timing.autoCheck"/>
         </label>
       </template>
-      <input v-model="draft.note" aria-label="备注" placeholder="备注（选填）"/>
+      <textarea v-model="draft.note" rows="2" aria-label="备注" placeholder="备注（选填）"/>
       <p v-if="error && draft.title" role="alert">{{ error }}</p>
       <footer v-if="source && !busy">
         <button @click="toggleEnded">{{ ended ? '重新开启' : '结束事项' }}</button>
@@ -163,8 +185,9 @@ header button, footer button { height: 40px; }
 .save { color: var(--zh-accent-deep); font-weight: 700; }
 .choices, .icons { margin: 12px 0; }
 .icons [aria-pressed=true] { background: var(--zh-accent-soft); color: var(--zh-accent-deep); box-shadow: inset 0 0 0 1.5px var(--zh-accent); }
-input:not([type]) { font-size: 15px; background: var(--zh-field); border: none; width: 100%; padding: 11px 12px; border-radius: 10px; }
-.name input { min-width: 0; font-weight: bold; }
+.editor textarea { font:inherit; font-size:15px; line-height:1.55; color:var(--zh-ink); background:var(--zh-field); border:none; width:100%; padding:11px 12px; border-radius:var(--zh-radius-md); field-sizing:content; resize:vertical; max-height:28dvh; }
+.name textarea { min-width:0; font-weight:600; resize:none; min-height:46px; }
+.first-date { display:block; color:var(--zh-accent-deep); margin:0 0 10px; }
 .name span { font-size: 23px; border-radius: 50%; display: grid; place-items: center; min-width: 44px; height: 44px; }
 .icons { display: grid; grid-template-columns: repeat(6,1fr); gap: 4px; }
 .icons button { display: grid; place-items: center; height: 38px; border-radius: 9px; font-size: 22px; }
@@ -180,7 +203,12 @@ input:not([type]) { font-size: 15px; background: var(--zh-field); border: none; 
 .week span { display: grid; width: min(10vw, 38px); aspect-ratio: 1; place-items: center; border-radius: 50%; background: var(--zh-field); }
 .week input:checked + span { background: var(--zh-accent); color: var(--zh-on-accent); }
 .week input:focus-visible + span { outline: 2px solid; }
-.editor > input { margin: 6px 0 10px; }
+.editor > textarea { margin:6px 0 10px; min-height:68px; }
+@media(max-width:768px) {
+  .icons button,header button,footer button,.week label { min-height:var(--m-touch); }
+  .week label { display:grid; align-items:center; }
+  .editor .todo-segment button { min-height:var(--m-touch); }
+}
 .danger, p { color: var(--zh-danger); }
 @media (min-width: 769px) {
   .editor :deep(.zh-dp-popover.align-right) { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 100vmax #0003, var(--zh-overlay-shadow); }

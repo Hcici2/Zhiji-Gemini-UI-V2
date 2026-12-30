@@ -13,9 +13,9 @@ watch(
   async open => {
     if (open) {
       previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      query.value = ''
       await nextTick()
       inputEl.value?.focus()
+      inputEl.value?.select()
     } else if (previouslyFocused) {
       previouslyFocused.focus()
       previouslyFocused = null
@@ -23,6 +23,7 @@ watch(
   }
 )
 
+watch(store.currentWorkspace, () => { query.value = '' })
 const matchedNotes = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return store.knowledgeNotes.value.slice(0, 4)
@@ -77,7 +78,7 @@ function openItem(id: string) {
 
 function openNote(id: string) {
   store.commandSearchOpen.value = false
-  store.openNoteDetail(id, false)
+  store.openKnowledge(id)
 }
 
 function handleEsc(e: KeyboardEvent) {
@@ -110,7 +111,7 @@ function handleEsc(e: KeyboardEvent) {
             <ZhIcon name="plus" :size="13" /> 写新复盘
           </button>
           <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('focus')">
-            <ZhIcon name="check-square" :size="13" /> 待办
+            <ZhIcon name="check-square" :size="13" /> 计划
           </button>
           <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('bookmarks')">
             <ZhIcon name="globe" :size="13" /> 网站与工具
@@ -166,7 +167,7 @@ function handleEsc(e: KeyboardEvent) {
               :key="task.id"
               type="button"
               class="cmd-row"
-              @click="store.commandSearchOpen.value = false; store.openTodoEditor(task.id)"
+              @click="store.commandSearchOpen.value = false; store.openPlanDay(task.startDate, task.id)"
             >
               <div class="cmd-row-main">
                 <div class="cmd-row-title">{{ task.icon }} {{ task.title }}</div>

@@ -34,6 +34,7 @@ export type TodoRepeatMode = 'daily' | 'weekdays' | 'weekends' | 'custom' | 'onc
 export type TodoHabitStatus = 'active' | 'upcoming' | 'ended'
 
 export interface TodoHabitItem {
+  sourceNote?: { id:string; workspace:WorkspaceId }
   timing?: { mode: TimerMode; goalMinutes: number; autoCheck: boolean }
   id: string
   title: string
@@ -127,7 +128,13 @@ export interface WorkSegment {
   end: number
 }
 
-export interface FocusSessionLog {
+export interface SessionNotes {
+  outcome?: string
+  nextStep?: string
+}
+
+export interface FocusSessionLog extends SessionNotes {
+  followUpId?: string
   todoId?: string
   segments?: WorkSegment[]
   id: string
@@ -148,7 +155,7 @@ export interface FocusSessionLog {
   conflictPending?: boolean
 }
 
-export interface ActiveTimerState {
+export interface ActiveTimerState extends SessionNotes {
   todoId?: string
   segments?: WorkSegment[]
   targetSeconds?: number
@@ -220,6 +227,9 @@ export interface NoteConflictRecord {
 }
 
 export interface KnowledgeNote {
+  /** 项目沿用笔记的正文、附件、版本及回收站，成员关系独立于双向链接。 */
+  project?: { noteIds: string[]; todoIds: string[] }
+  progressAt?: number
   id: string
   title: string // 允许为空，无标题时使用可辨摘要
   body: string // Markdown 长文本

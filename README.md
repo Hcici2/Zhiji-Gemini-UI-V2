@@ -9,9 +9,9 @@
 
 请从[产品与设计决策记录](docs/ZHIJI_PRODUCT_BRIEF.md)开始。这里维护当前首页方案、电脑和手机参考图、产品规划、工程进度与变更历史。更新设计决定时，直接编辑这份 Markdown，并在同一次提交中更新相关图片链接。
 
-设计与验收请读[知己 UI 设计规范 V1.1](docs/design/ui-system/README.md)和[五组公共组件双端评审](docs/design/ui-system/components/README.md)。可对照上一版的[电脑首页](docs/design/ui-system/desktop-home.png)、[手机首页](docs/design/ui-system/mobile-home.png)、[组件对照图](docs/ZHIJI_PRODUCT_BRIEF.md#双端评审图与复查)和[设计参数 JSON](docs/design/ui-system/tokens.json)。手机底栏第五项已确定为「我的」。前轮[个人页、首次使用与升级接续](docs/ZHIJI_PRODUCT_BRIEF.md#我的与三种使用情境)仍可查阅。
+应用现已按原有绿色主题重新布局。先看[双端首批实装与验证范围](docs/ZHIJI_PRODUCT_BRIEF.md#双端首批实装)、[电脑首页](docs/design/implementation/desktop-home.png)和[Android 首页](docs/design/implementation/android-home.png)。保留[知己 UI 设计规范 V1.1](docs/design/ui-system/README.md)、[组件双端评审](docs/design/ui-system/components/README.md)、[设计参数 JSON](docs/design/ui-system/tokens.json)与[历史对照](docs/ZHIJI_PRODUCT_BRIEF.md#双端评审图与复查)。
 
-此前的[全局导航与跨页流程](docs/ZHIJI_PRODUCT_BRIEF.md#全局导航与跨页流程)、[首版取舍](docs/ZHIJI_PRODUCT_BRIEF.md#首版取舍)、[计划主页面](docs/ZHIJI_PRODUCT_BRIEF.md#计划主页面)、[一个月的摄影学习计划](docs/ZHIJI_PRODUCT_BRIEF.md#一个月的摄影学习计划)、[首页布局与收尾](docs/ZHIJI_PRODUCT_BRIEF.md#首页自定义与日终收尾)、[首页五种状态](docs/ZHIJI_PRODUCT_BRIEF.md#首页五种状态)、[项目接续与交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目接续与交接)、[项目文件夹](docs/ZHIJI_PRODUCT_BRIEF.md#项目文件夹提案)和[知识库学习工作区](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第二轮提案)仍可查阅。设计稿尚未接入应用。
+此前的[全局导航与跨页流程](docs/ZHIJI_PRODUCT_BRIEF.md#全局导航与跨页流程)、[首版取舍](docs/ZHIJI_PRODUCT_BRIEF.md#首版取舍)、[计划主页面](docs/ZHIJI_PRODUCT_BRIEF.md#计划主页面)、[一个月的摄影学习计划](docs/ZHIJI_PRODUCT_BRIEF.md#一个月的摄影学习计划)、[首页布局与收尾](docs/ZHIJI_PRODUCT_BRIEF.md#首页自定义与日终收尾)、[首页五种状态](docs/ZHIJI_PRODUCT_BRIEF.md#首页五种状态)、[项目接续与交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目接续与交接)、[项目文件夹](docs/ZHIJI_PRODUCT_BRIEF.md#项目文件夹提案)和[知识库学习工作区](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第二轮提案)仍可查阅。各轮设计中的扩展功能以实装范围为准。
 
 在 Gemini、Codex 或其他工具里打开仓库时，选择 `feat/todo-time-tracking` 分支。也可以提供[纯文本方案](https://raw.githubusercontent.com/Hcici2/Zhiji-Gemini-UI-V2/refs/heads/feat/todo-time-tracking/docs/ZHIJI_PRODUCT_BRIEF.md)。下方功能说明与设计提案分开维护。
 

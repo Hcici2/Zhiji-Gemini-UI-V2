@@ -153,6 +153,77 @@ try {
   assert.equal(store.focusSessions.value[0].pausedSeconds, 10)
   Date.now = realNow
   console.log('PLAN TIMER TESTS PASSED')
+
+  // 不在真实账户保存测试数据。模拟空间不足，重试后不重复写入或打卡。
+  const write = window.localStorage.setItem
+  const full = () => { throw new Error('storage full') }
+  const plan2 = store.addTodoHabit({
+    title:'整理照片', icon:'📖', color:'#52a366', kind:'todo', startDate:today, endDate:today,
+    repeatMode:'once', isLongTerm:false
+  })
+  now = midnight + 1200000
+  Date.now = () => now
+  const logCount = store.focusSessions.value.length
+  assert.ok(store.startTimer({todoId:plan2.id, taskText:plan2.title, mode:'stopwatch'}))
+  now += 60000
+  store.pauseTimer()
+  now += 30000
+  store.settleTimer()
+  store.activeTimer.value.outcome = '完成初选'
+  store.activeTimer.value.nextStep = '整理三张照片'
+  store.startTimer()
+  now += 20000
+  store.settleTimer()
+  window.localStorage.setItem = full
+  store.finishTimerSession(true)
+  assert.equal(store.timerPanel.value, 'finish')
+  assert.equal(store.activeTimer.value.nextStep, '整理三张照片')
+  assert.equal(store.focusSessions.value.length, logCount)
+  assert.equal(store.todoHabits.value.find(t => t.id === plan2.id).completedDates[today], undefined)
+  window.localStorage.setItem = write
+  store.finishTimerSession(true)
+  store.finishTimerSession(true)
+  const log = store.focusSessions.value[0]
+  assert.equal(log.effectiveSeconds,80)
+  assert.equal(log.outcome,'完成初选')
+  assert.equal(store.focusSessions.value.length, logCount + 1)
+  assert.ok(store.todoHabits.value.find(t => t.id === plan2.id).completedDates[today])
+  const next = store.scheduleFollowUp(log.id,true)
+  assert.equal(next.startDate,tomorrow)
+  assert.equal(store.scheduleFollowUp(log.id,true),undefined)
+  assert.equal(store.getTodoHabitsForDate(tomorrow).filter(t => t.id === next.id).length,1)
+  const reloaded = JSON.parse(data.get('zhiji-workspace-v2'))
+  assert.equal(reloaded.focusSessions[0].followUpId, next.id)
+  assert.equal(reloaded.activeTimer.running,false)
+  assert.equal(reloaded.activeTimer.paused,false)
+  assert.equal(store.saveManualTime(plan2,log.startedAt,log.startedAt+61000,log.id),'')
+  assert.equal(store.focusSessions.value.find(x => x.id === log.id).outcome,'完成初选')
+  const file = store.attachments.value[0]
+  const project = store.commitNote({title:'摄影', body:'', category:'项目', tags:[], archiveDate:today,
+    project:{noteIds:[],todoIds:[]}})
+  const find = id => store.knowledgeNotes.value.find(n => n.id === id)
+  const before = store.knowledgeNotes.value.length
+  window.localStorage.setItem = full
+  assert.equal(store.captureNote('草稿',[file.id],project.id),null)
+  assert.equal(store.knowledgeNotes.value.length,before)
+  assert.deepEqual(find(project.id).project.noteIds,[])
+  window.localStorage.setItem = write
+  const added = store.captureNote('样片 https://example.org/test',[file.id],project.id)
+  assert.equal(added.sourceUrl,'https://example.org/test')
+  assert.ok(file.linkedNoteIds.includes(added.id))
+  assert.ok(store.changeProjectMember(project.id,'todoIds',plan2.id,true))
+  assert.ok(store.changeProjectMember(project.id,'noteIds',added.id,false))
+  assert.equal(find(added.id).title,added.title)
+  assert.ok(store.changeProjectMember(project.id,'noteIds',added.id,true))
+  assert.ok(store.changeProjectMember(project.id,'noteIds',added.id,true))
+  assert.deepEqual(find(project.id).project.noteIds,[added.id])
+  assert.deepEqual(find(project.id).project.todoIds,[plan2.id])
+  assert.equal(store.changeProjectMember(project.id,'noteIds',project.id,true),false)
+  assert.ok(store.saveDayNote('这是一条测试复盘'))
+  assert.equal(store.reviews.value[0].date,today)
+  assert.equal(store.saveDayNote('   '),false)
+  Date.now = realNow
+  console.log('TODAY / PROJECT / SAVE RETRY TESTS PASSED')
 } finally {
   await vite.close()
 }

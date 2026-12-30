@@ -22,10 +22,13 @@ import { createDemoSeedData, reviewTemplates } from '../services/mock/demoSeedSe
 import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
 import {
   calculateStreaks,
+  countRealCharacters,
+  estimateReadMinutes,
   formatDateTimeShort,
   formatDurationExact,
   formatLocalDate,
   getLocalTodayStr,
+  shiftDateStr,
   getWeekStartStr
 } from '../utils/date'
 import { byDay, segmentMs, summarize } from '../utils/planTime'
@@ -147,10 +150,40 @@ const preferences = ref<UserPreferences>(initial.preferences)
 // 全局导航与界面状态
 const MOBILE_ROOT_PAGES = new Set<NavPage>(['home', 'knowledge', 'focus', 'reviews', 'mine'])
 const activePage = ref<NavPage>('home')
+const projectId = ref('')
+const quickSheetOpen = ref(false)
+const planRequest = ref<{ date:string; id?:string } | null>(null)
+const libraryRequest = ref<'inbox' | 'projects' | 'all' | null>(null)
+function openLibrary(tab:'inbox' | 'projects' | 'all' = 'all') {
+  projectId.value = ''
+  navigateTo('knowledge')
+  libraryRequest.value = tab
+}
+function openPlanDay(date = todayStr.value, id?:string) {
+  navigateTo('focus')
+  planRequest.value = { date, id }
+}
+const currentProject = computed(() => knowledgeWs.knowledgeNotes.value.find(n => n.id === projectId.value && n.project))
+watch(knowledgeWs.currentWorkspace, () => { projectId.value = '' })
+function openKnowledge(id: string) {
+  const note = knowledgeWs.knowledgeNotes.value.find(n => n.id === id)
+  if (!note) return
+  if (!note.project) return openNoteDetail(id, false)
+  if (activePage.value !== 'knowledge') navigateTo('knowledge')
+  else pageScrollMap.set('knowledge', window.scrollY)
+  projectId.value = id
+  pushBrowserBackState('knowledge')
+  window.requestAnimationFrame(() => window.scrollTo(0, 0))
+}
+function closeProject() {
+  projectId.value = ''
+  window.requestAnimationFrame(() => window.scrollTo(0, pageScrollMap.get('knowledge') ?? 0))
+}
 const todoEditorRequest = ref<{ id?: string } | null>(null)
 
 function openTodoEditor(id?: string) {
-  navigateTo('focus')
+  if (!id) openPlanDay()
+  else navigateTo('focus')
   todoEditorRequest.value = { id }
 }
 const previousPage = ref<NavPage>('home')
@@ -479,6 +512,16 @@ function finishTimerSession(markTaskDone = false) {
   if (!log) return
   const plan = activePlan.value
   if (log.effectiveSeconds > 0) {
+    const paused = activeTimer.value
+    const previousMode = dataSourceMode.value
+    const before = plan && { ...plan.completedDates }
+    const action = log.taskId && !plan
+      ? standaloneTasks.value.find(a => a.id === log.taskId) ??
+        reviews.value.flatMap(r => r.actions).find(a => a.id === log.taskId)
+      : undefined
+    const oldAction = action && { done: action.done, completedAt: action.completedAt }
+    log.outcome = paused.outcome?.trim() || undefined
+    log.nextStep = paused.nextStep?.trim() || undefined
     if (plan) {
       for (const day of Object.keys(byDay(log))) {
         const goal = plan.timing?.goalMinutes
@@ -493,6 +536,17 @@ function finishTimerSession(markTaskDone = false) {
       log.completedTask = true
     }
     focusSessions.value.unshift(log)
+    // 一次写入用时、完成状态和空闲计时器。空间不足时停留在结算页，允许原样重试。
+    activeTimer.value = createIdleTimer()
+    if (!persistWorkspace()) {
+      focusSessions.value.shift()
+      if (plan && before) plan.completedDates = before
+      if (action && oldAction) Object.assign(action, oldAction)
+      dataSourceMode.value = previousMode
+      activeTimer.value = paused
+      timerPanel.value = 'finish'
+      return
+    }
     showToast('已保存 ' + formatDurationExact(log.effectiveSeconds) + (log.completedTask ? '，已完成' : ''), 'success')
   }
   resetTimer()
@@ -509,6 +563,7 @@ function saveManualTime(plan: TodoHabitItem, start: number, end: number, id?: st
   const previous = rows.find(r => r.id === id && r.todoId === plan.id)
   const record: FocusSessionLog = {
     id: previous?.id ?? 'manual-' + Date.now(), todoId: plan.id, taskText: plan.title,
+    outcome: previous?.outcome, nextStep: previous?.nextStep, followUpId: previous?.followUpId,
     date: formatLocalDate(new Date(start)), startedAt: start, endedAt: end,
     mode: previous?.mode ?? 'stopwatch', effectiveSeconds: seconds, completedTask: previous?.completedTask ?? false,
     totalSpanSeconds: seconds, correctionReason: id ? '手动修正' : '手动补录', correctedAt: formatDateTimeShort(Date.now())
@@ -860,6 +915,30 @@ function clearEditorDraft() {
   removeStorageKey(DRAFT_KEY)
 }
 
+function saveDayNote(value:string) {
+  const body = value.trim()
+  if (!body) return false
+  const now = Date.now()
+  const date = todayStr.value
+  const wordCount = countRealCharacters(body)
+  const mode = dataSourceMode.value
+  dataSourceMode.value = 'user'
+  reviews.value.unshift({
+    id:'daily-' + now, slug:date + '-daily-' + now, title:body.split('\n')[0].slice(0, 40),
+    date, createdAt:formatDateTimeShort(now), updatedAt:formatDateTimeShort(now), period:'日复盘',
+    topic:'生活实验', excerpt:body.slice(0,120), insight:body, depth:'note',
+    tags:[], sections:[{ id:'s-' + now, heading:'今天的记录', paragraphs:[body] }], actions:[],
+    wordCount, readMinutes:estimateReadMinutes(wordCount)
+  })
+  if (!persistWorkspace()) {
+    reviews.value.shift()
+    dataSourceMode.value = mode
+    return false
+  }
+  showToast('已记入今日日复盘', 'success')
+  return true
+}
+
 function saveReview(entry: ReviewEntry) {
   dataSourceMode.value = 'user'
   const cleanEntry = safeClone(entry)
@@ -900,7 +979,7 @@ function goBackNoteHistory() {
     knowledgeWs.selectedNoteId.value = prevId
     return
   }
-  navigateTo('knowledge')
+  goBack()
 }
 
 function switchWorkspaceWithGuard(ws: WorkspaceId) {
@@ -1172,6 +1251,31 @@ function addTodoHabit(
   return created
 }
 
+function scheduleFollowUp(id: string, tomorrow: boolean) {
+  const log = focusSessions.value.find(s => s.id === id)
+  if (!log?.nextStep || log.conflictPending) return
+  if (log.followUpId && todoHabits.value.some(h => h.id === log.followUpId)) return
+  const date = tomorrow ? shiftDateStr(todayStr.value, 1) : todayStr.value
+  const original = todoHabits.value.find(h => h.id === log.todoId)
+  const mode = dataSourceMode.value
+  const task = addTodoHabit({
+    title: log.nextStep.slice(0, 80), note: log.nextStep + '\n来自「' + log.taskText + '」',
+    kind: 'todo', icon: original?.icon ?? '✅', color: original?.color ?? '#52a366',
+    repeatMode: 'once', startDate: date, endDate: date, isLongTerm: false,
+    timing: original?.timing ?? { mode: 'stopwatch', goalMinutes: 0, autoCheck: false }
+  })
+  const previous = log.followUpId
+  log.followUpId = task.id
+  if (!persistWorkspace()) {
+    todoHabits.value.shift()
+    dataSourceMode.value = mode
+    log.followUpId = previous
+    return
+  }
+  showToast(tomorrow ? '已加入明日待办' : '已加入今日待办', 'success')
+  return task
+}
+
 function updateTodoHabit(id: string, patch: Partial<TodoHabitItem>) {
   const target = todoHabits.value.find(item => item.id === id)
   if (!target) return
@@ -1416,6 +1520,7 @@ export function useZhijiStore() {
     saveEditorDraft,
     clearEditorDraft,
     saveReview,
+    saveDayNote,
     deleteReview,
     togglePinReview,
     toggleActionItem,
@@ -1425,11 +1530,20 @@ export function useZhijiStore() {
     removeStandaloneTask,
     restoreTrashEntry,
     openTodoEditor,
+    quickSheetOpen,
+    planRequest,
+    openPlanDay,
+    openLibrary,
+    libraryRequest,
+    currentProject,
+    openKnowledge,
+    closeProject,
     todoEditorRequest,
     getTodoHabitStatus,
     isTodoHabitScheduledOnDate,
     getTodoHabitsForDate,
     addTodoHabit,
+    scheduleFollowUp,
     updateTodoHabit,
     toggleTodoHabitCheckIn,
     toggleTodoHabitEnded,

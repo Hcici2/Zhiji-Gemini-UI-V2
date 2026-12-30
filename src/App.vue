@@ -13,13 +13,11 @@ import ReviewLibrary from './views/ReviewLibrary.vue'
 import ReviewDetail from './views/ReviewDetail.vue'
 import TasksFocusView from './views/TasksFocusView.vue'
 import PlanTimer from './components/PlanTimer.vue'
-import SettingsView from './views/SettingsView.vue'
 import KnowledgeBaseView from './views/KnowledgeBaseView.vue'
 import KnowledgeDetailView from './views/KnowledgeDetailView.vue'
 import BookmarksView from './views/BookmarksView.vue'
 import AttachmentsView from './views/AttachmentsView.vue'
 import TrashView from './views/TrashView.vue'
-import AccountSyncView from './views/AccountSyncView.vue'
 import MobileMineView from './views/MobileMineView.vue'
 import { useZhijiStore } from './store/useZhijiStore'
 import { useConfirmDialogState } from './composables/useConfirmDialog'
@@ -37,6 +35,9 @@ import {
 } from './services/native/mobileBridge'
 
 const GrowthAnalytics = defineAsyncComponent(() => import('./views/GrowthAnalytics.vue'))
+const AccountSyncView = defineAsyncComponent(() => import('./views/AccountSyncView.vue'))
+const SettingsView = defineAsyncComponent(() => import('./views/SettingsView.vue'))
+const ProjectFolder = defineAsyncComponent(() => import('./views/ProjectFolder.vue'))
 const store = useZhijiStore()
 const { state: confirmState } = useConfirmDialogState()
 const shortcutsOpen = ref(false)
@@ -165,9 +166,12 @@ const removeClockListener = onClockAction(({ session, action }) => {
 })
 onBeforeUnmount(removeClockListener)
 
-watch(store.activeTimer, timer => {
-  syncClockNotification(timer, store.timerElapsedSeconds.value, store.timerTargetSeconds.value)
-}, { deep: true, immediate: true })
+watch(() => {
+  const t = store.activeTimer.value
+  return [t.sessionStartedAt, t.segmentStartedAt, t.running, t.paused, t.duePromptDismissed, t.targetSeconds]
+}, () => {
+  syncClockNotification(store.activeTimer.value, store.timerElapsedSeconds.value, store.timerTargetSeconds.value)
+}, { immediate: true })
 
 watch(
   () => store.isTimerDuePromptVisible.value,
@@ -183,6 +187,10 @@ watch(
 )
 
 function handlePopState() {
+  if (store.activePage.value === 'knowledge' && store.currentProject.value) {
+    store.closeProject()
+    return
+  }
   if (store.isSubPage.value) {
     store.goBack()
   }
@@ -206,7 +214,7 @@ function handleMobileFocusIn(e: FocusEvent) {
   if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) {
     document.documentElement.classList.add('mobile-kb-open')
     window.setTimeout(() => {
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      if (document.activeElement === target) target.scrollIntoView({ block: 'nearest' })
     }, 180)
   }
 }
@@ -222,7 +230,7 @@ const SHEET_SCROLLABLE_SELECTOR =
 
 function handleSheetWheelGuard(e: WheelEvent) {
   if (window.innerWidth > 768) return
-  const openBackdrop = document.querySelector(SHEET_BACKDROP_SELECTOR)
+  const openBackdrop = [...document.querySelectorAll(SHEET_BACKDROP_SELECTOR)].find(el => el.getClientRects().length)
   if (!openBackdrop) return
   const target = e.target as HTMLElement | null
   const panel = target?.closest(SHEET_SCROLLABLE_SELECTOR) as HTMLElement | null
@@ -279,7 +287,9 @@ onBeforeUnmount(() => {
 
           <!-- 5 大主 Tab 首次访问后常驻 DOM（v-show 零卸载重建秒切，对齐微信 / Ionic 原生体验） -->
           <DashboardHome v-if="visitedRootTabs.has('home')" v-show="store.activePage.value === 'home'" />
-          <KnowledgeBaseView v-if="visitedRootTabs.has('knowledge')" v-show="store.activePage.value === 'knowledge'" />
+          <KnowledgeBaseView v-if="visitedRootTabs.has('knowledge')" v-show="store.activePage.value === 'knowledge' && !store.currentProject.value" />
+          <ProjectFolder v-if="store.currentProject.value" v-show="store.activePage.value === 'knowledge'"
+            :key="store.currentProject.value.id" :project="store.currentProject.value" />
           <TasksFocusView v-if="visitedRootTabs.has('focus')" v-show="store.activePage.value === 'focus'" />
           <ReviewLibrary v-if="visitedRootTabs.has('reviews')" v-show="store.activePage.value === 'reviews'" />
           <MobileMineView v-if="visitedRootTabs.has('mine')" v-show="store.activePage.value === 'mine'" />
@@ -387,6 +397,8 @@ onBeforeUnmount(() => {
 
 @media (max-width: 768px) {
   .zhiji-workspace {
+    padding-inline: 0;
+    padding-top: 0;
     padding-bottom: calc(var(--zh-mobile-bar-height) + 28px);
   }
   .zh-toast {

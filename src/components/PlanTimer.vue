@@ -40,7 +40,7 @@ const progress = computed(() => {
 const canCheck = computed(() => plan.value && !plan.value.completedDates[day.value] &&
   store.isTodoHabitScheduledOnDate(plan.value, day.value))
 const auto = computed(() => plan.value?.timing?.autoCheck && goal.value && total.value >= goal.value)
-const available = computed(() => store.getTodoHabitsForDate(today.value).filter(item => item.timing && !item.endedManually))
+const available = computed(() => store.getTodoHabitsForDate(today.value).filter(item => !item.endedManually))
 const choosing = ref(false)
 const dialog = ref<HTMLElement>()
 let opener: HTMLElement | null = null
@@ -52,7 +52,7 @@ watch(panel, async (value, previous) => {
 })
 function handleKey(event: KeyboardEvent) {
   if (event.key === 'Tab') {
-    const nodes = Array.from(dialog.value?.querySelectorAll<HTMLElement>('button:enabled, input:enabled') ?? [])
+    const nodes = Array.from(dialog.value?.querySelectorAll<HTMLElement>('button:enabled, input:enabled, textarea:enabled') ?? [])
       .filter(el => el.getClientRects().length)
     const first = nodes[0], last = nodes[nodes.length - 1]
     if (event.shiftKey && (event.target === first || event.target === dialog.value)) {
@@ -89,14 +89,14 @@ async function discard() {
 
 <template>
   <Teleport to="body">
-    <div v-if="store.isTimerActive.value && !panel" class="plan-mini">
+    <div v-if="store.isTimerActive.value && !panel && store.activePage.value !== 'home'" class="plan-mini">
       <button class="jump" @click="store.openTimer()"><span>{{ t.activeTaskText }}</span><b>{{ display }}</b></button>
       <button :aria-label="t.running ? '暂停计时' : '继续计时'" @click="store.toggleStartOrPauseTimer()"><ZhIcon :name="t.running ? 'pause' : 'play'"/></button>
       <button aria-label="结束计时" @click="store.settleTimer()"><ZhIcon name="stop"/></button>
     </div>
     <div v-if="panel" class="todo-shade time-shade" @click.self="panel = null" @keydown.esc.stop="panel = null">
       <section ref="dialog" class="todo-dialog timer" role="dialog" aria-modal="true" aria-label="计时"
-        tabindex="-1" @keydown="handleKey" :class="{ choosing, setup }">
+        tabindex="-1" @keydown="handleKey" :class="{ choosing, setup, finish }">
         <header>
           <button aria-label="收起计时" title="收起计时 (Esc)" @click="panel = null">
             <ZhIcon name="chevron-down"/><span class="desktop">{{ setup ? '关闭' : '收起' }}</span>
@@ -134,7 +134,7 @@ async function discard() {
                 <ZhIcon v-if="plan?.id === option.id" name="check" :size="16"/>
               </button>
             </div>
-            <p v-if="!available.length" class="plan-hint">在待办或打卡事项中开启「启用计时」，即可在这里选择今日计划。</p>
+            <p v-if="!available.length" class="plan-hint">今天没有安排，可以直接开始自由计时。</p>
           </div>
           <div class="configuration">
             <h2 class="desktop">计时方式</h2>
@@ -143,6 +143,15 @@ async function discard() {
               {{ useLeft ? '✓ ' : '' }}继续今日目标 · 剩余 {{ duration(left) }}
             </button>
           </div>
+        </aside>
+        <aside v-else-if="finish && elapsed" class="settings notes">
+          <label>本次成果
+            <textarea v-model="t.outcome" class="zh-input" rows="2" maxlength="600" placeholder="做完了什么？（选填）"/>
+          </label>
+          <label>下一步
+            <textarea v-model="t.nextStep" class="zh-input" rows="2" maxlength="300" placeholder="下次从哪里继续？（选填）"/>
+          </label>
+          <p v-if="store.storageError.value" role="alert">本机保存失败。输入保留在当前页面，请释放空间后重试。</p>
         </aside>
         <TimerOverview v-else class="desktop"/>
         <div class="controls">
@@ -195,6 +204,9 @@ p strong, .jump b { color:var(--zh-accent-deep); }
 .secondary[aria-pressed=true] { background:var(--zh-accent-soft); color:var(--zh-accent-deep); }
 .plain { height:36px; color:var(--zh-muted); font-weight:400; }
 .danger { color:var(--zh-danger); }
+.notes label { display:grid; gap:7px; font-size:14px; text-align:left; font-weight:600; }
+.notes textarea.zh-input { min-height:72px; resize:vertical; font-weight:400; }
+.notes [role=alert] { color:var(--zh-danger); }
 .plan-mini { display:none; }
 @media(min-width:769px) {
  .timer {
@@ -243,8 +255,15 @@ p strong, .jump b { color:var(--zh-accent-deep); }
  .subject { margin-top:4dvh; }
  .ring { margin:4dvh auto; }
  .controls { margin-top:5dvh; }
- .plan-mini { position:fixed; display:flex; align-items:center; z-index:19; left:16px; right:76px; bottom:calc(80px + env(safe-area-inset-bottom)); padding:4px 6px 4px 14px; background:var(--zh-panel); border-radius:24px; border:1px solid var(--zh-border); box-shadow:var(--zh-shadow-sm); }
- .plan-mini button { display:flex; justify-content:center; align-items:center; background:none; padding:0; width:38px; height:40px; color:var(--zh-accent-deep); border:none; }
+ .finish .ring { width:min(44vw,20dvh); margin:12px auto; }
+ .finish .ring b { font-size:min(6.5vw,3.3dvh); }
+ .finish .subject { margin:8px auto; }
+ .finish .controls { margin-top:16px; gap:8px; }
+ .finish .notes { display:grid; gap:12px; margin:16px auto 0; }
+ .finish .notes textarea.zh-input { min-height:58px; padding:8px 12px; }
+ .plan-mini { position:fixed; display:flex; align-items:center; z-index:19; left:16px; right:16px; bottom:calc(80px + env(safe-area-inset-bottom)); padding:4px 6px 4px 14px; background:var(--zh-panel); border-radius:24px; border:1px solid var(--zh-border); box-shadow:var(--zh-shadow-sm); }
+ :global(body:has(.mobile-fab) .plan-mini) { right:76px; }
+ .plan-mini button { display:flex; justify-content:center; align-items:center; background:none; padding:0; width:var(--m-touch); height:var(--m-touch); color:var(--zh-accent-deep); border:none; }
  .plan-mini .jump { flex:1; min-width:0; gap:8px; margin-right:5px; font-size:14px; font-variant-numeric:tabular-nums; }
  .jump span { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; color:var(--zh-ink); }
  :global(body:has(.todo-sub) .plan-mini) { bottom:calc(10px + env(safe-area-inset-bottom)); right:16px; }

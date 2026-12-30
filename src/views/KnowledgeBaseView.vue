@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
@@ -13,9 +13,30 @@ import type { KnowledgeViewMode } from '../types'
 
 const store = useZhijiStore()
 
-type SliceTab = 'all' | 'inbox' | 'pinned' | 'recent7d' | 'conflicts'
+type SliceTab = 'all' | 'inbox' | 'projects' | 'pinned' | 'recent7d' | 'conflicts'
 
 const activeSlice = ref<SliceTab>('all')
+const creatingProject = ref(false)
+const projectName = ref('')
+const projectError = ref(false)
+const projects = computed(() => store.knowledgeNotes.value.filter(note => note.project))
+watch(store.currentWorkspace, () => {
+  creatingProject.value = projectError.value = false
+  projectName.value = ''
+})
+function createProject() {
+  if (!projectName.value.trim()) return
+  const created = store.commitNote({
+    title: projectName.value.trim(), body: '', category: '项目', tags: [],
+    archiveDate: store.todayStr.value, project: { noteIds: [], todoIds: [] }
+  })
+  if (!created) { projectError.value = true; return }
+  projectName.value = ''
+  creatingProject.value = projectError.value = false
+  resetAllFilters()
+  activeSlice.value = 'projects'
+  store.openKnowledge(created.id)
+}
 const viewMode = ref<KnowledgeViewMode>('cards')
 const selectedCategory = ref<string>('全部')
 const selectedTag = ref<string>('')
@@ -160,6 +181,7 @@ const filteredNotes = computed(() => {
   const q = keyword.value.trim().toLowerCase()
   const list = store.knowledgeNotes.value.filter(n => {
     if (activeSlice.value === 'inbox' && n.category !== '收集箱') return false
+    if (activeSlice.value === 'projects' && !n.project) return false
     if (activeSlice.value === 'pinned' && !n.pinned) return false
     if (activeSlice.value === 'recent7d' && n.archiveDate < recent7dCutoff.value) return false
     if (activeSlice.value === 'conflicts' && !n.conflict) return false
@@ -192,6 +214,7 @@ const displayedNotes = computed(() => filteredNotes.value.slice(0, visibleLimit.
 const remainingNotesCount = computed(() => Math.max(0, filteredNotes.value.length - visibleLimit.value))
 
 function createNewNote() {
+  if (activeSlice.value === 'projects') { creatingProject.value = true; return }
   const created = store.saveKnowledgeNote({
     title: '',
     body: '',
@@ -336,13 +359,20 @@ function resetAllFilters() {
   dateFrom.value = ''
   dateTo.value = ''
 }
+watch(store.libraryRequest, tab => {
+  if (!tab) return
+  resetAllFilters()
+  activeSlice.value = tab
+  batchMode.value = false
+  store.libraryRequest.value = null
+}, { immediate:true })
 </script>
 
 <template>
   <div class="page-kb">
     <header class="page-header">
       <div>
-        <h1 class="page-title">我的知识库</h1>
+        <h1 class="page-title">全部资料</h1>
         <p class="page-subtitle tnum">
           {{ store.currentWorkspaceInfo.value.label }} · 共 <strong>{{ store.knowledgeNotes.value.length }}</strong> 条记录
         </p>
@@ -390,9 +420,9 @@ function resetAllFilters() {
         >
           <ZhIcon name="check-square" :size="16" />
         </button>
-        <button type="button" class="zh-btn-primary kb-create-btn" @click="createNewNote">
+        <button type="button" class="zh-btn-primary kb-create-btn" @click="createNewNote" :aria-label="activeSlice === 'projects' ? '新建项目' : '新建笔记'">
           <ZhIcon name="plus" :size="15" />
-          <span class="kb-create-label">新建笔记</span>
+          <span class="kb-create-label">{{ activeSlice === 'projects' ? '新建项目' : '新建笔记' }}</span>
         </button>
       </div>
     </header>
@@ -421,6 +451,9 @@ function resetAllFilters() {
         </button>
         <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'inbox' }" @click="activeSlice = 'inbox'">
           <ZhIcon name="inbox" :size="13" /> 收集箱 <span class="chip-count">{{ store.inboxNotesCount.value }}</span>
+        </button>
+        <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'projects' }" @click="activeSlice = 'projects'">
+          <ZhIcon name="folder" :size="14"/> 项目 <span class="chip-count">{{ projects.length }}</span>
         </button>
         <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'pinned' }" @click="activeSlice = 'pinned'">
           <ZhIcon name="pin" :size="13" /> 已置顶 <span class="chip-count">{{ store.pinnedNotesCount.value }}</span>
@@ -469,6 +502,13 @@ function resetAllFilters() {
         </div>
       </div>
     </section>
+
+    <form v-if="activeSlice === 'projects' && creatingProject" class="zh-card project-create" @submit.prevent="createProject">
+      <input class="zh-input" v-model="projectName" placeholder="项目名称" aria-label="项目名称" maxlength="80" required/>
+      <button type="button" class="zh-btn-soft" @click="creatingProject = false">取消</button>
+      <button type="submit" class="zh-btn-primary" :disabled="!projectName.trim()">{{ projectError ? '重试' : '创建' }}</button>
+      <span v-if="projectError" role="alert">保存失败，名称已保留，请检查存储空间。</span>
+    </form>
 
     <!-- 已激活条件轻量展示条（折叠时也能一眼看清当前筛选，可一键点掉） -->
     <div v-if="activeFilterCount > 0" class="active-filters-strip">
@@ -634,6 +674,12 @@ function resetAllFilters() {
       </button>
     </section>
 
+    <EmptyState v-else-if="activeSlice === 'projects' && !projects.length" icon="folder" title="还没有项目"
+      description="把一件事的想法、资料和计划放在一起，随时接着做。">
+      <template #actions>
+        <button v-if="!creatingProject" class="zh-btn-primary" @click="createNewNote"><ZhIcon name="plus"/>新建项目</button>
+      </template>
+    </EmptyState>
     <!-- 空状态 -->
     <EmptyState
       v-else-if="filteredNotes.length === 0"
@@ -646,7 +692,7 @@ function resetAllFilters() {
           清除全部筛选
         </button>
         <button type="button" class="zh-btn-primary" @click="createNewNote">
-          <ZhIcon name="plus" :size="15" /> 新建笔记
+          <ZhIcon name="plus" :size="15" /> {{ activeSlice === 'projects' ? '新建项目' : '新建笔记' }}
         </button>
       </template>
     </EmptyState>
@@ -657,7 +703,8 @@ function resetAllFilters() {
         v-for="note in displayedNotes"
         :key="note.id"
         class="zh-card zh-card-interactive kb-card"
-        @click="!batchMode ? store.openNoteDetail(note.id, false) : toggleSelect(note.id)"
+        @click="!batchMode ? store.openKnowledge(note.id) : toggleSelect(note.id)"
+        @keydown.enter.self="!batchMode ? store.openKnowledge(note.id) : toggleSelect(note.id)" tabindex="0"
       >
         <div class="kb-card-top">
           <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
@@ -683,8 +730,9 @@ function resetAllFilters() {
           </button>
         </div>
 
-        <h3 class="kb-card-title">{{ store.getNoteDisplayTitle(note) }}</h3>
-        <p class="kb-card-excerpt">{{ getMatchSnippet(note.body, note.excerpt) }}</p>
+        <h3 class="kb-card-title"><ZhIcon v-if="note.project" name="folder" :size="16"/> {{ store.getNoteDisplayTitle(note) }}</h3>
+        <p v-if="note.project" class="kb-card-excerpt">{{ note.project.noteIds.length }} 份资料 · {{ note.project.todoIds.length }} 项计划</p>
+        <p v-else class="kb-card-excerpt">{{ getMatchSnippet(note.body, note.excerpt) }}</p>
 
         <div class="kb-card-tags">
           <span v-for="t in note.tags.slice(0, 3)" :key="t" class="mini-tag">#{{ t }}</span>
@@ -721,7 +769,7 @@ function resetAllFilters() {
             <span class="zh-pill zh-pill-green">{{ previewNote.category }}</span>
             <h2 class="split-preview-title">{{ store.getNoteDisplayTitle(previewNote) }}</h2>
           </div>
-          <button type="button" class="zh-btn-primary" @click="store.openNoteDetail(previewNote.id, false)">
+          <button type="button" class="zh-btn-primary" @click="store.openKnowledge(previewNote.id)">
             进入专注阅读 / 编辑
           </button>
         </div>
@@ -735,7 +783,7 @@ function resetAllFilters() {
         v-for="note in filteredNotes"
         :key="note.id"
         class="kb-list-row"
-        @click="!batchMode ? store.openNoteDetail(note.id, false) : toggleSelect(note.id)"
+        @click="!batchMode ? store.openKnowledge(note.id) : toggleSelect(note.id)"
       >
         <input
           v-if="batchMode"
@@ -761,6 +809,10 @@ function resetAllFilters() {
 </template>
 
 <style scoped>
+.project-create { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:14px; }
+.project-create input { flex:1; min-width:110px; }
+.project-create [role=alert] { color:var(--zh-danger); flex-basis:100%; }
+.kb-card-title svg { color:var(--zh-accent-deep); vertical-align:middle; }
 .page-kb { display: flex; flex-direction: column; gap: 16px; }
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .page-title { font-size: var(--zh-title-xl); font-weight: 700; color: var(--zh-ink); }

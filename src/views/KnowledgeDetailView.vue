@@ -291,6 +291,8 @@ const relatedTasks = computed(() => {
   if (!note.value) return []
   return store.allActions.value.filter(a => a.linkedNoteId === note.value!.id)
 })
+const linkedPlans = computed(() => store.todoHabits.value.filter(t =>
+  t.sourceNote?.workspace === store.currentWorkspace.value && t.sourceNote.id === note.value?.id))
 
 function saveChanges() {
   if (!note.value) return
@@ -353,10 +355,11 @@ function addAttach() {
 
 function createTaskFromHere() {
   if (!note.value || !newTaskFromNote.value.trim()) return
-  store.addStandaloneTask(newTaskFromNote.value, {
-    dueDate: newTaskDueDate.value || store.todayStr.value,
-    priority: '重要',
-    linkedNoteId: note.value.id
+  const day = newTaskDueDate.value || store.todayStr.value
+  store.addTodoHabit({
+    title:newTaskFromNote.value.trim(), sourceNote:{ id:note.value.id, workspace:store.currentWorkspace.value },
+    startDate:day, endDate:day, kind:'todo', icon:'📖', color:'#52a366', repeatMode:'once', isLongTerm:false,
+    timing:{ mode:'stopwatch', goalMinutes:0, autoCheck:false }
   })
   newTaskFromNote.value = ''
 }
@@ -434,7 +437,7 @@ function downloadNoteMd() {
     <header class="detail-top">
       <button type="button" class="back-btn" @click="store.goBackNoteHistory()">
         <ZhIcon name="arrow-left" :size="15" />
-        <span>{{ store.noteNavTrail.value.length ? '回溯上一篇关联笔记' : '返回我的知识库' }}</span>
+        <span>{{ store.noteNavTrail.value.length ? '回溯上一篇关联笔记' : '返回上一级' }}</span>
       </button>
 
       <div class="top-tools">
@@ -748,7 +751,11 @@ function downloadNoteMd() {
 
         <!-- 从笔记发起任务 -->
         <section class="zh-card side-card">
-          <h3>关联任务 ({{ relatedTasks.length }})</h3>
+          <h3>关联计划 ({{ relatedTasks.length + linkedPlans.length }})</h3>
+          <button v-for="t in linkedPlans" :key="t.id" class="note-plan" @click="store.openPlanDay(t.startDate,t.id)">
+            <ZhIcon :name="t.completedDates[t.startDate] ? 'check' : 'calendar'" :size="15"/>
+            {{ t.startDate }} · {{ t.title }}
+          </button>
           <div v-if="relatedTasks.length" class="side-list">
             <label v-for="t in relatedTasks" :key="t.id" class="task-mini-row">
               <input type="checkbox" :checked="t.done" @change="store.toggleActionItem(t.id, t.sourceReviewId)" />
@@ -756,7 +763,7 @@ function downloadNoteMd() {
             </label>
           </div>
           <div class="side-task-form">
-            <input v-model="newTaskFromNote" type="text" class="zh-input sm-field" placeholder="从本笔记发起新任务…" />
+            <input v-model="newTaskFromNote" type="text" class="zh-input sm-field" maxlength="80" placeholder="从笔记安排计划…" />
             <div class="side-task-row">
               <ZhDatePicker v-model="newTaskDueDate" size="sm" align="right" placeholder="截止日期" min-width="0" style="flex: 1;" />
               <button type="button" class="zh-btn-primary sm-btn" style="flex-shrink: 0;" @click="createTaskFromHere">创建</button>
@@ -853,6 +860,7 @@ function downloadNoteMd() {
 </template>
 
 <style scoped>
+.note-plan { display:block; border:none; background:var(--zh-accent-soft); color:var(--zh-accent-deep); width:100%; border-radius:var(--zh-radius-md); padding:12px; text-align:left; overflow-wrap:anywhere; }
 .page-note-detail { display: flex; flex-direction: column; gap: 16px; }
 .detail-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .back-btn { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--zh-ink-secondary); font-size: 13.5px; font-weight: 600; }

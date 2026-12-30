@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import DailyReview from '../components/DailyReview.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -234,11 +235,12 @@ function resetFilters() {
 
 <template>
   <div class="page-library">
+    <DailyReview expanded/>
     <!-- 顶部标题与本地视图切换（不再重复全局搜索与新建主按钮） -->
     <header class="page-header">
       <div>
         <h1 class="page-title">
-          {{ filters.topic === '全部' ? '个人复盘' : `个人复盘 · ${filters.topic}` }}
+          {{ filters.topic === '全部' ? '复盘记录' : `复盘 · ${filters.topic}` }}
         </h1>
         <p class="page-subtitle tnum">
           当前结果 <strong>{{ filteredReviews.length }}</strong> / {{ store.reviews.value.length }} 篇

@@ -4,6 +4,7 @@ import { formatLocalDate, parseLocalDate, shiftDateStr } from '../utils/date'
 import { buildComprehensiveMonthGrid, buildWeekDates, getLunarDayInfo } from '../utils/lunarCalendar'
 import { useZhijiStore } from '../store/useZhijiStore'
 import ZhIcon from './ZhIcon.vue'
+import ZhMonthGrid from './ZhMonthGrid.vue'
 
 const props = defineProps<{ weekStart: 0 | 1; lunar: boolean }>()
 const selected = defineModel<string>({ required: true })
@@ -16,31 +17,10 @@ const year = computed(() => anchor.value.getFullYear())
 const month = computed(() => anchor.value.getMonth() + 1)
 const names = computed(() => props.weekStart ? '一二三四五六日' : '日一二三四五六')
 const picker = ref<HTMLDialogElement>()
-const pickerYear = ref(year.value)
-const yearPage = ref<number | null>(null)
-const firstYear = computed(() => Math.min(2000, year.value))
-const lastYear = computed(() => Math.max(2099, year.value))
-const pageSize = 12
-const pageEnd = computed(() => (yearPage.value ?? pickerYear.value) + pageSize - 1)
-
+const pickerKey = ref(0)
 function openPicker() {
-  pickerYear.value = year.value
-  yearPage.value = null
+  pickerKey.value++
   picker.value?.showModal()
-}
-
-function showYears(start: number) {
-  yearPage.value = Math.max(firstYear.value, Math.min(start, lastYear.value - pageSize + 1))
-}
-
-function movePicker(direction: number) {
-  if (yearPage.value === null) pickerYear.value += direction
-  else showYears(yearPage.value + direction * pageSize)
-}
-
-function pickYear(value: number) {
-  pickerYear.value = value
-  yearPage.value = null
 }
 
 watch(store.activePage, () => picker.value?.close())
@@ -122,30 +102,7 @@ const overview = computed(() => Array.from({ length: 12 }, (_, i) =>
     </div>
     <dialog ref="picker" class="picker" aria-label="选择年月" @click.self="picker?.close()">
       <div class="picker-body">
-        <div class="picker-head">
-          <button class="picker-title" :aria-label="yearPage === null ? '选择年份' : '返回月份'"
-            @click="yearPage === null ? showYears(pickerYear - 5) : yearPage = null">
-            <span aria-live="polite">{{ yearPage === null ? pickerYear + '年' : yearPage + ' – ' + pageEnd }}</span>
-            <ZhIcon name="chevron-down" :class="{ flipped: yearPage !== null }" :size="16"/>
-          </button>
-          <button :aria-label="yearPage === null ? '上一年' : '上一组年份'"
-            :disabled="(yearPage ?? pickerYear) <= firstYear" @click="movePicker(-1)">
-            <ZhIcon name="chevron-left" :size="18"/>
-          </button>
-          <button :aria-label="yearPage === null ? '下一年' : '下一组年份'"
-            :disabled="(yearPage === null ? pickerYear : pageEnd) >= lastYear" @click="movePicker(1)">
-            <ZhIcon name="chevron-right" :size="18"/>
-          </button>
-          <button aria-label="关闭" @click="picker?.close()"><ZhIcon name="close" :size="18"/></button>
-        </div>
-        <div v-if="yearPage !== null" class="picker-grid" role="group" aria-label="年份">
-          <button v-for="n in pageSize" :key="n" :aria-pressed="pickerYear === yearPage + n - 1"
-            @click="pickYear(yearPage + n - 1)">{{ yearPage + n - 1 }}</button>
-        </div>
-        <div v-else class="picker-grid" role="group" aria-label="月份">
-          <button v-for="m in 12" :key="m" :aria-pressed="year === pickerYear && m === month"
-            @click="openMonth(pickerYear, m)">{{ m }}月</button>
-        </div>
+        <ZhMonthGrid :key="pickerKey" :year="year" :month="month" @select="openMonth" @close="picker?.close()"/>
       </div>
     </dialog>
   </section>
@@ -202,37 +159,18 @@ const overview = computed(() => Array.from({ length: 12 }, (_, i) =>
 }
 .picker::backdrop { background: rgb(15 32 21 / 28%); }
 .picker-body { padding: 12px 14px 16px; }
-.picker-head { display: flex; align-items: center; padding-bottom: 9px; border-bottom: 1px solid var(--zh-divider); }
-.picker-head button { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; color: var(--zh-muted); }
-.picker-head .picker-title {
-  gap: 5px;
-  width: auto;
-  padding: 0 8px;
-  margin-right: auto;
-  border-radius: 12px;
-  font-size: 16px;
-  font-weight: 650;
-  color: var(--zh-accent-deep);
-}
-.flipped { transform: rotate(180deg); }
-.picker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px; }
-.picker-grid button { height: 40px; border-radius: 12px; font-size: 14px; font-weight: 500; }
-.picker-grid button[aria-pressed=true] { background: var(--zh-accent); color: var(--zh-on-accent); font-weight: 650; }
-.picker button:active:not(:disabled) { transform: scale(.95); }
-.picker button:disabled { opacity: .28; }
 @media (hover: hover) {
-  .day:hover, .overview button:hover, .picker button:enabled:not([aria-pressed=true]):hover { background: var(--zh-accent-soft); }
+  .day:hover, .overview button:hover { background:var(--zh-accent-soft); }
   .jump button:hover { color: var(--zh-accent-deep); }
 }
 @media (max-width: 768px) {
-  .picker-grid button { height: 44px; font-size: 15px; }
   .calendar { padding: 8px 12px; box-shadow: var(--zh-shadow-sm); }
   .toolbar { gap: clamp(7px, 3vw, 16px); margin: 0 0 4px; }
   .days { margin: 0 -8px; }
   .days > span { padding: 4px 0; font-size: 13px; }
   .jump .heading { font-size: 15px; gap: 2px; }
   .switch button { width: clamp(26px, 8vw, 40px); }
-  .day { padding: 0; gap: 0; }
+  .day { padding: 0; gap: 0; min-height: 48px; }
   .day small { line-height: 13px; min-height: 13px; }
   .day b { width: 25px; }
   .day i { width: 5px; height: 5px; }

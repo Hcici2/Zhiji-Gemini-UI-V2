@@ -33,7 +33,7 @@
   /* 文字色阶 */
   --zh-ink: #1d2520;
   --zh-ink-secondary: #4a564f;
-  --zh-muted: #75827b;
+  --zh-muted: #5c7064;
   --zh-subtle: #9eaaa3;
   --zh-on-accent: #ffffff;
 
@@ -101,6 +101,7 @@
   --zh-radius-sm: 8px;
   --zh-radius-md: 12px;
   --zh-radius-lg: 18px;
+  --zh-content-pad: clamp(16px, 1.65vw, 24px);
   --zh-radius-xl: 22px;
   --zh-radius-pill: 9999px;
 
@@ -151,7 +152,7 @@
 
   --zh-ink: #edf4ef;
   --zh-ink-secondary: #b7c6bc;
-  --zh-muted: #84968b;
+  --zh-muted: #a3b5a9;
   --zh-subtle: #5d6e64;
   --zh-on-accent: #0b1910;
 

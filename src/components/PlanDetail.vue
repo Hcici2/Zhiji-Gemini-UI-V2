@@ -12,6 +12,9 @@ import TimerActions from './TimerActions.vue'
 
 const props = defineProps<{ item: TodoHabitItem }>()
 const store = useZhijiStore()
+const projects = computed(() => store.knowledgeNotes.value.filter(note => note.project?.todoIds.includes(props.item.id)))
+const source = computed(() => props.item.sourceNote?.workspace === store.currentWorkspace.value
+  ? store.knowledgeNotes.value.find(n => n.id === props.item.sourceNote?.id) : null)
 const today = store.todayStr
 const done = computed(() => Object.keys(props.item.completedDates).filter(d => d <= today.value))
 const logs = computed(() => store.focusSessions.value.filter(s => s.todoId === props.item.id && !s.conflictPending))
@@ -63,12 +66,15 @@ async function remove() {
       <h2>{{ item.title }}</h2>
       <small>{{ item.kind === 'todo' ? '单日待办' : item.isLongTerm ? '长期目标' : item.startDate + ' 至 ' + item.endDate }}{{ item.reminderTime ? ' · ' + item.reminderTime + '提醒' : '' }}</small>
       <p v-if="item.note">{{ item.note }}</p>
+      <button v-if="source" class="project-link" @click="store.openKnowledge(source.id)">来源 · {{ store.getNoteDisplayTitle(source) }} ›</button>
+      <small v-else-if="item.sourceNote">当前空间未找到来源笔记</small>
+      <button v-for="project in projects" :key="project.id" class="project-link" @click="store.openKnowledge(project.id)">项目 · {{ store.getNoteDisplayTitle(project) }} ›</button>
       <div class="metrics">
         <div><b>{{ done.length }}天</b>累计打卡</div>
         <div><b>{{ duration(total) }}</b>累计用时</div>
         <div><b>{{ calculateStreaks(done, today).longest }}天</b>最长连续</div>
       </div>
-      <template v-if="item.timing && !item.endedManually && store.isTodoHabitScheduledOnDate(item, today)">
+      <template v-if="!item.endedManually && store.isTodoHabitScheduledOnDate(item, today)">
         <div class="line">今日已用 {{ duration(used) }} <small v-if="goal">目标 {{ duration(goal) }}</small></div>
         <div v-if="goal" class="track"><i :style="{width:Math.min(100,used/goal*100)+'%'}"/></div>
         <div class="plan-controls">
@@ -89,6 +95,10 @@ async function remove() {
       <button class="line log" v-for="l in logs.slice(0,more ? logs.length : 5)" :key="l.id" @click="edit(l)">
         <span>{{ l.date }}<small>{{ hm(l.startedAt) }} – {{ l.date !== formatLocalDate(new Date(l.endedAt)) ? '次日 ' : '' }}{{ hm(l.endedAt) }} · {{ l.correctionReason || (l.mode === 'stopwatch' ? '正计时' : '倒计时') }}</small></span>
         <b>{{ duration(l.effectiveSeconds) }} ›</b>
+        <span v-if="l.outcome || l.nextStep" class="log-notes">
+          <span v-if="l.outcome">成果 · {{ l.outcome }}</span>
+          <span v-if="l.nextStep">下一步 · {{ l.nextStep }}</span>
+        </span>
       </button>
       <button v-if="logs.length > 5" @click="more = !more">{{ more ? '收起' : '查看全部记录' }}</button>
       <p v-if="!logs.length">暂无用时记录</p>
@@ -109,7 +119,10 @@ async function remove() {
   </div>
 </template>
 <style scoped>
+.line.log { flex-wrap:wrap; }
+.log .log-notes { flex:1 0 100%; display:grid; gap:4px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; color:var(--zh-ink); }
 .detail { max-width:760px; margin:auto; display:grid; gap:14px; }
+.project-link { display:block; margin:4px auto; max-width:100%; overflow-wrap:anywhere; }
 .detail section { padding:20px; min-width:0; }
 .hero { text-align:center; overflow-wrap:anywhere; }
 .glyph { display:grid; place-items:center; width:58px; height:58px; margin:0 auto 10px; border-radius:50%; font-size:28px; }

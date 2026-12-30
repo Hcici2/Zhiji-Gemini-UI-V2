@@ -15,16 +15,17 @@ interface NavItemDef {
   inDev?: boolean
 }
 
-const knowledgeItems: NavItemDef[] = [
-  { id: 'knowledge', label: '我的知识库', icon: 'library', badge: () => store.knowledgeNotes.value.length, badgePrimary: true },
-  { id: 'bookmarks', label: '网站与工具', icon: 'globe', badge: () => store.bookmarks.value.length },
-  { id: 'attachments', label: '附件管理', icon: 'paperclip', badge: () => store.attachments.value.length }
+const primary: NavItemDef[] = [
+  { id:'home', label:'今天', icon:'home' },
+  { id:'focus', label:'计划', icon:'check-square', badge:() => store.getTodoHabitsForDate(store.todayStr.value).filter(t => !t.completedDates[store.todayStr.value]).length, badgePrimary:true },
+  { id:'knowledge', label:'知识库', icon:'book' },
+  { id:'reviews', label:'复盘', icon:'history' },
+  { id:'mine', label:'我的', icon:'user' }
 ]
-
-const growthItems: NavItemDef[] = [
-  { id: 'reviews', label: '个人复盘', icon: 'calendar', badge: () => store.reviews.value.length, badgePrimary: true },
-  { id: 'focus', label: '待办', icon: 'check-square', badge: () => store.pendingActionsCount.value },
-  { id: 'analytics', label: '成长数据', icon: 'chart' }
+const shortcuts: NavItemDef[] = [
+  { id:'analytics', label:'成长数据', icon:'chart' },
+  { id:'bookmarks', label:'网站与工具', icon:'globe' },
+  { id:'attachments', label:'附件管理', icon:'paperclip' }
 ]
 
 const bottomItems: NavItemDef[] = [
@@ -88,73 +89,28 @@ function handleNav(id: NavPage) {
 
     <!-- 滚动导航主体 -->
     <nav class="sidebar-scroll" aria-label="功能导航">
-      <!-- 顶层：总览首页 -->
       <div class="nav-group">
-        <button
-          type="button"
-          class="nav-item"
-          :class="{ active: isPageActive('home') }"
-          :data-tooltip="collapsed ? '总览首页' : undefined"
-          :title="collapsed ? '总览首页' : undefined"
-          :aria-current="isPageActive('home') ? 'page' : undefined"
-          @click="handleNav('home')"
-        >
-          <span class="nav-icon"><ZhIcon name="home" :size="17" /></span>
-          <span v-show="!collapsed" class="nav-label">总览首页</span>
+        <button v-for="item in primary" :key="item.id" type="button" class="nav-item"
+          :title="collapsed ? item.label : undefined" :aria-label="item.label"
+          :class="{ active:isPageActive(item.id) }" :aria-current="isPageActive(item.id) ? 'page' : undefined" @click="handleNav(item.id)">
+          <span class="nav-icon"><ZhIcon :name="item.icon" :size="18"/></span>
+          <span v-show="!collapsed" class="nav-label">{{ item.label }}</span>
+          <span v-if="!collapsed && item.badge?.()" class="nav-badge primary tnum">{{ item.badge() }}</span>
         </button>
       </div>
-
-      <div class="nav-divider" />
-
-      <!-- 分组 1：知识管理 -->
+      <div class="nav-divider"/>
       <div class="nav-group">
-        <div v-show="!collapsed" class="nav-group-label">知识管理</div>
-        <button
-          v-for="item in knowledgeItems"
-          :key="item.id"
-          type="button"
-          class="nav-item"
-          :class="{ active: isPageActive(item.id) }"
-          :data-tooltip="collapsed ? item.label : undefined"
-          :title="collapsed ? item.label : undefined"
-          :aria-current="isPageActive(item.id) ? 'page' : undefined"
-          @click="handleNav(item.id)"
-        >
-          <span class="nav-icon"><ZhIcon :name="item.icon" :size="17" /></span>
+        <div v-show="!collapsed" class="nav-group-label">常用</div>
+        <button v-for="item in shortcuts" :key="item.id" type="button" class="nav-item compact"
+          :title="collapsed ? item.label : undefined" :aria-label="item.label"
+          :class="{ active:isPageActive(item.id) }" @click="handleNav(item.id)">
+          <span class="nav-icon"><ZhIcon :name="item.icon" :size="17"/></span>
           <span v-show="!collapsed" class="nav-label">{{ item.label }}</span>
-          <span v-if="!collapsed && item.inDev" class="nav-stage-dot" title="UI-04 阶段规划中">规划</span>
         </button>
-      </div>
-
-      <div class="nav-divider" />
-
-      <!-- 分组 2：个人成长 -->
-      <div class="nav-group">
-        <div v-show="!collapsed" class="nav-group-label">个人成长</div>
-        <button
-          v-for="item in growthItems"
-          :key="item.id"
-          type="button"
-          class="nav-item"
-          :class="{ active: isPageActive(item.id) }"
-          :data-tooltip="collapsed ? item.label : undefined"
-          :title="collapsed ? item.label : undefined"
-          :aria-current="isPageActive(item.id) ? 'page' : undefined"
-          @click="handleNav(item.id)"
-        >
-          <span class="nav-icon"><ZhIcon :name="item.icon" :size="17" /></span>
-          <span v-show="!collapsed" class="nav-label">{{ item.label }}</span>
-          <span
-            v-if="!collapsed && item.badge && item.badge() > 0"
-            class="nav-badge tnum"
-            :class="{ primary: item.badgePrimary }"
-          >
-            {{ item.badge() }}
-          </span>
-          <i
-            v-else-if="collapsed && item.badge && item.badge() > 0"
-            class="collapsed-dot"
-          />
+        <button v-for="link in (['inbox','projects'] as const)" :key="link" class="nav-item compact"
+          :aria-label="link === 'inbox' ? '收集箱' : '项目文件夹'" @click="store.openLibrary(link)">
+          <span class="nav-icon"><ZhIcon :name="link === 'inbox' ? 'inbox' : 'folder'"/></span>
+          <span v-show="!collapsed" class="nav-label">{{ link === 'inbox' ? '收集箱' : '项目文件夹' }}</span>
         </button>
       </div>
     </nav>

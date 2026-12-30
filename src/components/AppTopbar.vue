@@ -5,20 +5,22 @@ import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import type { NavPage } from '../types'
 
+import QuickCapture from './QuickCapture.vue'
 const store = useZhijiStore()
+const capture = ref<HTMLDialogElement>()
 const createMenuOpen = ref(false)
 const createWrap = ref<HTMLElement | null>(null)
 
 const pageMetaMap: Record<NavPage, { group: string; title: string }> = {
-  home: { group: '知己空间', title: '总览首页' },
-  knowledge: { group: '知识管理', title: '我的知识库' },
+  home: { group: '知己空间', title: '今天' },
+  knowledge: { group: '知识管理', title: '知识库' },
   'note-detail': { group: '知识管理', title: '知识阅读与专注编辑' },
   bookmarks: { group: '知识管理', title: '网站与工具' },
   attachments: { group: '知识管理', title: '附件管理' },
-  reviews: { group: '个人成长', title: '个人复盘' },
+  reviews: { group: '个人成长', title: '复盘' },
   detail: { group: '个人复盘', title: '复盘详情' },
   'review-editor': { group: '个人复盘', title: '写复盘' },
-  focus: { group: '个人成长', title: '待办' },
+  focus: { group: '个人成长', title: '计划' },
   analytics: { group: '个人成长', title: '成长数据' },
   trash: { group: '系统', title: '回收站' },
   settings: { group: '系统', title: '设置中心' },
@@ -78,7 +80,7 @@ function handleMobileBack() {
 </script>
 
 <template>
-  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': store.activePage.value === 'focus' }">
+  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': ['focus','home'].includes(store.activePage.value) }">
     <div class="topbar-left">
       <!-- 桌面端折叠侧栏按钮 -->
       <button
@@ -127,7 +129,7 @@ function handleMobileBack() {
 
     <div class="topbar-right">
       <!-- 跨页常驻活动计时控制条（仅在运行或暂停时显示） -->
-      <div v-if="store.isTimerActive.value" class="live-timer-pill" role="group" aria-label="顶栏计时">
+      <div v-if="store.isTimerActive.value && store.activePage.value !== 'home'" class="live-timer-pill" role="group" aria-label="顶栏计时">
         <button type="button" class="timer-jump" title="查看计时" @click="store.openTimer()">
           <i class="timer-pulse" :class="{ paused: !store.activeTimer.value.running }" />
           <span class="tnum timer-digits">{{ liveTimerText }}</span>
@@ -159,6 +161,10 @@ function handleMobileBack() {
           </button>
 
         <div v-if="createMenuOpen" class="zh-card create-menu" role="menu">
+          <button type="button" class="menu-item" role="menuitem" @click="createMenuOpen = false; capture?.showModal()">
+            <span class="menu-icon green"><ZhIcon name="inbox" :size="15" /></span>
+            <div class="menu-copy"><strong>随时速记</strong><span>文字、链接与已有附件存入收集箱</span></div>
+          </button>
           <button type="button" class="menu-item" role="menuitem" @click="quickNewReview">
             <span class="menu-icon green"><ZhIcon name="pen" :size="15" /></span>
             <div class="menu-copy">
@@ -197,9 +203,19 @@ function handleMobileBack() {
       </div>
     </div>
   </header>
+  <dialog ref="capture" class="capture-dialog zh-card" aria-label="随时速记" @keydown.esc.stop>
+    <div class="capture-head"><strong>随时速记</strong>
+      <button class="zh-icon-btn" aria-label="收起速记" @click="capture?.close()"><ZhIcon name="close"/></button>
+    </div>
+    <QuickCapture @saved="capture?.close()"/>
+  </dialog>
 </template>
 
 <style scoped>
+.capture-dialog { margin:auto; width:min(440px,94vw); color:var(--zh-ink); padding:20px; }
+.capture-dialog:not([open]) { display:none; }
+.capture-dialog::backdrop { background:rgba(15,30,19,.32); }
+.capture-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
 .zh-topbar {
   position: sticky;
   top: 0;

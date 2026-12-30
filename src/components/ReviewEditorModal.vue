@@ -364,9 +364,14 @@ function addTimeSummary() {
     return (item?.title ?? row.title) + ' · ' + duration(row.seconds) + (goal ? ' / 目标 ' + goal + '分钟' : '') +
       ' · ' + Math.round(100 * row.seconds / data.total) + '%' + status
   })
+  const [from, to] = periodRange(period.value, date.value)
+  const notes = store.focusSessions.value.filter(log => log.todoId && !log.conflictPending &&
+    log.date >= from && log.date <= to && (log.outcome || log.nextStep))
+    .map(log => [log.date + ' · ' + log.taskText, log.outcome && '成果 · ' + log.outcome,
+      log.nextStep && '下一步 · ' + log.nextStep].filter(Boolean).join('\n'))
   sections.value.push({
     id: 'sec-' + Date.now(), heading: '计划执行情况',
-    content: ['累计投入 ' + duration(data.total) + '，共 ' + data.count + ' 次计时', ...rows].join('\n\n'),
+    content: ['累计投入 ' + duration(data.total) + '，共 ' + data.count + ' 次计时', ...rows, ...notes].join('\n\n'),
     subitems: []
   })
 }
@@ -675,7 +680,7 @@ function handleKeydown(e: KeyboardEvent) {
           <!-- 分节正文（支持保留并编辑结构化子章节） -->
           <div class="sections-editor">
             <button v-if="timeSummary.total" type="button" class="draft-btn" @click="addTimeSummary">
-              ＋ 插入计划用时 · {{ duration(timeSummary.total) }}
+              ＋ 插入计划用时与成果 · {{ duration(timeSummary.total) }}
             </button>
             <div class="sections-head">
               <span class="field-label">正文章节（自动生成阅读页目录 TOC）</span>

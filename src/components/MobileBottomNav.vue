@@ -2,19 +2,19 @@
 import { computed, ref, watch } from 'vue'
 import ZhIcon, { type ZhIconName } from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import QuickCapture from './QuickCapture.vue'
 import { triggerHaptic } from '../services/native/mobileBridge'
 import type { NavPage } from '../types'
 
 const store = useZhijiStore()
-const quickSheetOpen = ref(false)
-const quickNoteTitle = ref('')
+const quickSheetOpen = store.quickSheetOpen
 const quickTaskText = ref('')
 
 const tabs: { id: NavPage; label: string; icon: ZhIconName }[] = [
-  { id: 'home', label: '首页', icon: 'home' },
+  { id: 'home', label: '今天', icon: 'home' },
+  { id: 'focus', label: '计划', icon: 'check-square' },
   { id: 'knowledge', label: '知识库', icon: 'book' },
-  { id: 'focus', label: '待办', icon: 'check-square' },
-  { id: 'reviews', label: '复盘', icon: 'library' },
+  { id: 'reviews', label: '复盘', icon: 'history' },
   { id: 'mine', label: '我的', icon: 'user' }
 ]
 
@@ -25,10 +25,10 @@ const isMineActive = computed(() =>
 )
 
 const showFab = computed(
-  () => !quickSheetOpen.value && ['home', 'knowledge', 'reviews'].includes(store.activePage.value)
+  () => !quickSheetOpen.value && !store.currentProject.value && store.activePage.value === 'knowledge'
 )
 
-// 详情页与全屏编辑器自带底部大拇指操作栏，隐藏主底栏坞以避免双层叠压（符合 iOS 原生 HIG）
+// 详情和全屏编辑器自带操作栏，隐藏主导航以免叠压。
 const hideBottomDock = computed(() =>
   ['note-detail', 'detail', 'review-editor'].includes(store.activePage.value)
 )
@@ -49,6 +49,7 @@ function isTabActive(id: NavPage) {
 
 function handleTabClick(id: NavPage) {
   quickSheetOpen.value = false
+  if (id === 'knowledge' && store.activePage.value === id && store.currentProject.value) return store.closeProject()
   if (store.activePage.value === id) return
   store.navigateTo(id)
 }
@@ -57,21 +58,6 @@ function openQuickSheet() {
   quickSheetOpen.value = true
 }
 
-function submitQuickNote() {
-  const text = quickNoteTitle.value.trim()
-  if (!text) return
-  store.saveKnowledgeNote({
-    title: text.slice(0, 48),
-    body: text,
-    category: '收集箱',
-    tags: ['移动速记'],
-    archiveDate: store.todayStr.value
-  })
-  quickNoteTitle.value = ''
-  quickSheetOpen.value = false
-  void triggerHaptic('success')
-  store.showToast('已速记至知识库收集箱', 'success')
-}
 
 function submitQuickTask() {
   const text = quickTaskText.value.trim()
@@ -98,9 +84,8 @@ function openNewReview() {
 </script>
 
 <template>
-  <!-- 仅在移动端视口（<= 768px）显示底部 5 Tab 导航与单手悬浮速记按钮 -->
+  <!-- 移动端五项主导航和知识库速记 -->
   <div class="mobile-nav-root">
-    <!-- 单手悬浮速记按钮（仅在核心工作页显示，不遮挡「我的」与设置页） -->
     <button
       v-if="showFab"
       type="button"
@@ -113,7 +98,7 @@ function openNewReview() {
 
     <!-- 单手速记上拉抽屉 -->
     <Transition name="sheet-slide">
-      <div v-if="quickSheetOpen" class="mobile-sheet-backdrop" @click.self="quickSheetOpen = false">
+      <div v-show="quickSheetOpen" class="mobile-sheet-backdrop" @click.self="quickSheetOpen = false" @keydown.esc.stop="quickSheetOpen = false">
         <div class="mobile-sheet-card">
           <div class="sheet-handle" />
           <div class="sheet-head">
@@ -122,16 +107,7 @@ function openNewReview() {
               <ZhIcon name="close" :size="16" />
             </button>
           </div>
-          <div class="quick-row">
-            <input
-              v-model="quickNoteTitle"
-              type="text"
-              class="zh-input quick-input"
-              placeholder="记一条闪念进收集箱..."
-              @keydown.enter="submitQuickNote"
-            />
-            <button type="button" class="zh-btn-primary quick-go" @click="submitQuickNote">存入</button>
-          </div>
+          <QuickCapture @saved="quickSheetOpen = false"/>
           <div class="quick-row">
             <input
               v-model="quickTaskText"
@@ -158,6 +134,7 @@ function openNewReview() {
         type="button"
         class="mobile-tab-btn"
         :class="{ active: isTabActive(tab.id) }"
+        :aria-current="isTabActive(tab.id) ? 'page' : undefined"
         @click="handleTabClick(tab.id)"
       >
         <ZhIcon :name="tab.icon" :size="20" />
@@ -177,23 +154,19 @@ function openNewReview() {
     display: block;
   }
 
-  /* iOS 26 悬浮 Liquid Glass 液态玻璃底栏坞（外 32px - 内边距 4px = 内胶囊 28px，严格同心） */
+  /* 底栏覆盖手势安全区，滚动时不透出正文。 */
   .mobile-bottom-bar {
     position: fixed;
-    left: var(--m-sp-16, 16px);
-    right: var(--m-sp-16, 16px);
-    bottom: calc(var(--m-sp-12, 12px) + env(safe-area-inset-bottom, 0px));
+    inset: auto 0 0;
     z-index: 25;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--m-sp-4, 4px);
-    padding: var(--m-sp-4, 4px);
-    border-radius: var(--m-r-32, 32px);
-    background: var(--ios-glass-surface, rgba(252, 254, 252, 0.74));
-    border: 0.5px solid var(--ios-glass-edge, rgba(20, 40, 28, 0.09));
-    box-shadow: var(--ios-glass-shadow, 0 8px 24px -6px rgba(15, 32, 21, 0.14)),
-      inset 0 1px 0 var(--ios-glass-rim, rgba(255, 255, 255, 0.85));
-    transform: translateZ(0);
+    padding: 6px max(8px, env(safe-area-inset-right, 0px))
+      calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    background: var(--zh-panel);
+    border-top: 1px solid var(--zh-border);
+    box-shadow: 0 -3px 16px rgba(24, 56, 35, 0.035);
   }
 
   .mobile-tab-btn {
@@ -206,10 +179,10 @@ function openNewReview() {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    font-size: 10.5px;
+    font-size: 12px;
     font-weight: 500;
     letter-spacing: 0.01em;
-    border-radius: calc(var(--m-r-32, 32px) - var(--m-sp-4, 4px));
+    border-radius: 16px;
     transition: none;
   }
 
@@ -218,8 +191,8 @@ function openNewReview() {
   }
 
   .mobile-tab-btn.active {
-    color: var(--zh-accent);
-    background: var(--ios-active-pill, rgba(47, 125, 77, 0.13));
+    color: var(--zh-accent-deep);
+    background: var(--zh-accent-soft);
     font-weight: 650;
   }
 
@@ -227,7 +200,7 @@ function openNewReview() {
     transform: scale(1.06);
   }
 
-  /* 配套悬浮 + 速记球（48px 纯主色无多余渐变发光，距底栏严格 16px） */
+  /* 知识库速记 */
   .mobile-fab {
     position: fixed;
     right: var(--m-sp-16, 16px);
@@ -238,7 +211,7 @@ function openNewReview() {
     border-radius: var(--m-r-pill, 999px);
     border: none;
     background: var(--zh-accent);
-    color: #fff;
+    color: var(--zh-on-accent);
     display: grid;
     place-items: center;
     box-shadow: 0 4px 14px -2px rgba(31, 92, 55, 0.34);
@@ -260,6 +233,9 @@ function openNewReview() {
 
   /* 外圆角 28px + 内边距 16px → 内部输入/按钮 12px 严格同心 */
   .mobile-sheet-card {
+    max-height:90dvh;
+    overflow:auto;
+    touch-action:pan-y;
     width: 100%;
     padding: var(--m-sp-12, 12px) var(--m-sp-16, 16px) calc(80px + env(safe-area-inset-bottom, 0px));
     border-radius: var(--m-r-28, 28px) var(--m-r-28, 28px) 0 0;

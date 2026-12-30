@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ZhIcon from './ZhIcon.vue'
+import ZhMonthGrid from './ZhMonthGrid.vue'
 import { buildSixWeekMonthGrid, getLocalTodayStr, parseLocalDate } from '../utils/date'
 
 const props = withDefaults(
@@ -28,6 +29,7 @@ const emit = defineEmits<{
 }>()
 
 const open = ref(false)
+const pickingMonth = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
 const todayStr = getLocalTodayStr()
 
@@ -51,7 +53,14 @@ const cells = computed(() => buildSixWeekMonthGrid(viewYear.value, viewMonth.val
 
 const displayValue = computed(() => (props.modelValue ? props.modelValue.replace(/-/g, '/') : props.placeholder))
 
+function changeMonth(year:number, month:number) {
+  viewYear.value = year
+  viewMonth.value = month
+  pickingMonth.value = false
+}
+
 function toggle() {
+  pickingMonth.value = false
   if (!open.value) {
     const base = parseLocalDate(props.modelValue || todayStr)
     viewYear.value = base.getFullYear()
@@ -130,6 +139,9 @@ onBeforeUnmount(() => {
 
     <Transition name="zh-pop">
       <div v-if="open" class="zh-dp-popover" :class="`align-${align}`" role="dialog" aria-label="日期选择日历">
+        <ZhMonthGrid v-if="pickingMonth" :year="viewYear" :month="viewMonth"
+          @select="changeMonth" @close="pickingMonth = false"/>
+        <template v-else>
         <div class="dp-head">
           <div class="dp-nav-group">
             <button type="button" class="dp-step" title="上一年" @click="shiftYear(-1)">«</button>
@@ -137,7 +149,9 @@ onBeforeUnmount(() => {
               <ZhIcon name="chevron-left" :size="14" />
             </button>
           </div>
-          <strong class="dp-title tnum">{{ viewYear }} 年 {{ String(viewMonth).padStart(2, '0') }} 月</strong>
+          <button type="button" class="dp-title tnum" aria-label="快速选择年月" @click="pickingMonth = true">
+            {{ viewYear }}年{{ viewMonth }}月 <ZhIcon name="chevron-down" :size="12"/>
+          </button>
           <div class="dp-nav-group">
             <button type="button" class="dp-step" title="下个月" @click="shiftMonth(1)">
               <ZhIcon name="chevron-right" :size="14" />
@@ -161,12 +175,15 @@ onBeforeUnmount(() => {
               'is-today': c.dateStr === todayStr,
               'is-selected': c.dateStr === modelValue
             }"
+            :aria-label="c.dateStr"
+            :aria-pressed="modelValue === c.dateStr"
             @click="selectDay(c.dateStr)"
           >
             {{ c.day }}
           </button>
         </div>
 
+        </template>
         <div class="dp-foot">
           <button v-if="clearable" type="button" class="dp-foot-btn" @click="clearDate">清除</button>
           <span v-else />
@@ -294,6 +311,13 @@ onBeforeUnmount(() => {
 }
 
 .dp-title {
+  background:transparent;
+  border:0;
+  display:flex;
+  align-items:center;
+  gap:3px;
+  padding:0;
+  min-height:36px;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--zh-ink);
@@ -418,6 +442,8 @@ onBeforeUnmount(() => {
     z-index: 1200;
     box-shadow: 0 24px 60px rgba(10, 22, 15, 0.36), 0 0 0 100vmax rgba(15, 25, 19, 0.38);
   }
+  .zh-dp-popover { max-height:92dvh; overflow:auto; }
+  .dp-nav-group .dp-step[title$="年"] { display:none; }
   .dp-grid {
     gap: var(--m-sp-4, 4px);
   }

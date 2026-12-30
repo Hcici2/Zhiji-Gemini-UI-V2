@@ -4,6 +4,7 @@ import ZhIcon, { type ZhIconName } from '../components/ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { getSavedCloudSession } from '../services/api/zhijiApiClient'
 import type { NavPage } from '../types'
+import { duration, periodRange, summarize } from '../utils/planTime'
 
 const store = useZhijiStore()
 const cloudSession = computed(() => getSavedCloudSession())
@@ -16,10 +17,11 @@ const avatarLetter = computed(() => displayName.value.slice(0, 1))
 
 const taskDoneRate = computed(() => {
   const todayList = store.getTodoHabitsForDate(store.todayStr.value)
-  if (!todayList.length) return '100%'
+  if (!todayList.length) return '未安排'
   const done = todayList.filter(t => Boolean(t.completedDates[store.todayStr.value])).length
-  return `${Math.round((done / todayList.length) * 100)}%`
+  return `${done} / ${todayList.length}`
 })
+const savedMonth = computed(() => summarize(store.focusSessions.value, ...periodRange('月度总结',store.todayStr.value)))
 
 interface MineMenuItem {
   id: NavPage
@@ -29,12 +31,6 @@ interface MineMenuItem {
 }
 
 const dataGroup = computed<MineMenuItem[]>(() => [
-  {
-    id: 'analytics',
-    label: '成长数据',
-    icon: 'chart',
-    badge: `连续 ${store.streaks.value.current} 天`
-  },
   {
     id: 'bookmarks',
     label: '网站与工具',
@@ -84,7 +80,7 @@ function openPage(page: NavPage) {
         <div class="profile-name-row">
           <strong>{{ displayName }}</strong>
           <span class="zh-pill" :class="cloudSession ? 'zh-pill-green' : 'zh-pill-neutral'">
-            {{ cloudSession ? '云端同步中' : '本机空间' }}
+            {{ cloudSession ? '已登录' : '本机空间' }}
           </span>
         </div>
         <p class="profile-sub">
@@ -96,7 +92,7 @@ function openPage(page: NavPage) {
 
     <!-- 真实成长数据概览条 -->
     <section class="zh-card stats-strip tnum">
-      <button type="button" class="stat-cell" @click="openPage('knowledge')">
+      <button type="button" class="stat-cell" @click="store.openLibrary()">
         <strong>{{ store.knowledgeNotes.value.length }}</strong>
         <span>知识笔记</span>
       </button>
@@ -106,15 +102,20 @@ function openPage(page: NavPage) {
         <span>个人复盘</span>
       </button>
       <div class="stat-divider" />
-      <button type="button" class="stat-cell" @click="openPage('focus')">
+      <button type="button" class="stat-cell" @click="store.openPlanDay()">
         <strong>{{ taskDoneRate }}</strong>
-        <span>待办达成</span>
+        <span>今日计划</span>
       </button>
     </section>
 
+    <button class="zh-card mine-growth" @click="openPage('analytics')">
+      <ZhIcon name="chart" :size="22"/>
+      <span>成长数据<small>本月计划 {{ duration(savedMonth.total) }} · {{ savedMonth.count }} 段记录 · 连续复盘 {{ store.streaks.value.current }} 天</small></span>
+      <ZhIcon name="chevron-right"/>
+    </button>
     <!-- 分组一：成长与资料 -->
     <section class="mine-group">
-      <h2 class="group-label">成长与资料</h2>
+      <h2 class="group-label">我的资料</h2>
       <div class="zh-card list-card">
         <button
           v-for="item in dataGroup"
@@ -161,6 +162,13 @@ function openPage(page: NavPage) {
 </template>
 
 <style scoped>
+.mine-growth { display:flex; width:100%; align-items:center; text-align:left; gap:14px; padding:var(--zh-content-pad); color:var(--zh-accent-deep); }
+.mine-growth span { flex:1; font-weight:600; font-size:17px; }
+.mine-growth small { display:block; font-size:14px; font-weight:400; color:var(--zh-muted); margin-top:6px; }
+@media(min-width:960px) {
+  .page-mine.page-mine { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; align-items:start; }
+  .mine-growth { grid-column:1/-1; }
+}
 .page-mine {
   display: flex;
   flex-direction: column;
@@ -182,7 +190,7 @@ function openPage(page: NavPage) {
   height: var(--m-size-48, 48px);
   border-radius: var(--m-r-12, 12px);
   background: var(--zh-accent);
-  color: #fff;
+  color: var(--zh-on-accent);
   font-size: 20px;
   font-weight: 700;
   display: grid;
