@@ -16,11 +16,15 @@ export function recordOf(project: ProjectData, note: KnowledgeNote) {
   }
 }
 
-export function linkRecord(data: ProjectData, id: string, kind: ProjectRecordKind): ProjectData {
+export function linkRecord(data: ProjectData, id: string, kind: ProjectRecordKind, folderId?: string): ProjectData {
   return {
     ...data, noteIds: [id, ...data.noteIds],
-    records: { ...data.records, [id]: { kind, at: Date.now() } }
+    records: { ...data.records, [id]: { kind, at: Date.now(), folderId } }
   }
+}
+
+export function projectCounts(materials: number, tasks: number) {
+  return [materials && materials + ' 份资料', tasks && tasks + ' 项计划'].filter(Boolean).join(' · ')
 }
 
 export function linkPlan(data: ProjectData, id: string): ProjectData {

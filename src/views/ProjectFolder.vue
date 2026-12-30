@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import MaterialImport from '../components/MaterialImport.vue'
-import QuickCapture from '../components/QuickCapture.vue'
 import ZhIcon from '../components/ZhIcon.vue'
+import ProjectActions from '../components/ProjectActions.vue'
 import ProjectTimeline from '../components/ProjectTimeline.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
@@ -23,107 +22,32 @@ const feed = computed(() => projectFeed(scope.value, store.knowledgeNotes.value,
 const latest = computed(() => feed.value.latest)
 const step = computed(() => members.value.next)
 const planned = computed(() => store.todoHabits.value.find(t => t.id === step.value?.taskId))
-const stepText = ref('')
-const editingStep = ref(false)
-const stepError = ref('')
-const childName = ref('')
-const creatingChild = ref(false)
-const childError = ref(false)
+const hasContent = computed(() => !!(feed.value.timeline.length || members.value.folders?.length))
+const hasAside = computed(() => !!(step.value || latest.value || children.value.length))
+const view = ref<'timeline'|'materials'|'tasks'|'results'>(!feed.value.timeline.length && members.value.folders?.length ? 'materials' : 'timeline')
+const actions = ref<InstanceType<typeof ProjectActions>>()
 const timeline = ref<InstanceType<typeof ProjectTimeline>>()
 type Kind = 'noteIds' | 'todoIds'
-const picker = ref<Kind>()
-const search = ref('')
-const recording = ref(false)
-const error = ref('')
-const editing = ref('')
-const name = ref('')
 const undo = ref<{ kind: Kind; id: string; before: ProjectData }>()
-const options = computed(() => {
-  const list = picker.value === 'noteIds'
-    ? store.knowledgeNotes.value.filter(n => !n.project && !members.value.noteIds.includes(n.id))
-      .map(n => ({ id:n.id, name:title(n), info:n.category, text:n.body + ' ' + n.tags.join(' ') }))
-    : store.todoHabits.value.filter(t => !members.value.todoIds.includes(t.id))
-      .map(t => ({ id:t.id, name:t.title, info:t.startDate, text:t.note ?? '' }))
-  const q = search.value.toLowerCase().trim()
-  return list.filter(o => [o.name, o.info, o.text].join(' ').toLowerCase().includes(q))
-})
-async function focusField(id: string) {
-  await nextTick()
-  const input = document.getElementById(id)
-  input?.focus({ preventScroll:true })
-  input?.scrollIntoView({ block:'center' })
-}
-function toggle(which: Kind) {
-  picker.value = picker.value === which ? undefined : which
-  recording.value = false
-  search.value = error.value = ''
-  if (picker.value) focusField('project-search')
-}
-function change(kind: Kind, id: string, add: boolean, previous?: ProjectData) {
-  const before = members.value
-  if (!store.changeProjectMember(props.project.id, kind, id, add, previous)) {
-    error.value = '未保存，请检查存储空间和项目状态后重试。'
-    store.showToast(error.value, 'error')
-    return
-  }
-  error.value = ''
-  picker.value = undefined
-  undo.value = add ? undefined : { kind, id, before }
-  if (add) timeline.value?.reset()
-  else store.showToast('已移出，原件保留，可在项目内撤销', 'info')
-}
 async function remove(kind: Kind, id: string, label: string) {
-  if (await askConfirm({title:'从项目移出？', message:'仅解除与「' + label + '」的关联，原件和记录都会保留。', confirmText:'移出'})) {
-    change(kind, id, false)
-  }
+  if (!await askConfirm({ title:'从项目移出？', message:'仅解除与「' + label + '」的关联，原件和记录都会保留。', confirmText:'移出' })) return
+  const before = members.value
+  if (store.changeProjectMember(props.project.id, kind, id, false)) undo.value = { kind, id, before }
+  else store.showToast('移出失败，请检查可用空间或同步冲突','error')
 }
-function rename(note: KnowledgeNote) {
-  if (editing.value) return focusField('rename')
-  name.value = title(note)
-  editing.value = note.id
-  error.value = ''
-  focusField('rename')
+function restore() {
+  const item = undo.value
+  if (!item) return
+  if (store.changeProjectMember(props.project.id, item.kind, item.id, true, item.before)) undo.value = undefined
+  else store.showToast('撤销失败，请检查资料是否仍在知识库中','error')
 }
-function saveName() {
-  const note = store.knowledgeNotes.value.find(n => n.id === editing.value)
-  if (!note || !name.value.trim()) return
-  if (!store.commitNote({ ...note, title:name.value.trim() })) {
-    error.value = '名称未保存，输入已保留。请检查空间和笔记冲突后重试。'
-    return
-  }
-  error.value = editing.value = ''
-}
-async function cancelRename() {
-  const note = store.knowledgeNotes.value.find(n => n.id === editing.value)
-  if (note && title(note) !== name.value && !await askConfirm({
-    title:'放弃修改名称？', message:'原来的名称将保持不变。', confirmText:'放弃'
-  })) return
-  error.value = editing.value = ''
-}
-function createChild() {
-  if (!childName.value.trim()) return
-  const saved = store.createProject(childName.value, props.project.id)
-  if (!saved) { childError.value = true; return }
-  store.openKnowledge(saved.id)
-}
-function editStep() {
-  stepText.value = step.value?.text ?? ''
-  editingStep.value = true
-  stepError.value = ''
-  focusField('project-step')
-}
-function saveStep() {
-  if (!store.setProjectStep(props.project.id, stepText.value)) {
-    stepError.value = '保存失败，输入已保留。请检查存储空间。'
-    return
-  }
-  stepError.value = ''
-  editingStep.value = false
+async function showSaved(view: 'timeline' | 'materials' | 'tasks', folderId?: string) {
+  await nextTick()
+  timeline.value?.reset(view, folderId)
 }
 function schedule(tomorrow: boolean) {
-  const saved = store.scheduleProjectStep(props.project.id, tomorrow)
-  stepError.value = saved ? '' : '安排失败，下一步已保留。请检查空间后重试。'
-  if (saved) timeline.value?.reset()
+  if (store.scheduleProjectStep(props.project.id, tomorrow)) showSaved('timeline')
+  else store.showToast('安排失败，下一步已保留。请检查空间后重试。','error')
 }
 function openTask(task: TodoHabitItem) {
   store.openPlanDay(store.isTodoHabitScheduledOnDate(task,store.todayStr.value) ? store.todayStr.value : task.startDate, task.id)
@@ -142,73 +66,37 @@ function setResult(id: string, selected: boolean) {
 
 <template>
   <div class="folder-page">
-    <header class="row">
+    <header class="row trail">
       <button class="link back" @click="store.closeProject()"><ZhIcon name="chevron-left"/><span>{{ parent ? title(parent) : '知识库' }}</span></button>
       <button class="link" @click="store.openNoteDetail(project.id,false)"><ZhIcon name="file-text" :size="16"/>项目笔记</button>
+      <button class="link more" aria-label="项目更多" title="项目更多" @click="actions?.open('more')"><ZhIcon name="more" :size="22"/></button>
     </header>
-    <section class="zh-card summary">
-      <div class="row">
-        <div class="name"><ZhIcon name="folder" :size="24"/><h1>{{ title(project) }}</h1></div>
-        <button class="zh-icon-btn" aria-label="修改项目名称" :disabled="!!editing" @click="rename(project)"><ZhIcon name="pen"/></button>
-      </div>
-      <p v-if="project.body">{{ project.excerpt }}</p>
-      <div class="stats">
-          <span>{{ feed.materials.length }} 份资料</span><span v-if="feed.files">{{ feed.files }} 个附件</span><span>{{ feed.tasks.length }} 项计划</span>
-        <span>{{ feed.results.length }} 份成果</span><span v-if="feed.total">已投入 {{ duration(feed.total) }}</span>
-        <label v-if="children.length"><input type="checkbox" v-model="includeChildren"/>含子项目</label>
-      </div>
+    <section class="summary">
+      <div class="name"><ZhIcon name="folder" :size="24"/><h1>{{ title(project) }}</h1></div>
       <div class="tools">
-        <button class="zh-btn-primary" @click="recording = !recording; picker = undefined"><ZhIcon name="pen"/>{{ recording ? '收起记录' : '记进展' }}</button>
-        <button class="zh-btn-soft" :aria-pressed="picker === 'noteIds'" @click="toggle('noteIds')">关联资料</button>
-        <button class="zh-btn-soft" :aria-pressed="picker === 'todoIds'" @click="toggle('todoIds')">关联计划</button>
+        <button v-if="view !== 'materials' && (hasContent || hasAside)" class="zh-btn-soft attach" @click="actions?.open('noteIds')"><ZhIcon name="paperclip" :size="17"/>关联资料</button>
+        <button class="zh-btn-primary" @click="actions?.open('capture')"><ZhIcon name="pen" :size="17"/>记一笔</button>
       </div>
-      <QuickCapture v-show="recording" :project-id="project.id" @saved="recording = false; timeline?.reset()"/>
-      <div v-if="picker" class="picker">
-        <MaterialImport v-if="picker === 'noteIds'" :project-id="project.id" links @saved="timeline?.reset()"/>
-        <div class="row">
-          <input id="project-search" class="zh-input" v-model="search" type="search" :placeholder="picker === 'noteIds' ? '搜索知识库…' : '搜索待办或打卡…'" aria-label="搜索可关联内容"/>
-          <button class="zh-icon-btn" aria-label="关闭关联" @click="picker = undefined"><ZhIcon name="close"/></button>
-        </div>
-        <div class="results">
-          <button v-for="item in options" :key="item.id" class="item" @click="change(picker!,item.id,true)">
-            <span>{{ item.name }}<small>{{ item.info }}</small></span><ZhIcon name="plus"/>
-          </button>
-          <p v-if="!options.length">没有可关联的{{ picker === 'noteIds' ? '资料' : '计划' }}，{{ picker === 'noteIds' ? '也可以直接导入文件或存链接。' : '可在计划页里新建。' }}</p>
-        </div>
-      </div>
-      <form v-if="editing" class="rename" @submit.prevent="saveName" @keydown.esc.stop="cancelRename">
-        <label for="rename">{{ editing === project.id ? '修改项目名称' : '修改名称会同步更新知识库原件' }}</label>
-        <input id="rename" class="zh-input" v-model="name" maxlength="100" required/>
-        <div class="tools"><button class="zh-btn-soft" type="button" @click="cancelRename">取消</button>
-          <button class="zh-btn-primary" :disabled="!name.trim()">{{ error ? '重试' : '保存名称' }}</button></div>
-      </form>
-      <div v-if="undo" class="row" role="status">已从项目移出，原件保留
-        <button class="zh-btn-soft" @click="change(undo.kind,undo.id,true,undo.before)"><ZhIcon name="undo"/>撤销</button>
-      </div>
-      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="project.body.trim()">{{ project.excerpt }}</p>
+      <div v-if="feed.total" class="stats"><span><ZhIcon name="timer" :size="15"/>已投入 {{ duration(feed.total) }}</span></div>
     </section>
-    <div class="columns">
-      <aside>
-        <section class="zh-card resume">
+
+    <div v-if="undo" class="row undo" role="status">已从项目移出，原件保留
+      <button class="link" @click="restore"><ZhIcon name="undo"/>撤销</button>
+    </div>
+    <div class="columns" :class="{ split:hasAside && hasContent }">
+      <aside v-if="hasAside" :class="{ duplicate:!children.length && !step && latest === feed.timeline[0] }">
+        <section v-if="latest || step" class="zh-card resume" :class="{ repeated:latest === feed.timeline[0] }">
           <div class="row">
             <h2>接着做</h2>
-            <button class="link" v-if="!editingStep" @click="editStep"><ZhIcon name="pen" :size="16"/>{{ step ? '修改下一步' : '写下一步' }}</button>
+            <button class="link" @click="actions?.open('step')"><ZhIcon name="pen" :size="15"/>{{ step ? '修改下一步' : '写下一步' }}</button>
           </div>
           <button v-if="latest" class="previous" @click="openEntry(latest)">
             <small>上次{{ latest.kind === '用时' ? '记录' : latest.kind }}{{ latest.sources[0].id !== project.id ? ' · ' + title(latest.sources[0]) : '' }}</small>
-            <span>{{ 'note' in latest ? title(latest.note) : latest.kind === '用时' ? latest.log.outcome || latest.log.taskText : latest.task.title }}</span>
+            <span>{{ 'note' in latest ? title(latest.note) : latest.kind === '用时' ? latest.log.outcome || latest.log.nextStep : latest.task.title }}</span>
           </button>
-          <p v-else-if="!step && !editingStep">从一句想法开始，或写下接下来要做的事。</p>
-          <form v-if="editingStep" class="step-form" @submit.prevent="saveStep" @keydown.esc.stop="editingStep = false">
-            <input id="project-step" class="zh-input" v-model="stepText" aria-label="下一步" maxlength="80" placeholder="下一步想做什么？"/>
-            <small v-if="planned">修改或清空不会更改原计划。</small>
-            <div class="tools">
-              <button type="button" class="zh-btn-soft" @click="editingStep = false">取消</button>
-              <button class="zh-btn-primary" :disabled="!stepText.trim() && !step">{{ stepText.trim() ? '保存' : '清空' }}</button>
-            </div>
-          </form>
-          <div v-else-if="step" class="next">
-            <small>下一步</small><strong>{{ step.text }}</strong>
+          <div v-if="step" class="next">
+            <strong>{{ step.text }}</strong>
             <button v-if="planned" class="link" @click="openTask(planned)">
               {{ planned.completedDates[planned.startDate] ? '已完成' : planned.startDate }} · 查看计划 <ZhIcon name="chevron-right"/>
             </button>
@@ -217,91 +105,95 @@ function setResult(id: string, selected: boolean) {
               <button class="zh-btn-soft" @click="schedule(true)">安排明天</button>
             </div>
           </div>
-          <p v-if="stepError" role="alert">{{ stepError }}</p>
         </section>
-        <section v-if="!parent" class="zh-card directory">
-          <div class="row"><h2>子项目<span v-if="children.length"> · {{ children.length }}</span></h2>
-            <button v-if="!members.parentId" class="link" @click="creatingChild = true; focusField('new-child')"><ZhIcon name="plus"/>新建子项目</button>
-            <span v-else>上级项目暂不可用</span>
+        <section v-if="children.length" class="directory">
+          <div class="row"><h2>子项目</h2>
+            <button class="link" @click="actions?.open('child')"><ZhIcon name="plus" :size="16"/>新建子项目</button>
           </div>
-          <form v-if="creatingChild" @submit.prevent="createChild" class="child-form" @keydown.esc.stop="creatingChild = false">
-            <input id="new-child" v-model="childName" class="zh-input" aria-label="子项目名称" maxlength="80" placeholder="子项目名称"/>
-            <div class="tools"><button type="button" class="zh-btn-soft" @click="creatingChild = false">取消</button>
-              <button class="zh-btn-primary" :disabled="!childName.trim()">创建</button></div>
-            <p v-if="childError" role="alert">无法保存，请检查可用空间。</p>
-          </form>
-          <button v-for="child in children" :key="child.id" class="item child" @click="store.openKnowledge(child.id)">
-            <ZhIcon name="folder"/><span>{{ title(child) }}</span><ZhIcon name="chevron-right" :size="16"/>
-          </button>
+          <div class="children">
+            <button class="link scope" :aria-pressed="includeChildren" @click="includeChildren = !includeChildren">
+              <ZhIcon :name="includeChildren ? 'check-square' : 'folder'" :size="15"/>{{ includeChildren ? '含子项目' : '仅本项目' }}
+            </button>
+            <button v-for="child in children" :key="child.id" class="item" @click="store.openKnowledge(child.id)">
+              <ZhIcon name="folder" :size="17"/><span>{{ title(child) }}</span><ZhIcon name="chevron-right" :size="15"/>
+            </button>
+          </div>
         </section>
       </aside>
-      <ProjectTimeline ref="timeline" :feed="feed" :project="project"
-        @open="openEntry" @rename="rename" @remove="remove" @result="setResult"/>
+      <ProjectTimeline v-if="hasContent" v-model:view="view" ref="timeline" :feed="feed" :project="project"
+        @open="openEntry" @rename="actions?.rename($event)" @remove="remove" @result="setResult"
+        @folder="actions?.editFolder($event)" @move="actions?.move($event)" @attach="actions?.attach($event)" @plan="actions?.open('todoIds')"/>
+      <div v-else-if="!hasAside" class="start">
+        <p>写下第一个想法，或添加已有资料。</p>
+        <div class="tools">
+          <button class="link" @click="actions?.open('noteIds')"><ZhIcon name="paperclip" :size="17"/>添加资料</button>
+          <button class="link" @click="actions?.open('step')"><ZhIcon name="arrow-right" :size="17"/>写下一步</button>
+        </div>
+      </div>
     </div>
+    <ProjectActions ref="actions" :project="project" :destination="timeline?.folder" @saved="showSaved" />
   </div>
 </template>
 
 <style scoped>
-.folder-page,.summary,.rename,.picker,aside,.step-form,.child-form { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; overflow-wrap:anywhere; }
-.folder-page { gap:16px; }
-.folder-page section { min-width:0; padding:20px; }
-.summary { background:linear-gradient(115deg,var(--zh-panel) 60%,color-mix(in srgb,var(--zh-accent-soft) 55%,var(--zh-panel))); }
-.row,.name,.tools,.stats,.item,.link,.stats label { display:flex; align-items:center; gap:8px; }
+.folder-page { margin:auto; max-width:1120px; padding:0 0 36px; min-width:0; overflow-wrap:anywhere; }
+.row,.name,.tools,.stats,.item,.link,.stats span { display:flex; align-items:center; gap:8px; }
 .row { justify-content:space-between; }
-.stats,.tools { flex-wrap:wrap; }
-.stats { font-size:14px; color:var(--zh-muted); gap:5px 16px; }
-.stats label { margin-left:auto; color:var(--zh-accent-deep); cursor:pointer; min-height:32px; }
-.stats input { accent-color:var(--zh-accent-deep); width:17px; height:17px; }
+.trail { margin-top:-6px; gap:14px; }
 .link,.previous,.item { text-align:left; color:var(--zh-accent-deep); border:0; background:none; font-size:14px; font-weight:550; padding:0; min-height:36px; }
 .link { flex:none; gap:4px; }
-.link.back { flex:0 1 auto; min-width:0; }
-.back span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.back { flex:0 1 auto; min-width:0; margin-right:auto; }
+.back span,.item span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.more { justify-content:center; width:36px; border-radius:50%; }
+.more:hover { background:var(--zh-accent-soft); }
+.summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 16px; margin:12px 0 20px; align-items:center; }
+.summary p,.stats { grid-column:1/-1; }
+.stats { font-size:13px; color:var(--zh-muted); gap:12px; flex-wrap:wrap; }
+.scope { font-size:13px; }
 .name { color:var(--zh-accent-deep); gap:10px; }
-.name svg,.zh-icon-btn,button svg { flex:none; }
-h1 { font-size:23px; color:var(--zh-ink); line-height:1.35; }
+.name svg,button svg { flex:none; }
+h1 { font-size:25px; color:var(--zh-ink); line-height:1.4; margin:0; }
 h2 { font-size:17px; margin:0; }
-.columns { display:grid; grid-template-columns:minmax(0,1.75fr) minmax(292px,1fr); gap:18px; align-items:start; }
-aside { grid-column:2; grid-row:1; gap:16px; }
+.columns,aside { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
+aside section { min-width:0; padding:12px 20px 16px; }
+.undo { font-size:14px; margin-bottom:12px; }
 p,small { color:var(--zh-muted); font-size:14px; display:block; line-height:1.6; font-weight:400; }
 .previous,.next { margin-top:10px; font-size:15px; color:var(--zh-ink); line-height:1.55; width:100%; }
-.previous span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-.next,.step-form { margin-top:12px; padding-top:12px; border-top:1px solid var(--zh-divider); }
-.next .tools,.child-form,.resume p { margin-top:10px; }
-.item { border-top:1px solid var(--zh-divider); padding:12px 0; width:100%; color:var(--zh-ink); min-height:44px; }
+.previous span,.summary p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.previous+.next { padding-top:12px; border-top:1px solid var(--zh-divider); }
+.next .tools { margin-top:12px; flex-wrap:wrap; }
+.item { border-top:1px solid var(--zh-divider); width:100%; color:var(--zh-ink); min-height:46px; }
 .item span { flex:1; min-width:0; }
-.item:first-of-type { margin-top:8px; }
-.results { overflow:auto; max-height:min(32dvh,300px); overscroll-behavior:contain; }
-.item:hover,.link:hover,.previous:hover { color:var(--zh-accent-deep); text-decoration:underline; text-underline-offset:4px; }
-.zh-input { min-width:0; width:100%; }
-[role=alert] { color:var(--zh-danger); }
+.item svg:first-child { color:var(--zh-accent-deep); }
+.item:hover,.link:hover,.previous:hover { color:var(--zh-accent-deep); }
+.start { text-align:center; padding:12vh 0; }
+.start .tools { justify-content:center; gap:24px; margin-top:12px; }
 @media(min-width:1001px) {
- .summary { grid-template-columns:minmax(0,1fr) auto; gap:8px 20px; }
- .summary > * { grid-column:1/-1; }
- .summary > .row:first-child { grid-column:1; justify-content:flex-start; }
- .summary > .stats { grid-column:1; gap:4px 12px; }
- .summary > .stats label { margin-left:0; }
- .summary > .tools { grid-column:2; grid-row:1/3; align-self:center; }
- .summary > p:first-of-type:not([role=alert]) { grid-column:1; }
+ .columns.split { grid-template-columns:minmax(0,1.95fr) minmax(284px,1fr); gap:20px; }
+ .split aside { grid-column:2; grid-row:1; position:sticky; top:calc(var(--zh-topbar-height) + 18px); max-height:calc(100dvh - var(--zh-topbar-height) - 30px); overflow:auto; }
+ .directory { background:var(--zh-panel); border:1px solid var(--zh-border); border-radius:var(--zh-radius-lg); box-shadow:var(--zh-shadow-card); }
 }
 @media(max-width:1000px) {
- .columns { grid-template-columns:minmax(0,1fr); gap:12px; }
- aside { grid-column:1; grid-row:auto; gap:12px; }
+ .columns,aside { gap:12px; }
+ .resume.repeated .previous,.resume.repeated:not(:has(.next)) { display:none; }
+ .repeated .previous+.next { margin:0; border:0; padding:0; }
+ .directory { padding:0; background:none; border:none; box-shadow:none; }
+ .directory .row { display:none; }
+ .children { display:flex; overflow:auto; gap:8px; align-items:center; }
+ .scope { min-height:44px; padding-right:6px; }
+ .item { background:var(--zh-panel); padding:0 12px; width:auto; max-width:85%; flex:none; border:none; border-radius:22px; font-size:14px; }
+ aside.duplicate { display:none; }
 }
 @media(max-width:768px) {
- .folder-page { gap:12px; }
- .folder-page section { padding:14px 16px; }
- .folder-page .directory { padding-block:8px; }
- .link,.stats label { min-height:44px; }
- .stats { gap:0 12px; font-size:13px; }
- .stats label { margin-left:auto; gap:6px; }
- .tools .zh-btn-soft,.tools .zh-btn-primary { padding-inline:12px !important; font-size:14px; }
- h1 { font-size:20px; }
- .summary { gap:8px; }
- .previous,.resume p { margin-top:0; }
- .folder-page .link:hover,.previous:hover,.item:hover { text-decoration:none; }
-}
-@media(max-width:375px) {
- .tools { gap:4px; }
- .tools .zh-btn-soft,.tools .zh-btn-primary { padding-inline:8px !important; font-size:13px; gap:4px; }
+ .trail { gap:10px; padding-top:env(safe-area-inset-top,0px); }
+ .more { width:44px; }
+ .summary { margin:8px 0 14px; gap:6px 8px; }
+ .summary .zh-btn-primary { padding-inline:13px !important; font-size:14px; }
+ .attach { display:none; }
+ .resume { padding:6px 16px 12px; }
+ .link { min-height:44px; }
+ .stats { margin-top:4px; }
+ h1 { font-size:21px; }
+ .name { gap:7px; }
 }
 </style>

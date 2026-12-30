@@ -3,10 +3,10 @@ import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { digestFile, fileSize, webLink, readOriginal } from '../services/localFiles'
 import ZhIcon from './ZhIcon.vue'
-import type { AttachmentFile } from '../types'
+import type { AttachmentFile, ProjectFolderInfo } from '../types'
 
-const props = defineProps<{ noteId?:string; projectId?:string; attachmentOnly?:boolean; links?:boolean }>()
-const emit = defineEmits<{ saved:[id:string] }>()
+const props = defineProps<{ noteId?:string; projectId?:string; folder?:ProjectFolderInfo; attachmentOnly?:boolean; links?:boolean }>()
+const emit = defineEmits<{ saved:[id:string]; finished:[] }>()
 const store = useZhijiStore()
 const selector = ref<HTMLInputElement>()
 const dialog = ref<HTMLDialogElement>()
@@ -50,17 +50,18 @@ function saveWeb() {
   const url = webLink(address.value)
   if (!url) {error.value = '请输入完整的 http 或 https 网页地址。'; return}
   const note = store.commitNote({title:name.value.trim() || new URL(url).hostname, sourceUrl:url,
-    body:memo.value.trim(), category:'收集箱', tags:[], archiveDate:store.todayStr.value},props.projectId,'资料')
+    body:memo.value.trim(), category:'收集箱', tags:[], archiveDate:store.todayStr.value},props.projectId,'资料',props.folder?.id)
   if (!note) { error.value='未保存，请检查可用空间后重试。';return }
   reset()
   emit('saved',note.id)
+  emit('finished')
   store.showToast('已保存网址和备注，未下载网页','success')
 }
 async function run(action:'check' | 'copy' | 'reuse' | 'skip' = 'check') {
   if (busy.value) return
   const current = session
   const ws = store.currentWorkspace.value
-  const target = {noteId:props.noteId, projectId:props.projectId, attachmentOnly:props.attachmentOnly}
+  const target = {noteId:props.noteId, projectId:props.projectId, folderId:props.folder?.id, attachmentOnly:props.attachmentOnly}
   busy.value = true
   error.value = ''
   try {
@@ -90,7 +91,10 @@ async function run(action:'check' | 'copy' | 'reuse' | 'skip' = 'check') {
       queue.value = queue.value.slice(1)
       action = 'check'
     }
-    if (saved.value) store.showToast('已保存 ' + saved.value + ' 份资料 · 仅本机','success')
+    if (saved.value) {
+      store.showToast('已保存 ' + saved.value + ' 份资料 · 仅本机','success')
+      emit('finished')
+    }
     reset()
   } catch (e) {
     if (current === session) error.value = e instanceof DOMException ? '文件读取或写入失败，请检查权限和可用空间。' :
@@ -126,6 +130,7 @@ defineExpose({ show, choose: () => selector.value?.click() })
           </div>
           <template v-if="found">
             <p>与「{{ found.fileName }}」的内容相同。使用已有文件可节省空间。</p>
+            <p v-if="folder">使用已有文件会将本项目里的这份资料移到「{{ folder.name }}」。</p>
             <div class="choices">
               <button class="zh-btn-primary reuse" :disabled="busy" @click="run('reuse')">使用已有文件</button>
               <button class="zh-btn-soft" :disabled="busy" @click="run('copy')">另存一份</button>

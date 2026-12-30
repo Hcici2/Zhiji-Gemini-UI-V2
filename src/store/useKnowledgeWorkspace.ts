@@ -352,19 +352,20 @@ function saveKnowledgeNote(input: NoteInput): KnowledgeNote {
 }
 
 // 快速记录和项目操作先确认写入本机。失败时回滚本次改动，表单保留输入供重试。
-function commitNote(input: NoteInput, parentId?: string, kind: ProjectRecordKind = '进展'): KnowledgeNote | null {
+function commitNote(input: NoteInput, parentId?: string, kind: ProjectRecordKind = '进展', folderId?: string): KnowledgeNote | null {
   const notes = knowledgeNotes.value
   const original = input.id && notes.find(n => n.id === input.id)
   const parent = parentId && notes.find(n => n.id === parentId)
   if (input.id && (!original || original.conflict)) return null
   if (parentId && (!parent || !parent.project || parent.conflict || input.project || (original && original.project))) return null
+  if (folderId && (!parent || !parent.project?.folders?.some(folder => folder.id === folderId))) return null
   const before = notes.slice()
   const categories = knowledgeCategories.value.slice()
   const selected = selectedNoteId.value
   const pending = accountSync.value.pendingChangesCount
   const saved = saveKnowledgeNote(input)
   if (parent && parent.project && !parent.project.noteIds.includes(saved.id)) {
-    saveKnowledgeNote({ ...parent, project: linkRecord(parent.project, saved.id, kind) })
+    saveKnowledgeNote({ ...parent, project: linkRecord(parent.project, saved.id, kind, folderId) })
   }
   if (persistKnowledgeSpace()) return saved
   knowledgeNotes.value = before
@@ -417,20 +418,70 @@ function setProjectStep(projectId: string, text: string) {
   return !!commitNote({ ...parent, project: { ...parent.project, next } })
 }
 
-function changeProjectMember(projectId: string, kind: 'noteIds' | 'todoIds', id: string, add: boolean, undo?: ProjectData) {
+function saveProjectFolder(projectId: string, name: string, folderId?: string, moveId?: string) {
+  const owner = knowledgeNotes.value.find(n => n.id === projectId)
+  const value = name.trim()
+  if (!owner?.project || !value || value.length > 60) return null
+  const folders = owner.project.folders ?? []
+  if (folderId && !folders.some(f => f.id === folderId)) return null
+  if (folders.some(f => f.id !== folderId && f.name.toLowerCase() === value.toLowerCase())) return null
+  const folder = { id: folderId || 'folder-' + crypto.randomUUID(), name: value }
+  const updated = folderId ? folders.map(f => f.id === folderId ? folder : f) : [...folders, folder]
+  const project = { ...owner.project, folders: updated }
+  if (moveId) {
+    const note = knowledgeNotes.value.find(n => n.id === moveId && !n.project)
+    if (!note || !project.noteIds.includes(moveId)) return null
+    project.records = { ...project.records, [moveId]: { ...recordOf(project, note), folderId: folder.id } }
+  }
+  return commitNote({ ...owner, project }) ? folder : null
+}
+
+function removeProjectFolder(projectId: string, folderId: string) {
+  const owner = knowledgeNotes.value.find(n => n.id === projectId)
+  if (!owner?.project?.folders?.some(f => f.id === folderId)) return false
+  const folders = owner.project.folders.filter(f => f.id !== folderId)
+  const records = { ...owner.project.records }
+  // 也清理回收站中原件的旧引用，保留关联时间、类型和成果标记。
+  for (const [id, record] of Object.entries(records)) {
+    if (record.folderId === folderId) records[id] = { ...record, folderId: undefined }
+  }
+  return !!commitNote({ ...owner, project: { ...owner.project, folders, records } })
+}
+
+function moveProjectMaterial(projectId: string, id: string, folderId?: string) {
+  const owner = knowledgeNotes.value.find(n => n.id === projectId)
+  const note = knowledgeNotes.value.find(n => n.id === id && !n.project)
+  if (!owner?.project?.noteIds.includes(id) || owner.conflict || !note) return false
+  const data = owner.project
+  if (folderId && !data.folders?.some(f => f.id === folderId)) return false
+  const record = recordOf(data, note)
+  if (record.folderId === folderId) return true
+  const records = { ...data.records, [id]: { ...record, folderId } }
+  return !!commitNote({ ...owner, project: { ...data, records } })
+}
+
+function changeProjectMember(projectId: string, kind: 'noteIds' | 'todoIds', id: string, add: boolean, undo?: ProjectData, folderId?: string) {
   const note = knowledgeNotes.value.find(n => n.id === projectId)
   if (!note?.project || note.conflict || id === projectId) return false
   if (add && kind === 'noteIds' && !knowledgeNotes.value.some(n => n.id === id && !n.project)) return false
   const ids = note.project[kind]
+  if (folderId) {
+    if (!add || kind !== 'noteIds' || !note.project.folders?.some(f => f.id === folderId)) return false
+    if (ids.includes(id)) return moveProjectMaterial(projectId, id, folderId)
+  }
   if (ids.includes(id) === add) return true
   const data = note.project
   const next: ProjectData = add
-    ? kind === 'noteIds' ? linkRecord(data, id, '资料') : linkPlan(data, id)
+    ? kind === 'noteIds' ? linkRecord(data, id, '资料', folderId) : linkPlan(data, id)
     : { ...data, [kind]: ids.filter(key => key !== id) }
   if (kind === 'noteIds') {
     next.records = { ...next.records }
     if (!add || (undo && !undo.records?.[id])) delete next.records[id]
-    else if (undo?.records?.[id]) next.records[id] = undo.records[id]
+    else if (undo?.records?.[id]) {
+      const record = undo.records[id]
+      next.records[id] = record.folderId && !data.folders?.some(f => f.id === record.folderId)
+        ? { ...record, folderId: undefined } : record
+    }
   } else {
     next.planLinks = { ...next.planLinks }
     if (!add || (undo && !undo.planLinks?.[id])) delete next.planLinks[id]
@@ -608,6 +659,7 @@ function moveAttachmentToTrash(id: string): AttachmentFile | null {
 interface ImportTarget {
   noteId?: string
   projectId?: string
+  folderId?: string
   attachmentOnly?: boolean
 }
 
@@ -623,7 +675,7 @@ function attachMaterial(att:AttachmentFile, target:ImportTarget) {
   const saved = commitNote({
     title:att.fileName, body:'', category:'收集箱', archiveDate:getLocalTodayStr(),
     tags:[], attachmentIds:[att.id]
-  },target.projectId,'资料')
+  },target.projectId,'资料',target.folderId)
   return saved ? {fileId:att.id,noteId:saved.id} : null
 }
 
@@ -632,7 +684,7 @@ function reuseMaterial(id:string, target:ImportTarget) {
   if (!att) return null
   const existing = knowledgeNotes.value.find(n=>!n.project && n.attachmentIds.includes(id))
   if (!target.noteId && existing) {
-    if (target.projectId && !changeProjectMember(target.projectId,'noteIds',existing.id,true)) return null
+    if (target.projectId && !changeProjectMember(target.projectId,'noteIds',existing.id,true,undefined,target.folderId)) return null
     return {fileId:id,noteId:existing.id}
   }
   return attachMaterial(att,target)
@@ -966,6 +1018,9 @@ export function useKnowledgeWorkspace() {
     commitNote,
     captureNote,
     createProject,
+    saveProjectFolder,
+    removeProjectFolder,
+    moveProjectMaterial,
     setProjectResult,
     setProjectStep,
     changeProjectMember,

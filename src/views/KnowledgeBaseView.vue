@@ -8,7 +8,7 @@ import { kindLabels, fileSize } from '../services/localFiles'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import type { KnowledgeViewMode, KnowledgeNote } from '../types'
-import { isProject } from '../utils/project'
+import { isProject, projectCounts } from '../utils/project'
 import { readStorageJson, writeStorageJson } from '../services/storageService'
 
 const store = useZhijiStore()
@@ -62,9 +62,10 @@ function projectCaption(n: KnowledgeNote) {
   if (!data) return ''
   const count = index.value.children.get(n.id)?.length
   const parent = data.parentId && index.value.notes.get(data.parentId)
-  return (parent ? parent.title + ' / ' : '') + (count ? count + ' 个子项目 · 本层 ' : '') +
-    data.noteIds.filter(id => index.value.notes.has(id)).length + ' 份资料 · ' +
-    data.todoIds.filter(id => store.todoHabits.value.some(t => t.id === id)).length + ' 项计划'
+  const counts = projectCounts(data.noteIds.filter(id => index.value.notes.has(id)).length,
+    data.todoIds.filter(id => store.todoHabits.value.some(t => t.id === id)).length)
+  return [parent && parent.title, count && count + ' 个子项目', counts && (count ? '本层 ' : '') + counts]
+    .filter(Boolean).join(' · ') || n.body.trim()
 }
 const phone = window.matchMedia('(max-width:768px)')
 const mobile = ref(phone.matches)
@@ -123,7 +124,7 @@ const filtered = computed(() => {
       case 'pinned': if (!n.pinned) return false; break
       case 'conflicts': if (!n.conflict) return false
     }
-    return !q || [n.title,n.body,n.category,...n.tags,n.sourceUrl,n.project?.next?.text,
+    return !q || [n.title,n.body,n.category,...n.tags,n.sourceUrl,n.project?.next?.text,...n.project?.folders?.map(f=>f.name) ?? [],
       ...n.attachmentIds.map(id=>files.value.get(id)?.fileName),...n.marks?.map(m=>m.text) ?? [],
       ...index.value.results.get(n.id)?.map(p=>p.title) ?? []].join(' ').toLowerCase().includes(q)
   })
@@ -260,7 +261,7 @@ async function batchMoveToTrash() {
             <MaterialCover v-else :file="file(n)" :icon="icon(n)"/>
             <span class="copy">
               <strong>{{ store.getNoteDisplayTitle(n) }}</strong>
-              <span class="excerpt">{{ caption(n) }}</span>
+              <span v-if="!n.project || caption(n)" class="excerpt">{{ caption(n) }}</span>
             </span>
             <span class="aside">
               <ZhIcon v-if="n.conflict" name="alert" aria-label="存在冲突" :size="15"/>

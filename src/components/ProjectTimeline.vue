@@ -5,7 +5,7 @@ import ZhIcon, { type ZhIconName } from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { formatDateTimeShort } from '../utils/date'
 import { duration } from '../utils/planTime'
-import type { KnowledgeNote } from '../types'
+import type { KnowledgeNote, ProjectFolderInfo } from '../types'
 import type { ProjectEvent, projectFeed } from '../utils/project'
 
 const props = defineProps<{ feed: ReturnType<typeof projectFeed>; project: KnowledgeNote }>()
@@ -13,6 +13,10 @@ const emit = defineEmits<{
   open: [event: ProjectEvent]
   result: [id: string, selected: boolean]
   rename: [note: KnowledgeNote]
+  move: [note: KnowledgeNote]
+  folder: [target?: ProjectFolderInfo]
+  attach: [target?: ProjectFolderInfo]
+  plan: []
   remove: [kind: 'noteIds' | 'todoIds', id: string, label: string]
 }>()
 const store = useZhijiStore()
@@ -22,12 +26,12 @@ const icons: Record<ProjectEvent['kind'], ZhIconName> = {
   资料:'file-text', 计划:'check-square', 用时:'timer', 成果:'bookmark'
 }
 const empty = {
-  timeline:'还没有记录。写一条进展，或关联现有资料和计划。',
-  materials:'在上方关联资料，或记下进展，随时回到原文。',
-  tasks:'关联已有计划，或把下一步加入日历。',
+  timeline:'暂无记录',
+  materials:'暂无资料',
+  tasks:'暂无关联计划',
   results:'在时间线或资料中点击书签，把一份记录选为成果。'
 }
-const tab = ref<keyof typeof tabs>('timeline')
+const tab = defineModel<keyof typeof tabs>('view',{required:true})
 const query = ref('')
 const searching = ref(false)
 const input = ref<HTMLInputElement>()
@@ -35,6 +39,28 @@ const type = ref<ProjectEvent['kind']>()
 const actions = ref('')
 const limit = ref(20)
 const noteTitle = store.getNoteDisplayTitle
+const folderId = ref('')
+const folders = computed(() => props.project.project?.folders ?? [])
+const folder = computed(() => folders.value.find(f => f.id === folderId.value))
+const locations = computed(() => {
+  const byId = new Map(folders.value.map(f => [f.id,f]))
+  const location = new Map<string,ProjectFolderInfo>()
+  const counts = new Map<string,number>()
+  for (const event of props.feed.materials) {
+    if (!('note' in event) || !local(event)) continue
+    const id = props.project.project?.records?.[event.note.id]?.folderId
+    const f = id && byId.get(id)
+    if (!f) continue
+    location.set(event.note.id,f)
+    counts.set(f.id,(counts.get(f.id) ?? 0)+1)
+  }
+  return { location,counts }
+})
+const visibleFolders = computed(() => {
+  if (tab.value !== 'materials' || folder.value) return []
+  const q = query.value.trim().toLowerCase()
+  return folders.value.filter(f => f.name.toLowerCase().includes(q))
+})
 const files = computed(() => new Map(store.attachments.value.map(file => [file.id, file])))
 function preview(note: KnowledgeNote) {
   return note.attachmentIds.map(id => files.value.get(id)).find(f =>
@@ -63,6 +89,10 @@ const kinds = computed(() => [...new Set(props.feed.timeline.map(e => e.kind))])
 const entries = computed(() => {
   const text = query.value.toLowerCase().trim()
   return props.feed[tab.value].filter((event,index,items) => {
+    if (tab.value === 'materials' && 'note' in event) {
+      const location = locations.value.location.get(event.note.id)
+      if (folder.value ? location !== folder.value : !text && location) return false
+    }
     // 刚保存就选为成果时合并相邻的相同原件，按类型筛选仍能查到原记录。
     const prior = items[index - 1]
     if (tab.value === 'timeline' && !type.value && !text && prior && 'note' in prior && 'note' in event
@@ -75,18 +105,20 @@ const entries = computed(() => {
     return [title(event), event.kind, ...event.sources.map(noteTitle), ...details].join(' ').toLowerCase().includes(text)
   })
 })
-watch([tab, query, type, () => props.feed], () => { actions.value = ''; limit.value = 20 })
+watch([tab, query, type, folderId, () => props.feed], () => { actions.value = ''; limit.value = 20 })
 watch(kinds, values => { if (type.value && !values.includes(type.value)) type.value = undefined })
 function selectTab(value: keyof typeof tabs) {
   tab.value = value
   type.value = undefined
+  folderId.value = ''
 }
-function reset() {
-  selectTab('timeline')
+function reset(view: keyof typeof tabs = 'timeline', target?:string) {
+  selectTab(view)
+  folderId.value = target ?? ''
   searching.value = false
   query.value = ''
 }
-defineExpose({reset})
+defineExpose({reset,folder})
 async function toggleSearch() {
   if (searching.value) {
     type.value = undefined
@@ -102,7 +134,7 @@ async function toggleSearch() {
   <section class="zh-card events">
     <div class="tabs" aria-label="项目内容" role="group">
       <button v-for="(label,key) in tabs" :key="key" :aria-pressed="tab === key" @click="selectTab(key)">
-        {{ label }}<span v-if="key !== 'timeline'">{{ feed[key].length }}</span>
+        {{ label }}<span v-if="key !== 'timeline' && feed[key].length">{{ feed[key].length }}</span>
       </button>
       <button class="action" aria-label="搜索与筛选项目记录" :aria-expanded="searching" @click="toggleSearch">
         <ZhIcon :name="searching ? 'close' : 'search'"/>
@@ -115,7 +147,24 @@ async function toggleSearch() {
         <button v-for="k in kinds" :key="k" :aria-pressed="type === k" @click="type = k">{{ k }}</button>
       </div>
     </div>
-    <p v-if="!entries.length" class="empty">{{ query || type ? '未找到匹配的记录，试试其他关键词或筛选条件。' : empty[tab] }}</p>
+    <div v-if="tab === 'materials'" class="file-tools">
+      <button v-if="folder" class="path" aria-label="返回项目资料" @click="reset('materials')">
+        <ZhIcon name="chevron-left" :size="17"/><span>{{ folder.name }}</span>
+      </button>
+      <button v-else @click="emit('folder')"><ZhIcon name="folder" :size="16"/>新建资料夹</button>
+      <button class="add" @click="emit('attach',folder)"><ZhIcon name="plus" :size="17"/>添加资料</button>
+      <button v-if="folder" class="action" aria-label="管理资料夹" title="管理资料夹" @click="emit('folder',folder)"><ZhIcon name="more"/></button>
+    </div>
+    <div v-else-if="tab === 'tasks'" class="file-tools">
+      <button @click="emit('plan')"><ZhIcon name="plus" :size="17"/>关联计划</button>
+    </div>
+    <div v-if="visibleFolders.length" class="folders">
+      <button v-for="f in visibleFolders" :key="f.id" @click="reset('materials',f.id)">
+        <ZhIcon name="folder" :size="21"/><strong>{{ f.name }}</strong>
+        <span v-if="locations.counts.has(f.id)">{{ locations.counts.get(f.id) }}</span><ZhIcon name="chevron-right" :size="15"/>
+      </button>
+    </div>
+    <p v-if="!entries.length && !visibleFolders.length" class="empty">{{ query || type ? '未找到匹配的记录' : folder ? '资料夹为空' : empty[tab] }}</p>
     <div v-else class="list" :class="{ line:tab === 'timeline' }">
       <article v-for="e in entries.slice(0,limit)" :key="e.key" class="event">
         <span class="dot"><ZhIcon :name="icons[e.kind]" :size="16"/></span>
@@ -126,6 +175,8 @@ async function toggleSearch() {
           </div>
           <button v-for="source in e.sources.filter(n => n.id !== project.id)" :key="source.id"
             class="source" @click="store.openKnowledge(source.id)"><ZhIcon name="folder" :size="14"/>{{ noteTitle(source) }} <ZhIcon name="chevron-right" :size="13"/></button>
+          <button v-if="'note' in e && !folder && locations.location.has(e.note.id)" class="source"
+            @click="reset('materials',locations.location.get(e.note.id)?.id)"><ZhIcon name="folder" :size="14"/>{{ locations.location.get(e.note.id)?.name }} <ZhIcon name="chevron-right" :size="13"/></button>
           <button class="entry" @click="emit('open',e)">
             <MaterialCover v-if="'note' in e && preview(e.note)" :file="preview(e.note)" icon="image"/>
             <strong>{{ title(e) }}</strong>
@@ -145,6 +196,7 @@ async function toggleSearch() {
             @click="actions = actions === e.key ? '' : e.key"><ZhIcon name="more"/></button>
         </div>
         <div v-if="actions === e.key && e.kind !== '用时'" class="choices options">
+          <button v-if="'note' in e" @click="emit('move',e.note); actions=''">移动资料</button>
           <button v-if="'note' in e" :aria-label="'修改名称 ' + title(e)" @click="emit('rename',e.note); actions=''">修改名称</button>
           <button :aria-label="'从项目移出 ' + title(e)" @click="emit('remove','note' in e ? 'noteIds' : 'todoIds','note' in e ? e.note.id : e.task.id,title(e))">从项目移出</button>
         </div>
@@ -189,6 +241,18 @@ button { padding:0; color:var(--zh-muted); background:transparent; border:0; }
 .options button { background:var(--zh-field); color:var(--zh-ink); }
 .empty { color:var(--zh-muted); font-size:14px; padding:30px 8px; line-height:1.7; text-align:center; }
 .load { display:block; margin:12px auto; }
+.file-tools,.file-tools button,.folders button { display:flex; align-items:center; color:var(--zh-accent-deep); gap:5px; min-height:44px; font-size:14px; }
+.file-tools { margin-top:5px; }
+.file-tools .add { margin-left:auto; flex:none; }
+.file-tools .action { justify-content:center; }
+.path { min-width:0; font-weight:600; }
+.path span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.folders { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:8px; padding:6px 0 10px; }
+.folders button { padding:0 12px; min-height:54px; gap:9px; background:var(--zh-field); border-radius:14px; min-width:0; }
+.folders button:hover { background:var(--zh-accent-soft); }
+.folders strong { color:var(--zh-ink); flex:1; text-align:left; font-weight:550; }
+.folders span { color:var(--zh-muted); font-size:13px; }
+.folders svg,.path svg { flex:none; }
 @media(max-width:768px) {
  .events { padding:10px 14px; }
  .tabs { gap:0; justify-content:space-between; padding-bottom:8px; }

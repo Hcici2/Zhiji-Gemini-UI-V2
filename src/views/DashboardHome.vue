@@ -10,6 +10,7 @@ import { readStorageJson, writeStorageJson, safeClone } from '../services/storag
 import { getWeekStartStr, parseLocalDate, shiftDateStr } from '../utils/date'
 import { getLunarDayInfo } from '../utils/lunarCalendar'
 import { clock, duration } from '../utils/planTime'
+import { projectCounts } from '../utils/project'
 import type { KnowledgeNote } from '../types'
 
 const store = useZhijiStore()
@@ -201,7 +202,7 @@ const columns = computed(() => {
               <span v-else class="cover"><ZhIcon :name="note.project ? 'folder' : note.sourceUrl ? 'link' : 'book'" :size="23"/></span>
               <span class="copy">
                 <strong>{{ readingTitle(note) }}</strong>
-                <small v-if="note.project">项目文件夹 · {{ note.project.noteIds.length }} 份资料 · {{ note.project.todoIds.length }} 项计划</small>
+                <small v-if="note.project">{{ note.project.next ? '下一步 · ' + note.project.next.text : projectCounts(note.project.noteIds.length, note.project.todoIds.length) || '项目文件夹' }}</small>
                 <small v-else>{{ note.category }} · {{ readingSummary(note) }}</small>
                 <span v-if="!index" class="read">{{ note.project ? '继续项目' : '继续阅读' }} <ZhIcon name="arrow-right" :size="15"/></span>
               </span>

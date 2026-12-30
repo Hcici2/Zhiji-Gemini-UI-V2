@@ -75,7 +75,7 @@ function handleMobileBack() {
 </script>
 
 <template>
-  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': ['focus','home'].includes(store.activePage.value) || libraryHome }">
+  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': ['focus','home','knowledge'].includes(store.activePage.value) }">
     <div class="topbar-left">
       <!-- 桌面端折叠侧栏按钮 -->
       <button

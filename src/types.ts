@@ -228,12 +228,18 @@ export interface NoteConflictRecord {
 
 export type ProjectRecordKind = '进展' | '想法' | '问题' | '决定' | '复盘' | '资料'
 
+export interface ProjectFolderInfo {
+  id: string
+  name: string
+}
+
 export interface ProjectData {
   noteIds: string[]
   todoIds: string[]
   parentId?: string
   // 同一份原件在不同项目中可以承担不同角色。旧项目只有两个 ID 列表。
-  records?: Record<string, { kind: ProjectRecordKind; at: number; resultAt?: number }>
+  folders?: ProjectFolderInfo[]
+  records?: Record<string, { kind: ProjectRecordKind; at: number; resultAt?: number; folderId?: string }>
   planLinks?: Record<string, number>
   next?: { text: string; taskId: string }
 }
