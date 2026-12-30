@@ -531,14 +531,13 @@ function resetFilters() {
     <EmptyState
       v-if="filteredReviews.length === 0"
       icon="calendar"
-      :title="store.reviews.value.length === 0 ? '个人复盘还是空的' : '没有符合当前筛选条件的复盘'"
-      :description="store.reviews.value.length === 0 ? '写下你的第一篇每日或周度复盘，系统会自动为你串联日历与成长记录。' : '你可以逐项清除筛选条件，或直接新建一篇新复盘。'"
+      :title="store.reviews.value.length === 0 ? '还没有复盘' : '没有符合条件的复盘'"
     >
       <template #actions>
         <button v-if="store.reviews.value.length > 0" type="button" class="zh-btn-soft" @click="resetFilters">
           清除全部筛选
         </button>
-        <button type="button" class="zh-btn-primary" @click="store.openNewReviewModal({ topic: filters.topic === '全部' ? undefined : filters.topic })">
+        <button v-else type="button" class="zh-btn-primary" @click="store.openNewReviewModal()">
           <ZhIcon name="plus" :size="15" />
           <span>写新复盘</span>
         </button>

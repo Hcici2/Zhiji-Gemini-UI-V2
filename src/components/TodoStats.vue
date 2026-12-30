@@ -18,19 +18,20 @@ const rate = computed(() => {
   return total ? Math.round(done / total * 100) + '%' : '—'
 })
 const ranking = computed(() => store.todoHabits.value.map(item => ({
-  item, dates: Object.keys(item.completedDates).filter(date => date <= store.todayStr.value)
-})).sort((a, b) => b.dates.length - a.dates.length))
+  item, dates: Object.keys(item.completedDates).filter(date => item.completedDates[date] && date <= store.todayStr.value)
+})).filter(row=>row.dates.length).sort((a, b) => b.dates.length - a.dates.length))
 const streak = computed(() => calculateStreaks(ranking.value.flatMap(row => row.dates), store.todayStr.value))
 </script>
 
 <template>
-  <div class="stats">
+  <p v-if="!ranking.length" class="zh-quiet-empty">还没有打卡记录</p>
+  <div v-else class="stats">
     <section class="summary zh-card">
-      <div><b>{{ rate }}</b>近7天完成率</div>
+      <div v-if="rate !== '—'"><b>{{ rate }}</b>近7天完成率</div>
       <div><b>{{ streak.current }}天</b>连续打卡</div>
       <div><b>{{ streak.longest }}天</b>最长连续</div>
     </section>
-    <section class="zh-card">
+    <section v-if="rate !== '—'" class="zh-card">
       <h2>近7天趋势</h2>
       <div class="trend">
         <div v-for="day in days" :key="day.date" :title="day.date">
@@ -40,12 +41,11 @@ const streak = computed(() => calculateStreaks(ranking.value.flatMap(row => row.
         </div>
       </div>
     </section>
-    <section class="zh-card">
+    <section class="zh-card" :class="{ wide:rate === '—' }">
       <h2>累计打卡排行</h2>
       <div v-for="({item, dates}, i) in ranking" :key="item.id" class="rank">
         <span>{{ i + 1 }}</span><span><TodoGlyph :icon="item.icon"/></span><strong>{{ item.title }}</strong>{{ dates.length }}天
       </div>
-      <p v-if="!ranking.length">暂无打卡记录</p>
     </section>
   </div>
 </template>
@@ -55,7 +55,7 @@ const streak = computed(() => calculateStreaks(ranking.value.flatMap(row => row.
 section { padding: 20px 16px; }
 @container (min-width: 720px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .summary { grid-column: 1 / -1; }
+  .summary,.wide { grid-column: 1 / -1; }
   .trend span { height: 170px; }
 }
 .summary, .trend { display: flex; text-align: center; font-size: 13px; color: var(--zh-muted); }

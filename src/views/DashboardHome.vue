@@ -106,13 +106,13 @@ const columns = computed(() => {
 
 <template>
   <div class="today-page" :class="{ focused:columns.length === 1 }">
-    <header class="date-line">
+    <header class="date-line zh-root-head">
       <h1>今天</h1>
       <div class="date">
         <span>{{ date.getMonth()+1 }}月{{ date.getDate() }}日 · 周{{ '日一二三四五六'[date.getDay()] }}</span>
         <span class="lunar">{{ lunar.festival || lunar.solarTerm || lunar.lunarMonthText + lunar.lunarDayText }}</span>
       </div>
-      <div class="phone-tools">
+      <div class="phone-tools zh-root-tools">
         <button aria-label="搜索" @click="store.commandSearchOpen.value = true"><ZhIcon name="search" :size="20"/></button>
         <button aria-label="调整首页" @click="edit"><ZhIcon name="sliders" :size="19"/></button>
         <button aria-label="快速记录" @click="store.quickSheetOpen.value = true"><ZhIcon name="plus" :size="22"/></button>
@@ -208,8 +208,7 @@ const columns = computed(() => {
 .column > .empty-actions + .review-link { margin-left:auto; }
 .bar,.date-line,.date,.live,.option,.task,.task-title,.link,.empty-actions,.open-day { display:flex; align-items:center; gap:10px; }
 .bar { justify-content:space-between; }
-.date-line { margin:2px 0 20px; gap:16px; }
-.date-line h1 { font-size:32px; line-height:1.3; }
+.date-line { gap:16px; }
 .date { color:var(--zh-ink-secondary); font-size:15px; }
 .lunar { color:var(--zh-accent-deep); background:var(--zh-accent-soft); font-size:13px; border-radius:99px; padding:4px 10px; }
 .arrange { margin-left:auto; }
@@ -270,10 +269,9 @@ button.link { color:var(--zh-accent-deep); gap:5px; font-size:14px; font-weight:
  .columns { grid-template-columns:minmax(0,1fr); gap:16px; }
 }
 @media(max-width:768px) {
- .date-line { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; margin:env(safe-area-inset-top,0px) 0 12px; }
- .phone-tools { grid-column:2; grid-row:1/3; display:flex; align-items:center; color:var(--zh-accent-deep); background:var(--ios-glass-pill); border-radius:99px; border:1px solid var(--zh-border); box-shadow:var(--zh-shadow-sm); }
- .phone-tools button { display:grid; place-items:center; width:44px; height:44px; }
- .date-line h1 { font-size:28px; }
+ .date-line { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:minmax(46px,auto) auto; gap:0 8px; }
+ .phone-tools { grid-column:2; grid-row:1; display:flex; }
+ .date { grid-column:1/-1; }
  .date { gap:8px; font-size:14px; flex-wrap:wrap; }
  .lunar { font-size:12px; padding:3px 8px; }
  .arrange { display:none; }

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
 import EmptyState from '../components/EmptyState.vue'
+import { hasNoteContent } from '../utils/today'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import { formatDurationExact, shiftDateStr } from '../utils/date'
@@ -28,7 +29,7 @@ const nextReview = computed(() =>
 const findMatchCount = computed(() => {
   const q = findQuery.value.trim().toLowerCase()
   if (!q || !review.value) return 0
-  const text = store.reviewToMarkdown(review.value).toLowerCase()
+  const text = store.reviewToMarkdown({ ...review.value, sections:readingSections.value }).toLowerCase()
   return text.split(q).length - 1
 })
 
@@ -37,9 +38,15 @@ const sameDayFocusSec = computed(() =>
 )
 
 const sameDayNotes = computed(() =>
-  review.value ? store.knowledgeNotes.value.filter(n => n.archiveDate === review.value!.date) : []
+  review.value ? store.knowledgeNotes.value.filter(n => n.archiveDate === review.value!.date && hasNoteContent(n)) : []
 )
 
+const sameDayPlans = computed(() => {
+  const day = review.value?.date
+  if (!day) return null
+  const plans = store.getTodoHabitsForDate(day)
+  return plans.length ? { done:plans.filter(p=>p.completedDates[day]).length, total:plans.length } : null
+})
 const sameDayTasks = computed(() =>
   review.value
     ? store.allActions.value.filter(
@@ -72,15 +79,27 @@ function downloadPlainText() {
   store.showToast(`已导出纯文本 ${review.value.date}-${review.value.slug}.txt`, 'success')
 }
 
+// 一句话日复盘自动将首行用作标题。阅读时只显示一次，保留原文和导出内容。
+const readingSections = computed(() => {
+  const entry = review.value
+  if (!entry) return []
+  const first = entry.sections[0]
+  if (entry.id.startsWith('daily-') && first?.heading === '今天的记录' &&
+      first.paragraphs.length === 1 && first.paragraphs[0] === entry.title && !first.subitems?.length) {
+    return entry.sections.slice(1)
+  }
+  return entry.sections
+})
+
 const tocItems = computed(() => {
   if (!review.value) return []
-  const items: { id: string; label: string; children: string[] }[] = review.value.sections.map(sec => ({
+  const items: { id: string; label: string; children: string[] }[] = readingSections.value.filter(sec=>sec.heading?.trim()).map(sec => ({
     id: sec.id,
     label: sec.heading,
     children: (sec.subitems ?? []).map(s => s.title)
   }))
   if (review.value.actions.length) {
-    items.push({ id: 'sec-actions', label: '行动项与闭环清单', children: [] })
+    items.push({ id: 'sec-actions', label: '行动项', children: [] })
   }
   return items
 })
@@ -101,17 +120,18 @@ function scrollToSection(id: string) {
   el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-function goBack() {
-  if (store.previousPage.value === 'analytics') return store.goBack()
-  if (store.previousPage.value === 'reviews') {
-    store.navigateTo('reviews')
-  } else {
-    store.navigateTo('home')
+const backLabel = computed(() => {
+  switch (store.previousPage.value) {
+    case 'reviews': return '返回复盘'
+    case 'analytics': return '返回成长数据'
+    case 'home': return '返回今天'
+    case 'focus': return '返回计划'
+    default: return '返回上一级'
   }
-}
+})
 
 function jumpByTag(tag: string) {
-  store.navigateTo('reviews', { topic: '全部', period: '全部', tag })
+  store.openReviewHistory(undefined, '全部', tag)
 }
 
 async function copyShareLink() {
@@ -160,11 +180,10 @@ const mobileFindOpen = ref(false)
     <!-- 页面操作栏（仅保留详情页上下文操作，不重复全局搜索和主题按钮） -->
     <header class="detail-topbar">
       <div>
-        <button type="button" class="back-link" @click="goBack">
+        <button type="button" class="back-link" @click="store.goBack()">
           <ZhIcon name="arrow-left" :size="15" />
-          <span>返回{{ store.previousPage.value === 'reviews' ? '个人复盘' : store.previousPage.value === 'analytics' ? '成长数据' : '总览首页' }}</span>
+          <span>{{ backLabel }}</span>
         </button>
-        <div class="breadcrumb tnum">{{ review.topic }} / {{ review.weekLabel || review.date }}</div>
       </div>
 
       <div class="topbar-actions">
@@ -206,14 +225,13 @@ const mobileFindOpen = ref(false)
     <!-- 70 / 30 阅读与右侧辅助双栏 -->
     <div class="detail-grid">
       <article class="zh-card reading-card">
-        <div class="reading-kicker tnum">{{ review.topic }} / {{ review.weekLabel || review.date }}</div>
 
         <h1 class="reading-title">{{ review.title }}</h1>
 
         <div class="reading-meta tnum">
           <span class="zh-pill zh-pill-green">{{ review.period }}</span>
           <span class="zh-pill zh-pill-neutral">{{ review.topic }}</span>
-          <span class="meta-chip"><ZhIcon name="calendar" :size="13" /> {{ review.date.replace(/-/g, '.') }}</span>
+          <span class="meta-chip"><ZhIcon name="calendar" :size="13" /> {{ review.weekLabel || review.date.replace(/-/g, '.') }}</span>
           <span class="meta-chip"><ZhIcon name="clock" :size="13" /> {{ review.readMinutes }} 分钟阅读</span>
           <span class="meta-chip">{{ review.wordCount }} 字</span>
         </div>
@@ -231,9 +249,9 @@ const mobileFindOpen = ref(false)
         </div>
 
         <!-- 正文章节 -->
-        <div class="reading-prose">
+        <div v-if="readingSections.length || review.actions.length" class="reading-prose">
           <section
-            v-for="sec in review.sections"
+            v-for="sec in readingSections"
             :id="sec.id"
             :key="sec.id"
             class="prose-section"
@@ -251,7 +269,7 @@ const mobileFindOpen = ref(false)
 
           <!-- 可交互行动项 -->
           <section v-if="review.actions.length" id="sec-actions" class="prose-section">
-            <h2>行动项与闭环清单</h2>
+            <h2>行动项</h2>
             <div class="detail-actions">
               <label
                 v-for="act in review.actions"
@@ -319,8 +337,8 @@ const mobileFindOpen = ref(false)
 
       <!-- 右侧：粘性工具栏 -->
       <aside class="detail-rail">
-        <section class="zh-card rail-card">
-          <h3 class="rail-title">文章目录 · TOC</h3>
+        <section v-if="tocItems.length > 1" class="zh-card rail-card">
+          <h3 class="rail-title">文章目录</h3>
           <nav class="toc-nav" aria-label="文章目录">
             <div v-for="(item, idx) in tocItems" :key="item.id" class="toc-group">
               <button
@@ -340,13 +358,13 @@ const mobileFindOpen = ref(false)
           </nav>
         </section>
 
-        <section class="zh-card rail-card">
+        <section v-if="linkedReviews.length" class="zh-card rail-card">
           <div class="rail-head-row">
-            <h3 class="rail-title">关联笔记 · 双链</h3>
+            <h3 class="rail-title">相关复盘</h3>
             <span class="rail-count tnum">{{ linkedReviews.length }} 条</span>
           </div>
 
-          <div v-if="linkedReviews.length" class="linked-list">
+          <div class="linked-list">
             <button
               v-for="rel in linkedReviews"
               :key="rel.id"
@@ -358,24 +376,11 @@ const mobileFindOpen = ref(false)
               <span>{{ rel.title }}</span>
             </button>
           </div>
-          <p v-else class="rail-empty">暂无关联复盘，使用相同标签即可自动聚合。</p>
-
-          <div v-if="review.tags.length" class="rail-tags">
-            <button
-              v-for="tag in review.tags"
-              :key="tag"
-              type="button"
-              class="rail-tag-pill"
-              @click="jumpByTag(tag)"
-            >
-              #{{ tag }}
-            </button>
-          </div>
         </section>
 
         <section class="zh-card rail-card">
           <div class="rail-head-row">
-            <h3 class="rail-title">按日回顾快照 · {{ review.date }}</h3>
+            <h3 class="rail-title">按日回看</h3>
           </div>
           <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 10px;">
             <button type="button" class="export-btn" style="padding: 4px 8px; flex: none;" title="前一天" @click="jumpReviewByDate(shiftDateStr(review.date, -1))">‹</button>
@@ -390,12 +395,16 @@ const mobileFindOpen = ref(false)
             />
             <button type="button" class="export-btn" style="padding: 4px 8px; flex: none;" title="后一天" @click="jumpReviewByDate(shiftDateStr(review.date, 1))">›</button>
           </div>
-          <div class="day-snap-row tnum">
-            <span>当日有效专注</span>
-            <strong>{{ sameDayFocusSec > 0 ? formatDurationExact(sameDayFocusSec) : '暂无计时' }}</strong>
+          <div v-if="sameDayFocusSec" class="day-snap-row tnum">
+            <span>已保存的专注</span>
+            <strong>{{ formatDurationExact(sameDayFocusSec) }}</strong>
           </div>
-          <div class="day-snap-row tnum">
-            <span>当日任务关联</span>
+          <div v-if="sameDayPlans" class="day-snap-row tnum">
+            <span>当日计划</span>
+            <strong>{{ sameDayPlans.done }}/{{ sameDayPlans.total }} 已完成</strong>
+          </div>
+          <div v-if="sameDayTasks.length" class="day-snap-row tnum">
+            <span>行动项</span>
             <strong>{{ sameDayTasks.filter(t => t.done).length }}/{{ sameDayTasks.length }} 已完成</strong>
           </div>
           <div v-if="sameDayNotes.length" class="linked-list" style="margin-top: 8px">
@@ -404,7 +413,7 @@ const mobileFindOpen = ref(false)
               :key="kn.id"
               type="button"
               class="linked-note-item"
-              @click="store.openNoteDetail(kn.id, false)"
+              @click="store.openKnowledge(kn.id)"
             >
               <ZhIcon name="library" :size="13" />
               <span>{{ store.getNoteDisplayTitle(kn) }}</span>
@@ -412,11 +421,8 @@ const mobileFindOpen = ref(false)
           </div>
         </section>
 
-        <section class="zh-card rail-card export-lavender-card">
-          <h3 class="rail-title">导出与双链 · Export</h3>
-          <p class="export-desc">
-            支持复制 Markdown、导出 `.md` / 纯文本 `.txt` 或转为独立知识库笔记。
-          </p>
+        <section class="zh-card rail-card">
+          <h3 class="rail-title">导出与链接</h3>
 
           <button type="button" class="slug-box" @click="copyShareLink">
             <span class="slug-text">zhiji://review/{{ review.slug }}</span>
@@ -443,9 +449,9 @@ const mobileFindOpen = ref(false)
 
     <!-- 移动端底部大拇指操作栏（规则 4：主操作露出 1-2 个，其余收进「更多」弹层） -->
     <div class="mobile-thumb-bar review-mobile-thumb-bar">
-      <button type="button" class="zh-btn-primary thumb-primary" @click="store.openEditReviewModal(review.id)">
+      <button type="button" class="zh-btn-primary thumb-primary" aria-label="编辑复盘" @click="store.openEditReviewModal(review.id)">
         <ZhIcon name="pen" :size="15" />
-        <span>编辑复盘</span>
+        <span>编辑<span class="suffix">复盘</span></span>
       </button>
       <button type="button" class="zh-btn-soft" @click="store.convertReviewToNote(review)">
         <ZhIcon name="library" :size="15" />
@@ -453,7 +459,7 @@ const mobileFindOpen = ref(false)
       </button>
       <button type="button" class="zh-btn-soft" aria-label="更多操作" @click="mobileMoreOpen = true">
         <ZhIcon name="more" :size="16" />
-        <span>更多</span>
+        <span class="suffix">更多</span>
       </button>
     </div>
 
@@ -520,11 +526,6 @@ const mobileFindOpen = ref(false)
   color: var(--zh-accent);
 }
 
-.breadcrumb {
-  font-size: 12px;
-  color: var(--zh-muted);
-  margin-top: 2px;
-}
 
 .topbar-actions {
   display: flex;
@@ -550,11 +551,6 @@ const mobileFindOpen = ref(false)
   padding: 34px 40px 30px;
 }
 
-.reading-kicker {
-  font-size: 12.5px;
-  color: var(--zh-muted);
-  margin-bottom: 10px;
-}
 
 .reading-title {
   font-size: clamp(22px, 2.3vw, 27px);
@@ -810,10 +806,6 @@ const mobileFindOpen = ref(false)
   color: var(--zh-muted);
 }
 
-.rail-empty {
-  font-size: 12.5px;
-  color: var(--zh-muted);
-}
 
 .toc-nav {
   display: flex;
@@ -892,36 +884,10 @@ const mobileFindOpen = ref(false)
   white-space: nowrap;
 }
 
-.rail-tags {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-}
 
-.rail-tag-pill {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--zh-border);
-  background: var(--zh-panel);
-  color: var(--zh-ink-secondary);
-  font-size: 12px;
-}
 
-.rail-tag-pill:hover {
-  background: var(--zh-accent-soft);
-  color: var(--zh-accent-deep);
-  border-color: var(--zh-accent-ring);
-}
 
-.export-lavender-card {
-  background: var(--zh-grad-lavender);
-}
 
-.export-desc {
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--zh-ink-secondary);
-}
 
 .slug-box {
   width: 100%;
@@ -1098,11 +1064,15 @@ const mobileFindOpen = ref(false)
 }
 
 @media (max-width: 768px) {
-  .topbar-actions {
-    display: none !important;
+  .detail-topbar {
+    display: none;
   }
   .review-mobile-thumb-bar {
     display: flex !important;
+  }
+  @media (max-width:360px) {
+    .review-mobile-thumb-bar .suffix { display:none; }
+    .review-mobile-thumb-bar button { padding-inline:12px !important; min-width:44px; }
   }
   .review-mobile-more-sheet {
     display: flex !important;

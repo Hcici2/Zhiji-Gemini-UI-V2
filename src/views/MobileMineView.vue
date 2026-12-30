@@ -44,11 +44,13 @@ const groups = computed<{ name:string; rows:Link[] }[]>(() => [
 
 <template>
   <div class="mine-space">
-    <header>
+    <header class="zh-root-head">
       <h1>我的</h1>
-      <button class="zh-btn-soft settings" aria-label="设置中心" @click="store.navigateTo('settings')">
-        <ZhIcon name="settings" :size="18"/><span>设置中心</span>
-      </button>
+      <div class="zh-root-tools">
+        <button class="zh-btn-soft settings" aria-label="设置中心" title="设置中心" @click="store.navigateTo('settings')">
+          <ZhIcon name="settings" :size="20"/><span>设置中心</span>
+        </button>
+      </div>
     </header>
     <div class="layout">
       <div class="person">
@@ -107,8 +109,6 @@ const groups = computed<{ name:string; rows:Link[] }[]>(() => [
 <style scoped>
 .mine-space { max-width:1050px; margin:0 auto; color:var(--zh-ink); --pad:var(--zh-content-pad); }
 header,.identity,.stats,.link-head,.row,.time,.highlights { display:flex; align-items:center; }
-header { justify-content:space-between; margin:2px 0 20px; }
-h1 { font-size:32px; line-height:1.3; }
 h2 { font-size:16px; padding:0 4px; margin:0 0 12px; }
 .layout { display:grid; grid-template-columns:minmax(0,1.13fr) minmax(0,1fr); gap:34px; }
 .person,.organize { display:grid; gap:20px; min-width:0; align-content:start; }
@@ -145,14 +145,9 @@ small,.highlights { font-size:14px; font-weight:400; color:var(--zh-muted); }
 }
 @media(max-width:980px) {
  .layout { grid-template-columns:minmax(0,1fr); }
- .mine-space { max-width:700px; }
 }
 @media(max-width:768px) {
- header { margin:env(safe-area-inset-top,0px) 0 12px; }
- h1 { font-size:28px; }
  h2 { font-size:14px; color:var(--zh-ink-secondary); margin-bottom:8px; }
- .settings { width:44px; height:44px; border-radius:50%; padding:0; }
- .settings span { display:none; }
  .identity { min-height:52px; gap:12px; }
  .avatar { width:52px; height:52px; font-size:21px; }
  .caption strong { font-size:19px; }

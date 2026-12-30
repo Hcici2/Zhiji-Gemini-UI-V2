@@ -7,6 +7,7 @@ import QuickCapture from './QuickCapture.vue'
 import ProjectBrief from './ProjectBrief.vue'
 import { briefItems } from '../utils/projectBrief'
 import { isProject } from '../utils/project'
+import { hasNoteContent } from '../utils/today'
 import ZhIcon from './ZhIcon.vue'
 
 const props = defineProps<{ project: KnowledgeNote; destination?:ProjectFolderInfo }>()
@@ -31,7 +32,7 @@ const heading = computed(() => ({
 })[panel.value])
 const options = computed(() => {
   const list = panel.value === 'noteIds'
-    ? store.knowledgeNotes.value.filter(n => !n.project && (!data.value.noteIds.includes(n.id)
+    ? store.knowledgeNotes.value.filter(n => !n.project && hasNoteContent(n) && (!data.value.noteIds.includes(n.id)
       || (folder.value && !data.value.records?.[n.id]?.folderId)))
       .map(n => ({ id:n.id, name:title(n), info:data.value.noteIds.includes(n.id) ? '本项目' : n.category, text:n.body + ' ' + n.tags.join(' ') }))
     : store.todoHabits.value.filter(t => !data.value.todoIds.includes(t.id))

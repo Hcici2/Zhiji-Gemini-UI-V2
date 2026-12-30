@@ -9,7 +9,7 @@
 
 请从[产品与设计决策记录](docs/ZHIJI_PRODUCT_BRIEF.md)开始。这里维护当前首页方案、电脑和手机参考图、产品规划、工程进度与变更历史。更新设计决定时，直接编辑这份 Markdown，并在同一次提交中更新相关图片链接。
 
-应用现已按原有绿色主题重新布局。最新实装见[我的与成长数据](docs/ZHIJI_PRODUCT_BRIEF.md#我的与成长数据实装)、[电脑月度回顾](docs/design/implementation/desktop-mine-monthly.png)和[Android 个人页](docs/design/implementation/android-mine-main.png)。上一轮的[每日复盘与足迹引用](docs/ZHIJI_PRODUCT_BRIEF.md#每日复盘与足迹引用)也已收录。
+应用沿用原有绿色主题。查看[五个分区的双端对照与操作流程](docs/ZHIJI_PRODUCT_BRIEF.md#五区界面与跨页使用)、[电脑项目时间线](docs/design/implementation/desktop-unified-project.png)和[Android 计划空白日](docs/design/implementation/android-unified-plan.png)。[我的与成长数据](docs/ZHIJI_PRODUCT_BRIEF.md#我的与成长数据实装)和[每日复盘与足迹引用](docs/ZHIJI_PRODUCT_BRIEF.md#每日复盘与足迹引用)也已收录。
 
 其他页面见[今天首页](docs/ZHIJI_PRODUCT_BRIEF.md#今天首页精简实装)、[项目资料夹与本地交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目资料夹与本地交接)、[计划空白日与资料阅读](docs/ZHIJI_PRODUCT_BRIEF.md#计划空白日与资料阅读实装)、[知识库精简与资料预览](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第三批实装)与[双端首批实装](docs/ZHIJI_PRODUCT_BRIEF.md#双端首批实装)。保留[知己 UI 设计规范 V1.1](docs/design/ui-system/README.md)、[组件双端评审](docs/design/ui-system/components/README.md)、[设计参数 JSON](docs/design/ui-system/tokens.json)与[历史对照](docs/ZHIJI_PRODUCT_BRIEF.md#双端评审图与复查)。
 

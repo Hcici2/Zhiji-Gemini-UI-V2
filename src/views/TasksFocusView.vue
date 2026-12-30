@@ -109,15 +109,12 @@ function savedItem(item: TodoHabitItem) {
       <button class="tools" @click="editing = detail">编辑</button>
     </header>
     <template v-else-if="page === 'day'">
-      <header class="todo-head">
-        <button aria-label="日历偏好" title="日历偏好" @click="preferencesOpen = true">
-          <svg viewBox="0 0 24 24" class="symbol" aria-hidden="true">
-            <path d="M8 2.6h8a2 2 0 0 1 1.74 1l4.25 7.4a2 2 0 0 1 0 2l-4.25 7.4a2 2 0 0 1-1.74 1H8a2 2 0 0 1-1.74-1L2 13a2 2 0 0 1 0-2l4.26-7.4A2 2 0 0 1 8 2.6Z"/>
-            <circle cx="12" cy="12" r="4"/>
-          </svg>
-        </button>
+      <header class="plan-head zh-root-head">
         <h1>计划</h1>
-        <div class="tools">
+        <div class="tools zh-root-tools">
+          <button class="calendar-settings" aria-label="日历偏好" title="日历偏好" @click="preferencesOpen = true">
+            <ZhIcon name="sliders" :size="20"/>
+          </button>
           <button class="desktop-timer" @click="store.openTimer()">
             <ZhIcon name="timer" :size="18"/>{{ store.isTimerActive.value ? '查看计时' : '专注计时' }}
           </button>
@@ -181,7 +178,7 @@ function savedItem(item: TodoHabitItem) {
             <ZhIcon name="check" :size="21"/>
           </button>
         </article>
-        <p v-if="page === 'manage' && !items.length" class="empty">暂无{{ statusNames[status] }}的事项</p>
+        <p v-if="page === 'manage' && !items.length" class="zh-quiet-empty">暂无{{ statusNames[status] }}的事项</p>
       </section>
     </div>
 
@@ -338,14 +335,13 @@ function savedItem(item: TodoHabitItem) {
   color: var(--zh-accent-deep);
   border-radius: var(--zh-radius-pill);
 }
-.todo-head > button, .todo-head > div.tools {
+.todo-head > button {
   background: var(--ios-glass-pill, var(--zh-panel));
   border: 1px solid var(--zh-border);
   box-shadow: var(--zh-shadow-pill);
 }
 .symbol { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tools { justify-self: end; display: flex; border-radius: var(--zh-radius-pill); }
-.tools button { height: 40px; }
 .tools .desktop-timer, .desktop-label, .agenda-head { display:none; }
 .agenda-head .day-title { display:grid;gap:3px;min-height:44px;text-align:left;align-content:center;color:var(--zh-ink) }
 .date-line { display:flex;align-items:center;gap:5px;font-size:18px;font-weight:650;line-height:1.4 }
@@ -369,19 +365,19 @@ function savedItem(item: TodoHabitItem) {
 }
 @media (min-width:769px) {
   .todo-view:not(.todo-sub) { max-width:1240px; }
-  .todo-view:not(.todo-sub) .todo-head { display:flex; gap:12px; margin-bottom:22px; }
-  .todo-view:not(.todo-sub) h1 { order:-1; font-size:24px; }
-  .todo-head > div.tools { margin-left:auto; background:none; border:none; box-shadow:none; gap:8px; }
+  .plan-head .tools { gap:8px; }
   .desktop-label { display:inline; }
-  .todo-head .tools button {
-    display:flex; align-items:center; gap:7px; width:auto; padding:0 15px;
+  .plan-head .tools button {
+    gap:7px; height:40px; padding:0 15px;
     border-radius:12px; font-size:14px; font-weight:550; border:1px solid var(--zh-border);
     background:var(--zh-panel); color:var(--zh-ink-secondary);
   }
-  .todo-head .tools .desktop-timer {
+  .plan-head .tools .calendar-settings { width:40px; padding:0; }
+  .plan-head .tools .desktop-timer {
+    display:inline-flex;
     color:var(--zh-accent-deep); background:var(--zh-accent-soft); border-color:var(--zh-accent-ring);
   }
-  .todo-head .tools button:hover { border-color:var(--zh-accent); color:var(--zh-accent-deep); }
+  .plan-head .tools button:hover { border-color:var(--zh-accent); color:var(--zh-accent-deep); }
 }
 .todo-head nav { display: flex; gap: clamp(16px, 6vw, 44px); }
 .todo-head nav button { position: relative; width: auto; font-size: 17px; font-weight: 600; color: var(--zh-muted); }
@@ -477,7 +473,6 @@ nav button[aria-pressed=true]::after {
     .calendar + .entries { margin:0; }
   }
 }
-.empty { color: var(--zh-muted); padding: 36px 0; text-align: center; }
 .pref-row { display: flex; align-items: center; justify-content: space-between; min-height: 50px; font-size: 15px; }
 .pref-row .todo-segment { width: 142px; }
 @media (hover: hover) {
@@ -493,6 +488,12 @@ nav button[aria-pressed=true]::after {
     padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
   }
   .todo-sub { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .plan-head {
+    padding:calc(16px + env(safe-area-inset-top,0px)) 16px 12px;
+    margin:0;
+    flex:none;
+  }
+  .plan-head + .todo-scroll { padding-top:0; }
   .todo-head {
     background: var(--ios-glass-surface);
     border-bottom: 1px solid var(--zh-border);

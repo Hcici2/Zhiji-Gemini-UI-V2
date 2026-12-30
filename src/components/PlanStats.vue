@@ -85,16 +85,16 @@ const goals = computed(() => {
     </div>
     <p v-if="range[0] > range[1]">截止日期不能早于起始日期</p>
     <template v-else>
-      <section class="zh-card summary">
+      <section :class="stats.total ? 'zh-card summary' : 'idle'">
         <div class="line">{{ free ? '全部专注' : '计划总用时' }}
           <label>含其他专注 <input type="checkbox" class="todo-toggle" v-model="free"></label>
         </div>
-        <h2>{{ duration(stats.total) }}</h2>
-        <div class="metrics">
+        <h2 v-if="stats.total">{{ duration(stats.total) }}</h2>
+        <div v-if="stats.total" class="metrics">
           <span><b>{{ stats.count }}</b>计时次数</span>
           <span><b>{{ duration(Math.round(stats.total / days)) }}</b>日均用时</span>
-          <span><b>{{ stats.rows.filter(r=>r.id).length }}</b>计划数</span>
-          <span title="已保存且有目标的计时日中达到目标的比例"><b>{{ goals }}</b>计时日达标</span>
+          <span v-if="stats.rows.some(r=>r.id)"><b>{{ stats.rows.filter(r=>r.id).length }}</b>计划数</span>
+          <span v-if="goals!=='—'" title="已保存且有目标的计时日中达到目标的比例"><b>{{ goals }}</b>计时日达标</span>
         </div>
       </section>
       <section v-if="bars.length > 1 && stats.total" class="zh-card">
@@ -106,7 +106,8 @@ const goals = computed(() => {
           </button>
         </div>
       </section>
-      <section class="zh-card">
+      <p v-if="!stats.total" class="zh-quiet-empty">这个时段还没有{{ free ? '' : '计划' }}用时记录</p>
+      <section v-else class="zh-card">
         <div class="line"><h3>时间分配</h3><button v-if="selected" @click="selected = ''">查看全部</button></div>
         <p v-if="!rows.length">这个时段还没有{{ free ? '' : '计划' }}用时记录</p>
         <div v-else class="allocation">
@@ -131,6 +132,13 @@ nav button[aria-pressed=true] { color:var(--zh-on-accent); background:var(--zh-a
 .dates { gap:6px; }
 .dates > div { flex:1; }
 section { min-width:0; padding:18px; }
+.idle { padding:4px 8px; color:var(--zh-muted); }
+.idle label { font-size:14px; }
+@media (max-width:768px) {
+  nav button, .line label { min-height:44px; }
+  .metrics { flex-wrap:wrap; row-gap:12px; }
+  .metrics > span { flex:1 0 86px; }
+}
 label,small,p,.metrics { font-size:12px; color:var(--zh-muted); gap:6px; }
 .summary { background:linear-gradient(130deg,var(--zh-accent-soft),var(--zh-panel) 85%); }
 h2 { font-size:30px; margin:6px 0 18px; color:var(--zh-accent-deep); }

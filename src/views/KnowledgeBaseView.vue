@@ -9,13 +9,14 @@ import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import type { KnowledgeViewMode, KnowledgeNote } from '../types'
 import { isProject, projectCounts } from '../utils/project'
+import { hasNoteContent } from '../utils/today'
 import { readStorageJson, writeStorageJson } from '../services/storageService'
 
 const store = useZhijiStore()
 
 
 const tabs = { all:'资料', projects:'项目', results:'成果' }
-const extra = { inbox:'收集箱', pinned:'已置顶', conflicts:'同步冲突' }
+const extra = { inbox:'收集箱', pinned:'已置顶', conflicts:'同步冲突', blank:'空白笔记' }
 type Slice = keyof typeof tabs | keyof typeof extra
 const activeSlice = ref<Slice>('all')
 const filter = computed(() => activeSlice.value in extra ? extra[activeSlice.value as keyof typeof extra] : '')
@@ -109,14 +110,16 @@ function caption(n: KnowledgeNote) {
     if (i >= 0) return (i>16?'…':'') + n.body.slice(Math.max(0,i-16), i+90)
   }
   const att = file(n)
-  return (n.body.trim() && n.excerpt) || n.sourceUrl || (att ? kindLabels[att.fileType] + ' · ' + fileSize(att.sizeBytes) : '空白笔记')
+  return (n.body.trim() && n.excerpt) || n.sourceUrl || (att ? kindLabels[att.fileType] + ' · ' + fileSize(att.sizeBytes) : '')
 }
+const hasBlankNotes = computed(()=>store.knowledgeNotes.value.some(n=>!hasNoteContent(n)))
 const filtered = computed(() => {
   const q = query.value
   const list = store.knowledgeNotes.value.filter(n => {
     switch (activeSlice.value) {
-      case 'all': if (n.project && !q) return false; break
-      case 'inbox': if (n.category !== '收集箱' || n.project) return false; break
+      case 'all': if ((n.project && !q) || !hasNoteContent(n)) return false; break
+      case 'inbox': if (n.category !== '收集箱' || n.project || !hasNoteContent(n)) return false; break
+      case 'blank': if (hasNoteContent(n)) return false; break
       case 'projects':
         if (!n.project || (!q && n.project.parentId && index.value.notes.get(n.project.parentId)?.project)) return false
         break
@@ -134,6 +137,11 @@ const filtered = computed(() => {
     : b.archiveDate.localeCompare(a.archiveDate) || b.createdAt.localeCompare(a.createdAt)))
 })
 const displayed = computed(() => filtered.value.slice(0,limit.value))
+const cards = computed(() => displayed.value.map(note=>{
+  const title = store.getNoteDisplayTitle(note)
+  const subtitle = caption(note)
+  return { note, title, subtitle:subtitle === title ? '' : subtitle }
+}))
 const split = computed(() => viewMode.value === 'split' && !batch.value)
 const preview = computed(() => displayed.value.find(n=>n.id===previewId.value) ?? displayed.value[0])
 watch([activeSlice,query,sortBy],()=>{
@@ -215,26 +223,26 @@ async function batchMoveToTrash() {
 
 <template>
   <div class="library">
-    <header class="library-head">
-      <button class="zh-icon-btn more" aria-label="知识库更多" title="更多" @click="menu('more')"><ZhIcon name="more" :size="22"/></button>
-      <h1 v-if="mobile">知识库</h1>
+    <header class="library-head zh-root-head">
+      <h1>知识库</h1>
       <nav class="library-tabs" aria-label="知识库内容">
         <button v-for="(label,key) in tabs" :key="key" :aria-pressed="activeSlice===key || (key==='all' && !!filter)"
           @click="choose(key)">{{ label }}</button>
       </nav>
-      <div class="actions">
-        <button v-if="mobile" class="zh-icon-btn" aria-label="搜索资料" :aria-expanded="searching" @click="toggleSearch">
-          <ZhIcon :name="searching?'close':'search'" :size="21"/>
-        </button>
-        <button class="kb-create-btn" :class="mobile?'zh-icon-btn':'zh-btn-primary'" aria-label="新增" @click="menu('add')">
-          <ZhIcon name="plus" :size="mobile?24:18"/><span v-if="!mobile">新增</span>
-        </button>
-      </div>
       <label v-if="!mobile || searching" class="lookup">
         <ZhIcon name="search" :size="17"/>
         <input type="search" ref="search" v-model="keyword" :placeholder="activeSlice==='projects'?'搜索项目':activeSlice==='results'?'搜索成果':filter?'搜索'+filter:'搜索资料、项目和标记'"
           aria-label="搜索知识库内容" @keydown.esc="mobile ? toggleSearch() : keyword=''"/>
       </label>
+      <div class="actions zh-root-tools">
+        <button v-if="mobile" :aria-label="searching?'关闭搜索':'搜索资料'" :aria-expanded="searching" @click="toggleSearch">
+          <ZhIcon :name="searching?'close':'search'" :size="20"/>
+        </button>
+        <button :class="{'zh-icon-btn':!mobile}" class="more" aria-label="知识库更多" title="更多" @click="menu('more')"><ZhIcon name="more" :size="22"/></button>
+        <button class="kb-create-btn" :class="{'zh-btn-primary':!mobile}" aria-label="新增" @click="menu('add')">
+          <ZhIcon name="plus" :size="mobile?22:18"/><span v-if="!mobile">新增</span>
+        </button>
+      </div>
     </header>
     <MaterialImport ref="importer" style="display:none" @saved="choose('all')"/>
     <div v-if="filter || batch" class="context">
@@ -245,7 +253,7 @@ async function batchMoveToTrash() {
         <button class="zh-btn-soft" @click="toggleBatch">完成</button>
       </template>
     </div>
-    <section v-if="!displayed.length" class="blank">
+    <section v-if="!displayed.length" class="blank zh-quiet-empty">
       <ZhIcon :name="query?'search':activeSlice==='projects'?'folder':'book'" :size="34"/>
       <p>{{ query?'没有找到匹配的内容':filter?filter+'为空':activeSlice==='projects'?'还没有项目':activeSlice==='results'?'在项目里标为成果的资料会显示在这里':'还没有资料' }}</p>
       <button v-if="query" class="zh-btn-soft" @click="keyword=''">清空搜索</button>
@@ -254,14 +262,14 @@ async function batchMoveToTrash() {
     </section>
     <div v-else class="layout" :class="{split}">
       <div class="entries" :class="{cards:viewMode==='cards', compact:viewMode==='table'}">
-        <div v-for="n in displayed" :key="n.id" class="shelf">
+        <div v-for="{note:n,title,subtitle} in cards" :key="n.id" class="shelf">
           <button class="entry"
             :aria-pressed="batch?selectedIds.includes(n.id):split?preview.id===n.id:undefined" @click="select(n)">
             <span v-if="batch" class="tick"><ZhIcon v-if="selectedIds.includes(n.id)" name="check" :size="15"/></span>
             <MaterialCover v-else :file="file(n)" :icon="icon(n)"/>
             <span class="copy">
-              <strong>{{ store.getNoteDisplayTitle(n) }}</strong>
-              <span v-if="!n.project || caption(n)" class="excerpt">{{ caption(n) }}</span>
+              <strong>{{ title }}</strong>
+              <span v-if="subtitle" class="excerpt">{{ subtitle }}</span>
             </span>
             <span class="aside">
               <ZhIcon v-if="n.conflict" name="alert" aria-label="存在冲突" :size="15"/>
@@ -312,6 +320,7 @@ async function batchMoveToTrash() {
           </div>
           <button @click="choose('inbox')"><ZhIcon name="inbox"/>收集箱</button>
           <button @click="choose('pinned')"><ZhIcon name="pin"/>已置顶</button>
+          <button v-if="hasBlankNotes" @click="choose('blank')"><ZhIcon name="file-text"/>空白笔记</button>
           <button v-if="store.knowledgeNotes.value.some(n=>n.conflict)" @click="choose('conflicts')"><ZhIcon name="alert"/>同步冲突</button>
           <button v-if="displayed.length" @click="toggleBatch"><ZhIcon name="check-square"/>{{ batch?'退出多选':'多选' }}</button>
         </template>
@@ -323,11 +332,10 @@ async function batchMoveToTrash() {
 <style scoped>
 .library { margin:auto;max-width:1120px;padding-bottom:40px; }
 .library-head,.actions,.context,.lookup,.aside,.sheet header,.sheet>button { display:flex;align-items:center;gap:12px }
-.library-head { position:sticky;top:var(--zh-topbar-height);z-index:5;background:var(--zh-bg);margin:-10px 0 8px;padding:12px 0 }
-.more { order:4 }
-.actions { order:3 }
+.library-head { position:sticky;top:var(--zh-topbar-height);z-index:5;background:var(--zh-bg);margin-bottom:0;padding-bottom:20px }
+.actions { margin-left:0;gap:8px }
 .library-tabs,.options { display:flex;align-items:center;gap:3px;border-radius:24px;background:var(--zh-accent-soft);padding:4px }
-.library-tabs { margin-right:auto }
+.library-tabs { margin-right:auto;flex:none }
 .library-tabs button,.options button { flex:1;border-radius:21px;background:none;border:0;padding:8px 21px;color:var(--zh-muted);white-space:nowrap;font-weight:550;font-size:14px }
 .library-tabs button[aria-pressed=true],.options button[aria-pressed=true] { background:var(--zh-panel);color:var(--zh-accent-deep);box-shadow:var(--zh-shadow-pill);font-weight:650 }
 .lookup { color:var(--zh-muted);border:1px solid var(--zh-border);background:var(--zh-panel);padding:0 14px;height:40px;border-radius:24px;gap:8px;min-width:0 }
@@ -335,8 +343,6 @@ async function batchMoveToTrash() {
 .lookup:focus-within,.entry:focus-visible { outline:2px solid var(--zh-accent) }
 .context { font-size:14px;flex-wrap:wrap;margin:12px 0 }
 .context button:last-child { margin-left:auto }
-.blank { text-align:center;color:var(--zh-muted);padding:16vh 0 }
-.blank p { margin:12px 0 18px }
 .layout.split { display:grid;grid-template-columns:minmax(265px,1fr) minmax(0,1.6fr);gap:18px;align-items:start }
 .sample { position:sticky;top:calc(var(--zh-topbar-height) + 76px);padding:24px;overflow:auto;max-height:calc(100dvh - var(--zh-topbar-height) - 96px);overflow-wrap:anywhere }
 .sample button { margin:12px 0 }
@@ -382,14 +388,12 @@ strong { font-weight:600;font-size:16px;line-height:1.5 }
  .compact .excerpt { margin:0 }
 }
 @media (max-width:768px) {
- .library-head { display:grid;grid-template-columns:1fr auto 1fr;gap:0;margin:-16px -16px 0;top:0;padding:env(safe-area-inset-top,0px) 0 14px }
- .more,.actions { order:0 }
- .more { margin-left:10px;justify-self:start }
- .actions { grid-column:3;grid-row:1;justify-self:end;gap:0;margin-right:8px }
- .library-head h1 { font-size:17px;line-height:1.4;grid-column:2;grid-row:1 }
- .library-head :deep(.zh-icon-btn) { background:none;box-shadow:none;color:var(--zh-accent);border:0;width:44px;height:52px }
- .library-tabs,.lookup { grid-column:1/-1;margin:10px 16px 0 }
- .library-tabs button { padding:8px 0 }
+ .library-head { display:grid;grid-template-columns:1fr auto;gap:12px;margin:-16px -16px 0;top:0;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 12px }
+ .actions { grid-column:2;grid-row:1;justify-self:end;gap:0 }
+ .library-tabs,.lookup { grid-column:1/-1;margin:0 }
+ .library-tabs button { min-height:40px;padding:6px 0 }
+ .lookup { height:46px }
+ .lookup input { font-size:16px }
  .entries { padding:0 14px }
  .entry { gap:11px;padding:14px 0 }
  .excerpt { font-size:13px;margin-top:3px }

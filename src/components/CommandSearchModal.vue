@@ -2,34 +2,52 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { hasNoteContent } from '../utils/today'
 
 const store = useZhijiStore()
 const query = ref('')
 const inputEl = ref<HTMLInputElement | null>(null)
-let previouslyFocused: HTMLElement | null = null
+const dialog = ref<HTMLDialogElement>()
+
+function close() {
+  store.commandSearchOpen.value = false
+}
+function navigateResults(e:KeyboardEvent) {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !dialog.value) return
+  const rows = Array.from(dialog.value.querySelectorAll<HTMLButtonElement>('.cmd-row'))
+  const index = rows.findIndex(row=>row === document.activeElement)
+  if (index < 0 && document.activeElement !== inputEl.value) return
+  if (e.key === 'Enter' && index < 0 && query.value.trim()) {
+    e.preventDefault()
+    rows[0]?.click()
+  }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  e.preventDefault()
+  const next = index + (e.key === 'ArrowDown' ? 1 : -1)
+  const target = rows[next] ?? inputEl.value
+  target?.focus()
+}
 
 watch(
   () => store.commandSearchOpen.value,
   async open => {
     if (open) {
-      previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
       await nextTick()
+      if (!store.commandSearchOpen.value) return
+      dialog.value?.showModal()
       inputEl.value?.focus()
       inputEl.value?.select()
-    } else if (previouslyFocused) {
-      previouslyFocused.focus()
-      previouslyFocused = null
-    }
+    } else dialog.value?.close()
   }
 )
 
 watch(store.currentWorkspace, () => { query.value = '' })
 const matchedNotes = computed(() => {
   const q = query.value.trim().toLowerCase()
-  if (!q) return store.knowledgeNotes.value.slice(0, 4)
+  if (!q) return store.knowledgeNotes.value.filter(hasNoteContent).slice(0, 4)
   return store.knowledgeNotes.value
     .filter(n =>
-      [n.title,n.body,n.category,...n.tags,n.sourceUrl,...n.marks?.map(m=>m.text) ?? []].join(' ').toLowerCase().includes(q)
+      hasNoteContent(n) && [n.title,n.body,n.category,...n.tags,n.sourceUrl,...n.marks?.map(m=>m.text) ?? []].join(' ').toLowerCase().includes(q)
     )
     .slice(0, 6)
 })
@@ -81,30 +99,25 @@ function openNote(id: string) {
   store.openKnowledge(id)
 }
 
-function handleEsc(e: KeyboardEvent) {
-  if (e.isComposing) return
-  store.commandSearchOpen.value = false
-}
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="store.commandSearchOpen.value" class="cmd-overlay" @click.self="store.commandSearchOpen.value = false">
-      <div class="zh-card cmd-dialog" role="dialog" aria-modal="true" aria-label="全局快速搜索">
+    <dialog ref="dialog" class="cmd-overlay" aria-label="全局快速搜索" @click.self="close" @cancel.prevent="close" @keydown="navigateResults">
+      <div v-if="store.commandSearchOpen.value" class="zh-card cmd-dialog">
         <div class="cmd-input-row">
           <ZhIcon name="search" :size="17" />
           <input
             ref="inputEl"
             v-model="query"
             type="text"
-            placeholder="搜索知识库、复盘全文、网站工具、附件或待办任务…"
-            @keydown.esc="handleEsc"
+            aria-label="全局搜索" placeholder="搜索计划、资料、复盘…"
           />
-          <kbd class="zh-kbd">ESC</kbd>
+          <button class="dismiss" aria-label="关闭搜索" title="关闭搜索 (Esc)" @click="close"><ZhIcon name="close" :size="20"/></button>
         </div>
 
-        <div class="cmd-quick-bar">
-          <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.navigateTo('knowledge')">
+        <div v-if="!query.trim()" class="cmd-quick-bar">
+          <button type="button" class="quick-pill" @click="close(); store.openLibrary()">
             <ZhIcon name="library" :size="13" /> 我的知识库
           </button>
           <button type="button" class="quick-pill" @click="store.commandSearchOpen.value = false; store.openNewReviewModal()">
@@ -212,19 +225,27 @@ function handleEsc(e: KeyboardEvent) {
           </template>
 
           <div
-            v-if="matchedNotes.length === 0 && matchedReviews.length === 0 && matchedTasks.length === 0 && matchedBookmarks.length === 0 && matchedAttachments.length === 0"
+            v-if="query.trim() && matchedNotes.length === 0 && matchedReviews.length === 0 && matchedTasks.length === 0 && matchedBookmarks.length === 0 && matchedAttachments.length === 0"
             class="cmd-empty"
           >
-            没有找到包含「{{ query }}」的记录，可清除关键词重试
+            <p role="status">没有找到匹配的内容</p>
+            <button class="zh-btn-soft" @click="query=''; inputEl?.focus()">清空搜索</button>
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   </Teleport>
 </template>
 
 <style scoped>
-.cmd-overlay {
+.cmd-overlay[open] {
+  margin:0;
+  width:100%;
+  height:100dvh;
+  max-width:none;
+  max-height:none;
+  border:0;
+  color:var(--zh-ink);
   position: fixed;
   inset: 0;
   background: rgba(15, 25, 19, 0.42);
@@ -236,8 +257,9 @@ function handleEsc(e: KeyboardEvent) {
   z-index: var(--zh-z-command);
 }
 
+.cmd-overlay::backdrop { background:transparent; }
 @media (max-width: 768px) {
-  .cmd-overlay {
+  .cmd-overlay[open] {
     padding: calc(16px + env(safe-area-inset-top, 0px)) 12px 16px;
   }
   .cmd-dialog {
@@ -249,6 +271,9 @@ function handleEsc(e: KeyboardEvent) {
 
 .cmd-dialog {
   width: min(610px, 100%);
+  display:flex;
+  flex-direction:column;
+  max-height:100%;
   overflow: hidden;
   box-shadow: var(--zh-overlay-shadow);
 }
@@ -257,20 +282,24 @@ function handleEsc(e: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 15px 18px;
+  padding: 6px 8px 6px 18px;
   border-bottom: 1px solid var(--zh-divider);
   color: var(--zh-muted);
 }
 
 .cmd-input-row input {
   flex: 1;
+  min-width:0;
   border: none;
   outline: none;
   background: transparent;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--zh-ink);
 }
 
+.dismiss { display:grid;place-items:center;width:44px;height:44px;border:0;background:none;border-radius:50%;color:var(--zh-accent-deep); }
+.dismiss:hover { background:var(--zh-accent-soft); }
+.cmd-input-row:focus-within { border-color:var(--zh-accent); }
 .cmd-quick-bar {
   display: flex;
   gap: 8px;
@@ -327,6 +356,7 @@ function handleEsc(e: KeyboardEvent) {
   text-align: left;
 }
 
+.cmd-row:focus-visible,
 .cmd-row:hover {
   background: var(--zh-accent-soft);
 }
@@ -361,6 +391,7 @@ function handleEsc(e: KeyboardEvent) {
   font-size: 13px;
   color: var(--zh-muted);
 }
+.cmd-empty button { margin-top:14px; }
 
 @media (max-width: 768px) {
   .cmd-dialog {
@@ -368,17 +399,14 @@ function handleEsc(e: KeyboardEvent) {
     max-width: 100%;
     border-radius: var(--m-r-24, 24px);
   }
-  .cmd-input-row .zh-kbd {
-    display: none;
-  }
-  .cmd-quick-strip {
+  .cmd-quick-bar {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
     padding: var(--m-sp-8, 8px) var(--m-sp-16, 16px);
     gap: var(--m-sp-8, 8px);
   }
-  .cmd-quick-strip::-webkit-scrollbar {
+  .cmd-quick-bar::-webkit-scrollbar {
     display: none;
   }
   .cmd-results {

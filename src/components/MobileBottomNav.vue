@@ -96,7 +96,7 @@ function openNewReview() {
               type="text"
               class="zh-input quick-input"
               placeholder="加一条今日待办..."
-              @keydown.enter="submitQuickTask"
+              @keydown.enter="!$event.isComposing && submitQuickTask()"
             />
             <button type="button" class="zh-btn-soft quick-go" @click="submitQuickTask">添加</button>
           </div>

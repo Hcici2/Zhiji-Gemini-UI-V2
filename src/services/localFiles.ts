@@ -6,6 +6,7 @@ export const kindLabels: Record<AttachmentKind,string> = {
 }
 
 export function fileSize(bytes:number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return '大小未知'
   if (bytes < 1024) return bytes + ' B'
   if (bytes < 1024 ** 2) return Math.ceil(bytes / 1024) + ' KB'
   return (bytes / 1024 ** 2).toFixed(1) + ' MB'

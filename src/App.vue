@@ -90,7 +90,11 @@ watch(
 )
 
 function handleGlobalKeydown(e: KeyboardEvent) {
-  if (e.isComposing) return
+  if (e.isComposing || e.defaultPrevented) return
+  // 让当前浮层先处理按键，避免在原生选择框或计时面板上再打开全局浮层。
+  if (document.querySelector('dialog[open]:not(.cmd-overlay)')) return
+  if (store.commandSearchOpen.value && !(e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) return
+  if ((store.timerPanel.value || confirmState.open || shortcutsOpen.value) && e.key !== 'Escape') return
 
   // Ctrl/Cmd + K：全局搜索
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -102,7 +106,8 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   }
 
   // Ctrl/Cmd + B：桌面侧栏折叠/展开
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' &&
+    !(e.target as HTMLElement)?.closest?.('input,textarea,[contenteditable=true]')) {
     e.preventDefault()
     store.toggleSidebarCollapsed()
     return
@@ -207,16 +212,15 @@ function updateMobileKeyboardState() {
   }
   const vv = window.visualViewport
   const shrunk = vv ? vv.height < window.innerHeight * 0.78 : false
-  const activeTag = (document.activeElement as HTMLElement | null)?.tagName ?? ''
-  const isTextFocus = ['INPUT', 'TEXTAREA'].includes(activeTag)
-  document.documentElement.classList.toggle('mobile-kb-open', shrunk || isTextFocus)
+  const editing = document.activeElement?.matches('textarea, input:not([type=checkbox],[type=radio],[type=range],[type=file],[readonly]), [contenteditable=true]')
+  document.documentElement.classList.toggle('mobile-kb-open', shrunk || !!editing)
 }
 
 function handleMobileFocusIn(e: FocusEvent) {
   if (window.innerWidth > 768) return
   const target = e.target as HTMLElement | null
   if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) {
-    document.documentElement.classList.add('mobile-kb-open')
+    updateMobileKeyboardState()
     window.setTimeout(() => {
       if (document.activeElement === target) target.scrollIntoView({ block: 'nearest' })
     }, 180)
@@ -230,7 +234,7 @@ function handleMobileFocusOut() {
 const SHEET_BACKDROP_SELECTOR =
   '.mobile-sheet-overlay, .mobile-sheet-backdrop, .timer-sheet-wrap.is-mobile-open, .task-edit-sheet-wrap, .quick-plan-sheet-wrap, .bm-form-sheet-wrap, .kb-filter-sheet-wrap, .kb-mgr-sheet-wrap, .cmd-overlay, .sc-overlay, .lock-overlay, .ztp-backdrop'
 const SHEET_SCROLLABLE_SELECTOR =
-  '.mobile-sheet-panel, .mobile-sheet-card, .timer-card, .task-detail-drawer, .quick-plan-opts, .form-card, .filter-panel, .mgr-panel, .cmd-dialog, .ztp-col-list, .ztp-panel'
+  '.mobile-sheet-panel, .mobile-sheet-card, .timer-card, .task-detail-drawer, .quick-plan-opts, .form-card, .filter-panel, .mgr-panel, .cmd-results, .ztp-col-list, .ztp-panel'
 
 function handleSheetWheelGuard(e: WheelEvent) {
   if (window.innerWidth > 768) return
@@ -314,7 +318,7 @@ onBeforeUnmount(() => {
 
     <!-- 全局轻提示 Toast -->
     <Transition name="toast-fade">
-      <div v-if="store.toastMessage.value" class="zh-toast" :data-library="store.activePage.value==='knowledge' || store.activePage.value==='note-detail'" :class="`tone-${store.toastTone.value}`" role="status">
+      <div v-if="store.toastMessage.value" class="zh-toast" :data-above-bar="['knowledge','note-detail','detail'].includes(store.activePage.value)" :class="`tone-${store.toastTone.value}`" role="status">
         <span class="toast-dot" />
         <span>{{ store.toastMessage.value }}</span>
       </div>
@@ -349,6 +353,7 @@ onBeforeUnmount(() => {
 
 .zh-toast {
   position: fixed;
+  pointer-events:none;
   right: 24px;
   bottom: 24px;
   z-index: var(--zh-z-toast);
@@ -405,10 +410,9 @@ onBeforeUnmount(() => {
     padding-top: 0;
     padding-bottom: calc(var(--zh-mobile-bar-height) + 28px);
   }
-  .zh-toast[data-library=true] {
+  .zh-toast[data-above-bar=true] {
     top:auto !important;
     bottom:calc(92px + env(safe-area-inset-bottom,0px)) !important;
-    pointer-events:none;
   }
   .zh-toast {
     left: 16px;

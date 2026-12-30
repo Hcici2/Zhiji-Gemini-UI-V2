@@ -329,8 +329,11 @@ try {
   assert.equal(store.knowledgeNotes.value.length,countBefore)
   console.log('PROJECT FOLDERS / ORIGINALS / UNDO / ROLLBACK TESTS PASSED')
 
-  const { classify, fileKey, markLabel, webLink, readOriginal, digestFile, positionKey, savedPosition } =
+  const { classify, fileKey, fileSize, markLabel, webLink, readOriginal, digestFile, positionKey, savedPosition } =
     await vite.ssrLoadModule('/src/services/localFiles.ts')
+  assert.equal(fileSize(undefined),'大小未知')
+  assert.equal(fileSize(0),'0 B')
+  assert.equal(fileSize(2048),'2 KB')
   assert.equal(classify('采访.M4A',''), 'audio')
   assert.equal(classify('记录','application/pdf'), 'pdf')
   assert.equal(classify('笔记.md',''), 'doc')

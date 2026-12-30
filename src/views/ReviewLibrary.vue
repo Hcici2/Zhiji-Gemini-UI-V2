@@ -119,7 +119,7 @@ function save() {
 <template>
   <ReviewArchive v-if="archive"/>
   <div v-else class="review-day" :class="{single:!summary.groups.length}">
-    <header class="day-head">
+    <header class="day-head zh-root-head">
       <h1>复盘</h1>
       <time :datetime="day">{{ dateLabel }}</time>
       <button v-if="store.reviews.value.length" class="zh-btn-soft history" @click="store.showReviewArchive(true)">
@@ -211,8 +211,7 @@ function save() {
 .review-day { max-width:1120px; margin:auto; color:var(--zh-ink); --gutter:var(--zh-content-pad); }
 .review-day.single { max-width:740px; }
 .day-head,.line,h2,.plain,.entry,.tools,.quote,.group header,.trace { display:flex; align-items:center; gap:12px; }
-.day-head { margin:2px 0 20px; gap:16px; }
-h1 { font-size:32px; line-height:1.3; }
+.day-head { gap:16px; }
 time { font-size:15px; color:var(--zh-ink-secondary); }
 .history,.save,.line>small,.line>.plain { margin-left:auto; }
 .day-columns { display:grid; grid-template-columns:minmax(0,1.22fr) minmax(0,1fr); gap:22px; align-items:start; }
@@ -267,10 +266,9 @@ h3 { font-size:15px; margin-right:auto; }
  .day-columns { grid-template-columns:minmax(0,1fr); gap:16px; }
 }
 @media(max-width:768px) {
- .day-head { margin:env(safe-area-inset-top,0px) 0 14px; gap:12px; }
- h1 { font-size:28px; }
+ .day-head { gap:12px; }
  time { font-size:14px; }
- .day-head,.history,.plain,.tools button { min-height:44px; }
+ .history,.plain,.tools button { min-height:44px; }
  .paper,.traces { padding-block:8px 12px; }
  .reflection { min-height:110px; }
  textarea { resize:none; }

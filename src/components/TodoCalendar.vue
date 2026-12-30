@@ -165,22 +165,23 @@ const overview = computed(() => Array.from({ length: 12 }, (_, i) =>
 }
 @media (max-width: 768px) {
   .calendar { padding: 8px 12px; box-shadow: var(--zh-shadow-sm); }
-  .toolbar { gap: clamp(7px, 3vw, 16px); margin: 0 0 4px; }
+  .toolbar { gap:4px; margin:0 0 4px; }
   .days { margin: 0 -8px; }
   .days > span { padding: 4px 0; font-size: 13px; }
   .jump .heading { font-size: 15px; gap: 2px; }
-  .switch button { width: clamp(26px, 8vw, 40px); }
+  .jump button { min-width:36px; height:44px; }
+  .today-link { min-width:40px; height:44px; }
+  .switch button { width:clamp(34px,9.5vw,44px); height:36px; }
   .day { padding: 0; gap: 0; min-height: 48px; }
   .day small { line-height: 13px; min-height: 13px; }
   .day b { width: 25px; }
   .day i { width: 5px; height: 5px; }
   .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  @media (max-width: 375px) {
-    .jump button { min-width: 23px; }
-    .toolbar { gap: 5px; }
-    .today-link { font-size: 13px; }
-    .calendar { padding-inline: 9px; }
-    .jump .heading { font-size: 14px; }
+  @container (max-width:320px) {
+    .toolbar { flex-wrap:wrap; }
+    .switch { width:100%; }
+    .switch button { flex:1; }
+    .jump button { min-width:42px; }
   }
   .overview button { padding: 6px 3px; }
 }

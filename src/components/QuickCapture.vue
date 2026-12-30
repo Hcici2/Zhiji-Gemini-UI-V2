@@ -43,7 +43,7 @@ function submit() {
     <ZhIcon v-if="compact" name="pen"/>
     <textarea v-model="text" aria-label="速记内容" class="zh-input" :rows="compact ? 1 : 2"
       :placeholder="projectId ? kind === '决定' ? '决定怎么做？为什么？' : '写下这次的' + kind + '…' : compact ? '记下此刻的想法…' : '记下想法、摘抄或链接…'"
-      @keydown.ctrl.enter.prevent="submit" @keydown.meta.enter.prevent="submit"/>
+      @keydown.ctrl.enter.prevent="!$event.isComposing && submit()" @keydown.meta.enter.prevent="!$event.isComposing && submit()"/>
     <div v-if="!compact" class="capture-tools">
       <button type="button" class="zh-btn-soft" :aria-expanded="expanded" @click="expanded = !expanded">
         <ZhIcon name="paperclip" :size="15"/>已有附件{{ count ? ' · ' + count : '' }}

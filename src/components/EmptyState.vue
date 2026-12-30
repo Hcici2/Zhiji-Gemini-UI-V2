@@ -4,7 +4,7 @@ import ZhIcon, { type ZhIconName } from './ZhIcon.vue'
 defineProps<{
   icon?: ZhIconName
   title: string
-  description: string
+  description?: string
 }>()
 </script>
 
@@ -14,7 +14,7 @@ defineProps<{
       <ZhIcon :name="icon ?? 'leaf'" :size="24" />
     </div>
     <h3 class="empty-title">{{ title }}</h3>
-    <p class="empty-desc">{{ description }}</p>
+    <p v-if="description" class="empty-desc">{{ description }}</p>
     <div v-if="$slots.actions" class="empty-actions">
       <slot name="actions" />
     </div>
