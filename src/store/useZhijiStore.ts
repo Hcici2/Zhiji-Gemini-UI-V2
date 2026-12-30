@@ -966,7 +966,7 @@ function saveReview(entry: ReviewEntry) {
   editorModalOpen.value = false
 }
 
-function openNoteDetail(noteId: string, pushTrail = true) {
+function openNoteDetail(noteId: string | null, pushTrail = true) {
   pageScrollMap.set(activePage.value, window.scrollY)
   if (activePage.value === 'note-detail' && pushTrail && knowledgeWs.selectedNoteId.value && knowledgeWs.selectedNoteId.value !== noteId) {
     knowledgeWs.noteNavTrail.value.push(knowledgeWs.selectedNoteId.value)
@@ -976,10 +976,11 @@ function openNoteDetail(noteId: string, pushTrail = true) {
     knowledgeWs.noteNavTrail.value = []
     pushBrowserBackState('note-detail')
   }
-  knowledgeWs.selectedNoteId.value = noteId
+  // 新建时先写草稿，首次保存成功才生成知识库条目和阅读记录。
+  knowledgeWs.selectedNoteId.value = noteId ?? ''
   const opened = knowledgeWs.knowledgeNotes.value.find(n => n.id === noteId)
   if (opened) opened.progressAt = Date.now()
-  knowledgeWs.markLastReadNote(noteId)
+  if (noteId) knowledgeWs.markLastReadNote(noteId)
   activePage.value = 'note-detail'
   sidebarMobileOpen.value = false
   window.scrollTo({ top: 0, behavior: 'smooth' })

@@ -8,6 +8,8 @@ const props = defineProps<{ file:Blob; page:number }>()
 const emit = defineEmits<{ change:[page:number]; ready:[]; error:[] }>()
 const canvas = ref<HTMLCanvasElement>()
 const count = ref(0)
+const zoomed = ref(false)
+const paper = ref<HTMLElement>()
 const loaded = ref(false)
 let document:PDFDocumentProxy | undefined
 let task:PDFDocumentLoadingTask | undefined
@@ -21,6 +23,7 @@ async function paint(){
   const current=Math.min(count.value, Math.max(1,Math.floor(props.page)))
   if (current !== props.page) return emit('change',current)
   rendering?.cancel()
+  paper.value?.scrollTo(0,0)
   const surface=canvas.value
   loaded.value=false
   try {
@@ -68,15 +71,27 @@ function jump(e: Event) {
       <input type="number" aria-label="页码" :value="page" min="1" :max="count" @change="jump" @keydown.enter="($event.target as HTMLInputElement).blur()"/>
       <span>/ {{ count }}</span>
       <button class="zh-icon-btn" aria-label="下一页" :disabled="page>=count" @click="emit('change',page+1)"><ZhIcon name="chevron-right"/></button>
+      <button class="zh-icon-btn" :aria-label="zoomed?'适合宽度':'放大页面'" :title="zoomed?'适合宽度':'放大页面'" :aria-pressed="zoomed" @click="zoomed=!zoomed">
+        <ZhIcon :name="zoomed?'minimize':'maximize'" :size="16"/>
+      </button>
     </nav>
     <p v-if="!loaded" role="status">正在打开文档…</p>
-    <canvas ref="canvas" v-show="loaded" :aria-label="'PDF 第 '+page+' 页'"/>
+    <div ref="paper" class="paper" :class="{ zoomed }">
+      <canvas ref="canvas" v-show="loaded" :aria-label="'PDF 第 '+page+' 页'"/>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .pdf-view { text-align:center }
-nav { display:flex;justify-content:center;align-items:center;gap:10px;margin:8px 0 }
+nav { display:flex;justify-content:center;align-items:center;gap:clamp(4px,1vw,10px);margin:0 0 10px }
+nav span { font-size:14px;white-space:nowrap }
+nav button { flex:none }
+nav button:last-child { margin-left:6px }
+.paper { overflow:auto;max-width:100%;box-shadow:var(--zh-shadow-pill);scrollbar-width:thin }
+.zoomed { max-height:65dvh }
+.zoomed canvas { width:200%;max-width:none }
+@media(max-width:420px) { nav input { width:46px } nav button:last-child { margin-left:0 } }
 input { width:64px;border:1px solid var(--zh-border);border-radius:10px;text-align:center;background:var(--zh-panel);color:inherit;font-size:16px;min-height:36px }
 canvas { display:block;width:100%;height:auto;box-shadow:var(--zh-shadow-pill) }
 </style>

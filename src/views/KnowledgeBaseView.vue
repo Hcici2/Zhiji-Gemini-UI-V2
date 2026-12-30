@@ -173,10 +173,8 @@ function createProject() {
   store.openKnowledge(created.id)
 }
 function newNote() {
-  const created = store.commitNote({title:'',body:'',category:'收集箱',tags:[],archiveDate:store.todayStr.value})
-  if (!created) { modal.value?.close();store.showToast('无法创建，请检查存储空间','warning');return }
   choose('all')
-  store.openNoteDetail(created.id,false)
+  store.openNoteDetail(null,false)
 }
 function select(n:KnowledgeNote) {
   if (batch.value) toggleSelect(n.id)

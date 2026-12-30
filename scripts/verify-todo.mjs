@@ -14,6 +14,7 @@ const vite = await createServer({
 globalThis.window = {
   localStorage: {
     getItem: key => data.get(key) ?? null,
+    removeItem: key => data.delete(key),
     setItem: (key, value) => data.set(key, value)
   },
   addEventListener: noop, setInterval: tick => ticks.push(tick), setTimeout: noop, clearTimeout: noop
@@ -312,6 +313,32 @@ try {
   assert.equal(find(first.noteId).marks[0].position,8)
   window.localStorage.setItem = write
   console.log('LIBRARY / FILE REUSE / MARK / RESTORE TESTS PASSED')
+
+  // 点开新建、输入、离开，均不应生成空白资料或占用另一篇笔记的编辑草稿。
+  const beforeWriting = store.knowledgeNotes.value.length
+  const priorReading = store.lastReadNoteId.value
+  window.scrollTo = noop
+  store.openNoteDetail(null, false)
+  assert.equal(store.selectedNoteId.value, '')
+  assert.equal(store.lastReadNoteId.value, priorReading)
+  const draft = { editingId:null,title:'未完成的想法',body:'待整理',archiveDate:today,
+    category:'收集箱',tagsInput:'',pinned:false,linkedNoteIds:[],attachmentIds:[],savedAt:Date.now() }
+  assert.equal(store.saveNoteDraft(draft),true)
+  assert.equal(store.saveNoteDraft({...draft,editingId:first.noteId,title:'旧文修改'}),true)
+  assert.equal(store.knowledgeNotes.value.length,beforeWriting)
+  assert.equal(store.readNewDraft().title,draft.title)
+  store.clearNoteDraft(null)
+  assert.ok(!store.readNewDraft())
+  assert.equal(store.noteDraftMeta.value.title,'旧文修改')
+  store.clearNoteDraft(first.noteId)
+  assert.equal(store.noteDraftMeta.value,null)
+  assert.equal(store.getNoteDisplayTitle({title:'',body:'',excerpt:'暂无正文摘要'}),'空白笔记')
+  const noPage = {...mark,id:'m2',unit:'note',position:0,fileId:'',fileName:'',checksum:'',text:'随手记'}
+  assert.ok(store.commitNote({...find(first.noteId),marks:[noPage,mark]}))
+  const storedNote = JSON.parse(data.get('zhiji-knowledge-v2:local')).knowledgeNotes.find(n=>n.id===first.noteId)
+  assert.equal(storedNote.marks[0].text,'随手记')
+  assert.equal(storedNote.marks[1].position,8)
+  console.log('NOTE DRAFT / READING NOTES TESTS PASSED')
 } finally {
   await vite.close()
 }

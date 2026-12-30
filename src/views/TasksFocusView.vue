@@ -21,6 +21,7 @@ const page = ref<'day' | 'manage' | 'stats'>('day')
 const statusNames = { active: '进行中', upcoming: '未开始', ended: '已结束' }
 const status = ref<TodoHabitStatus>('active')
 const preferencesOpen = ref(false)
+const dayMenu = ref<HTMLDialogElement>()
 const detail = ref<TodoHabitItem>()
 const timeStats = ref(false)
 watch(store.todoHabits, items => {
@@ -60,6 +61,7 @@ watch(store.activePage, next => {
     editing.value = undefined
     detail.value = undefined
     preferencesOpen.value = false
+    dayMenu.value?.close()
     page.value = 'day'
   }
 })
@@ -68,11 +70,13 @@ const items = computed(() => page.value === 'manage'
   ? store.todoHabits.value.filter(item => store.getTodoHabitStatus(item) === status.value)
   : store.getTodoHabitsForDate(date.value).sort((a,b) => (a.reminderTime || '99').localeCompare(b.reminderTime || '99')))
 const selectedDay = computed(() => parseLocalDate(date.value).toLocaleDateString('zh-CN', {
-  month: 'long', day: 'numeric', weekday: 'short'
+  month: 'long', day: 'numeric'
 }))
+const weekday = computed(() => parseLocalDate(date.value).toLocaleDateString('zh-CN', {weekday:'short'}))
 const completed = computed(() => items.value.filter(item => item.completedDates[date.value]).length)
 const reviews = computed(() => store.reviewsByDate.value.get(date.value) ?? [])
-const notes = computed(() => store.knowledgeNotes.value.filter(n => n.archiveDate === date.value))
+const notes = computed(() => store.knowledgeNotes.value.filter(n => n.archiveDate === date.value &&
+  (n.title.trim() || n.body.trim() || n.sourceUrl || n.attachmentIds.length || n.marks?.length || n.project)))
 const daySeconds = computed(() => items.value.reduce((n,item) => n + store.planSeconds(item.id, date.value), 0))
 
 function subtitle(item: TodoHabitItem) {
@@ -154,12 +158,13 @@ function savedItem(item: TodoHabitItem) {
       </div>
       <section v-else-if="!detail" class="entries" :aria-label="page === 'day' ? date + '的事项' : statusNames[status]">
         <div v-if="page === 'day'" class="agenda-head">
-          <div>
-            <h2>{{ selectedDay }}</h2>
-            <small>已完成 {{ completed }} / {{ items.length }}<template v-if="daySeconds"> · 计划用时 {{ duration(daySeconds) }}</template></small>
-          </div>
-          <button aria-label="新建待办或打卡" @click="editing = null"><ZhIcon name="plus" :size="16"/>新建</button>
-          <div class="progress"><i :style="{ width: (items.length ? completed / items.length * 100 : 0) + '%' }"/></div>
+          <button class="day-title" :aria-label="selectedDay + weekday + '，查看足迹与更多'" aria-haspopup="dialog" @click="dayMenu?.showModal()">
+            <span class="date-line">{{ selectedDay }} {{ weekday }} <ZhIcon name="chevron-down" :size="15"/></span>
+            <small v-if="items.length">已完成 {{ completed }} / {{ items.length }}<template v-if="daySeconds"> · 计划用时 {{ duration(daySeconds) }}</template></small>
+            <small v-else>暂无安排</small>
+          </button>
+          <button class="add-plan" aria-label="新建待办或打卡" @click="editing = null"><ZhIcon name="plus" :size="16"/>新建</button>
+          <div v-if="items.length" class="progress"><i :style="{ width: completed / items.length * 100 + '%' }"/></div>
         </div>
         <article v-for="item in items" :key="item.id" class="entry zh-card">
           <button class="details" @click="detail = item">
@@ -176,21 +181,30 @@ function savedItem(item: TodoHabitItem) {
             <ZhIcon name="check" :size="21"/>
           </button>
         </article>
-        <p v-if="!items.length" class="empty">{{ page === 'day' ? '这一天没有安排' : '暂无' + statusNames[status] + '的事项' }}</p>
-        <div v-if="page === 'day'" class="plan-links">
-          <button @click="page = 'manage'; status = 'active'"><ZhIcon name="target" :size="16"/>管理事项</button>
-          <button @click="store.openLibrary('projects')"><ZhIcon name="folder" :size="16"/>项目文件夹</button>
-        </div>
-        <details v-if="page === 'day'" class="day-links">
-          <summary>当日足迹 · {{ reviews.length }} 篇复盘 · {{ notes.length }} 条资料</summary>
-          <button v-for="r in reviews" :key="r.id" @click="store.openReviewDetail(r.id)">{{ r.title }}</button>
-          <button v-for="n in notes" :key="n.id" @click="store.openKnowledge(n.id)">{{ store.getNoteDisplayTitle(n) }}</button>
-          <button @click="store.openNewReviewModal({date})"><ZhIcon name="pen" :size="14"/> 写这天的复盘</button>
-        </details>
+        <p v-if="page === 'manage' && !items.length" class="empty">暂无{{ statusNames[status] }}的事项</p>
       </section>
     </div>
 
     <Teleport to="body">
+      <dialog ref="dayMenu" class="todo-dialog day-menu" aria-labelledby="day-menu-title" @click.self="dayMenu?.close()">
+        <div class="day-content">
+          <div class="pref-row">
+            <h2 id="day-menu-title">{{ selectedDay }} {{ weekday }}</h2>
+            <button class="zh-icon-btn" aria-label="关闭日期菜单" @click="dayMenu?.close()"><ZhIcon name="close"/></button>
+          </div>
+          <button @click="dayMenu?.close(); store.openNewReviewModal({date})"><ZhIcon name="pen"/>写这天的复盘</button>
+          <button @click="dayMenu?.close(); store.openLibrary('projects')"><ZhIcon name="folder"/>项目文件夹</button>
+          <template v-if="reviews.length || notes.length">
+            <h3>当日足迹</h3>
+            <button v-for="r in reviews" :key="r.id" @click="dayMenu?.close(); store.openReviewDetail(r.id)">
+              <ZhIcon name="history"/><span>{{ r.title }}</span>
+            </button>
+            <button v-for="n in notes" :key="n.id" @click="dayMenu?.close(); store.openKnowledge(n.id)">
+              <ZhIcon :name="n.project ? 'folder' : 'file-text'"/><span>{{ n.title.trim() || n.body.trim().slice(0,60) || n.sourceUrl || '附件资料' }}</span>
+            </button>
+          </template>
+        </div>
+      </dialog>
       <div v-if="preferencesOpen" class="todo-shade" @click.self="preferencesOpen = false" @keydown.esc.stop="preferencesOpen = false">
         <section role="dialog" aria-modal="true" aria-label="日历偏好" class="todo-dialog">
           <div class="pref-row"><h2>日历偏好</h2><button aria-label="关闭" @click="preferencesOpen = false"><ZhIcon name="close"/></button></div>
@@ -333,16 +347,24 @@ function savedItem(item: TodoHabitItem) {
 .tools { justify-self: end; display: flex; border-radius: var(--zh-radius-pill); }
 .tools button { height: 40px; }
 .tools .desktop-timer, .desktop-label, .agenda-head { display:none; }
-.plan-links { display:flex; justify-content:space-evenly; gap:8px; padding:8px; }
-.day-links { padding:0 16px 12px; font-size:14px; color:var(--zh-muted); }
-.day-links summary { cursor:pointer; line-height:44px; }
-.day-links button { display:block; text-align:left; min-height:44px; color:var(--zh-accent-deep); overflow-wrap:anywhere; }
-.plan-links button { display:flex; align-items:center; gap:6px; min-height:44px; font-size:14px; color:var(--zh-accent-deep); }
+.agenda-head .day-title { display:grid;gap:3px;min-height:44px;text-align:left;align-content:center;color:var(--zh-ink) }
+.date-line { display:flex;align-items:center;gap:5px;font-size:18px;font-weight:650;line-height:1.4 }
+.date-line svg { color:var(--zh-muted) }
+.day-menu { color:var(--zh-ink);border:0;padding:0;margin:auto;max-width:none; }
+.day-menu::backdrop { background:rgb(15 32 21 / 32%) }
+.day-content { padding:16px 20px }
+.day-content h3 { color:var(--zh-muted);font-size:13px;font-weight:500;border-top:1px solid var(--zh-divider);padding:16px 0 4px;margin-top:6px }
+.day-content > button { display:flex;align-items:center;gap:12px;min-height:48px;border:0;background:none;color:inherit;font-size:15px;text-align:left;padding:8px 4px;width:100%;border-radius:12px }
+.day-content > button svg { flex:none;color:var(--zh-accent-deep) }
+.day-content > button span { overflow:hidden;white-space:nowrap;text-overflow:ellipsis }
+.day-content > button:hover { background:var(--zh-accent-soft) }
 @media(max-width:768px) {
   .entries .agenda-head { display:flex; align-items:center; justify-content:space-between; }
-  .agenda-head h2 { font-size:17px; }
+  .date-line { font-size:17px }
+  .day-menu { width:100%;margin:auto 0 0;border-radius:24px 24px 0 0 }
+  .day-content { padding-bottom:calc(20px + env(safe-area-inset-bottom,0px)) }
   .agenda-head small { color:var(--zh-muted); font-size:13px; }
-  .agenda-head button { display:flex; align-items:center; justify-content:center; gap:4px; min-height:44px; padding:0 14px; border-radius:999px; color:var(--zh-on-accent); font-size:14px; background:var(--zh-accent); }
+  .agenda-head .add-plan { display:flex; align-items:center; justify-content:center; gap:4px; min-height:44px; padding:0 14px; border-radius:999px; color:var(--zh-on-accent); font-size:14px; background:var(--zh-accent); }
   .agenda-head .progress { display:none; }
 }
 @media (min-width:769px) {
@@ -429,14 +451,13 @@ nav button[aria-pressed=true]::after {
 .check[aria-pressed=true]::before { border-color: var(--zh-accent); background: var(--zh-accent); }
 .check:active { transform: scale(.92); }
 @media (min-width:769px) {
-  .agenda-head { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; padding:20px 20px 6px; }
-  .agenda-head h2 { font-size:18px; margin-bottom:4px; }
+  .agenda-head { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; padding:18px 20px 10px; }
   .agenda-head small { color:var(--zh-muted); font-size:13px; }
-  .agenda-head button {
+  .agenda-head .add-plan {
     display:flex; align-items:center; gap:4px; background:var(--zh-accent); color:var(--zh-on-accent);
     padding:9px 14px; border-radius:11px; font-size:14px; font-weight:600;
   }
-  .agenda-head button:hover { background:var(--zh-accent-hover); }
+  .agenda-head .add-plan:hover { background:var(--zh-accent-hover); }
   .progress { grid-column:1/-1; background:var(--zh-field); height:5px; border-radius:5px; }
   .progress i { display:block; background:var(--zh-accent); height:100%; border-radius:inherit; }
   .calendar + .entries {

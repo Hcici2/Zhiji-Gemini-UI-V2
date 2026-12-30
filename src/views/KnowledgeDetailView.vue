@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
+import type { KnowledgeNote } from '../types'
+import ReadingNotes from '../components/ReadingNotes.vue'
 import MaterialReader from '../components/MaterialReader.vue'
 import MaterialImport from '../components/MaterialImport.vue'
 import { webLink, markLabel } from '../services/localFiles'
@@ -15,7 +17,12 @@ import { countRealCharacters } from '../utils/date'
 
 const store = useZhijiStore()
 
-const note = computed(() => store.selectedNote.value)
+const creating = computed(() => store.selectedNoteId.value === '')
+const note = computed<KnowledgeNote|null>(() => creating.value ? {
+  id:'', title:'', body:'', excerpt:'', category:'收集箱', tags:[], archiveDate:store.todayStr.value,
+  createdAt:'',updatedAt:'',wordCount:0,readMinutes:0,pinned:false,linkedNoteIds:[],attachmentIds:[],versions:[]
+} : store.selectedNote.value)
+const draftSaved = ref(true)
 const editing = ref(false)
 const focusWriting = ref(false)
 const showVersions = ref(false)
@@ -92,21 +99,39 @@ watch(
   () => note.value?.id,
   () => {
     syncFromNote()
-    // 新建空白笔记自动进入编辑态，提笔即写
-    editing.value = Boolean(note.value && !note.value.title.trim() && !note.value.body.trim())
+    const pending = creating.value ? store.readNewDraft() : store.noteDraftMeta.value
+    const draft = pending && pending.editingId === (note.value?.id || null) ? pending : null
+    if (draft) {
+      editTitle.value=draft.title
+      editBody.value=draft.body
+      editCategory.value=draft.category
+      editArchiveDate.value=draft.archiveDate
+      editTagsInput.value=draft.tagsInput
+      editSourceUrl.value=draft.sourceUrl ?? ''
+      isDirty.value=true
+    }
+    draftSaved.value=true
+    editing.value = Boolean(creating.value || draft || (note.value && !note.value.title.trim() && !note.value.body.trim() && !note.value.attachmentIds.length && !note.value.sourceUrl))
     focusWriting.value = false
     showVersions.value = false
     showReadFind.value = false
     moreMenuOpen.value = false
+    newTaskFromNote.value=''
+    attachTargetId.value=''
+    linkTargetId.value=''
   },
   { immediate: true }
 )
 
 watch([editTitle, editBody, editCategory, editTagsInput, editArchiveDate, editSourceUrl], () => {
   if (!editing.value || !note.value) return
-  isDirty.value = true
-  store.saveNoteDraft({
-    editingId: note.value.id,
+  const n=note.value
+  isDirty.value=editTitle.value!==n.title || editBody.value!==n.body ||
+    editCategory.value!==n.category || editArchiveDate.value!==n.archiveDate ||
+    editTagsInput.value!==n.tags.join('，') || editSourceUrl.value!==(n.sourceUrl ?? '')
+  if (!isDirty.value) { store.clearNoteDraft(n.id || null); return }
+  draftSaved.value=store.saveNoteDraft({
+    editingId: n.id || null,
     title: editTitle.value,
     body: editBody.value,
     category: editCategory.value,
@@ -118,6 +143,7 @@ watch([editTitle, editBody, editCategory, editTagsInput, editArchiveDate, editSo
     attachmentIds: [...note.value.attachmentIds],
     savedAt: Date.now()
   })
+  if (!draftSaved.value) store.showToast('草稿暂存失败，请保留当前页面','warning')
 })
 
 const liveChars = computed(() => countRealCharacters(`${editTitle.value}${editBody.value}`))
@@ -171,10 +197,32 @@ function downloadNoteTxt() {
   store.showToast('已导出纯文本 .txt', 'success')
 }
 
+const notebook=ref<InstanceType<typeof ReadingNotes>>()
+const reader=ref<InstanceType<typeof MaterialReader>>()
+const related=ref<HTMLDetailsElement>()
+const searchInput=ref<HTMLInputElement>()
 const selectedFile = ref('')
+const source=computed(()=>webLink(note.value?.sourceUrl))
+const sourceHost=computed(()=>source.value ? new URL(source.value).hostname : '')
+function locate(position:number) {
+  reader.value?.jump(position)
+  fileAnchor.value?.scrollIntoView({block:'start'})
+}
+function showRelated(){
+  moreMenuOpen.value=false
+  if (!related.value) return
+  related.value.open=true
+  nextTick(()=>related.value?.scrollIntoView({block:'start'}))
+}
+function toggleFind(){
+  moreMenuOpen.value=false
+  showReadFind.value=!showReadFind.value
+  nextTick(()=>searchInput.value?.focus())
+}
 const fileAnchor = ref<HTMLElement>()
+const markCount=computed(()=>note.value?.marks?.filter(m=>!m.fileId || m.fileId===displayedFile.value?.id).length ?? 0)
 const displayedFile = computed(() => attachedFiles.value.find(a=>a.id===selectedFile.value) ?? attachedFiles.value[0])
-watch(()=>note.value?.id,()=>{ selectedFile.value='' })
+watch(()=>note.value?.id,()=>{ selectedFile.value='';readFindQuery.value='';readFindIndex.value=0 })
 function showFile(id:string) {
   selectedFile.value=id
   if (editing.value) { store.showToast('保存笔记后可预览附件','info');return }
@@ -218,7 +266,7 @@ const attachedFiles = computed(() => {
   return store.attachments.value.filter(a => note.value!.attachmentIds.includes(a.id))
 })
 
-const detachedMarks = computed(() => note.value?.marks?.filter(m=>
+const detachedMarks = computed(() => note.value?.marks?.filter(m=>m.fileId &&
   !attachedFiles.value.some(a=>a.id===m.fileId && a.checksum===m.checksum)))
 const availableAttachments = computed(() => {
   if (!note.value) return []
@@ -241,6 +289,11 @@ const linkedPlans = computed(() => store.todoHabits.value.filter(t =>
 
 function saveChanges() {
   if (!note.value) return
+  const originalId=note.value.id
+  if (!editTitle.value.trim() && !editBody.value.trim() && !editSourceUrl.value.trim() && !note.value.attachmentIds.length && !note.value.marks?.length) {
+    store.showToast('先写点内容或填个标题再保存','info')
+    return
+  }
   const prevCat = note.value.category
   const tags = editTagsInput.value
     .split(/[,，\s]+/)
@@ -262,10 +315,12 @@ function saveChanges() {
     attachmentIds: note.value.attachmentIds
   })
   if (!saved) { store.showToast('未保存，请检查存储空间或笔记冲突','warning');return }
-  store.clearNoteDraft()
+  store.clearNoteDraft(originalId || null)
+  if (!originalId) store.markLastReadNote(saved.id)
   isDirty.value = false
   editing.value = false
   focusWriting.value = false
+  if (!originalId) {store.showToast('笔记已保存','success');return}
   if (prevCat !== editCategory.value) {
     store.showToast(`已保存并移至分类「${editCategory.value}」（旧版本已自动归档）`, 'success')
   } else {
@@ -283,8 +338,9 @@ async function cancelEdit() {
     })
     if (!ok) return
   }
+  store.clearNoteDraft(note.value?.id || null)
+  if (creating.value) {store.goBackNoteHistory();return}
   syncFromNote()
-  store.clearNoteDraft()
   editing.value = false
   focusWriting.value = false
 }
@@ -382,7 +438,7 @@ function downloadNoteMd() {
     </template>
   </EmptyState>
 
-  <div v-else class="page-note-detail" :class="{ 'is-focus-mode': focusWriting }">
+  <div v-else class="page-note-detail" :class="{ 'is-focus-mode': focusWriting || creating, 'is-reading': !editing }">
     <!-- 顶部上下文栏 -->
     <header class="detail-top">
       <button type="button" class="back-btn" @click="store.goBackNoteHistory()">
@@ -408,9 +464,10 @@ function downloadNoteMd() {
             type="button"
             class="zh-icon-btn"
             :class="{ active: showReadFind }"
+            v-if="note.body.trim()"
             title="在正文查找"
             aria-label="在正文查找"
-            @click="showReadFind = !showReadFind"
+            @click="toggleFind"
           >
             <ZhIcon name="search" :size="15" />
           </button>
@@ -470,7 +527,7 @@ function downloadNoteMd() {
           </div>
         </template>
         <template v-else>
-          <span class="tnum char-count">{{ liveChars }} 字{{ isDirty ? ' · 草稿已暂存' : '' }}</span>
+          <span class="tnum char-count">{{ liveChars }} 字{{ isDirty ? draftSaved ? ' · 草稿已暂存' : ' · 暂存失败' : '' }}</span>
           <button type="button" class="zh-btn-soft" @click="focusWriting = !focusWriting">
             <ZhIcon :name="focusWriting ? 'minimize' : 'maximize'" :size="14" />
             <span>{{ focusWriting ? '退出专注' : '专注模式' }}</span>
@@ -519,20 +576,27 @@ function downloadNoteMd() {
       <!-- 左侧主阅读/编辑卡 -->
       <article class="zh-card main-canvas">
         <template v-if="!editing">
-          <div class="meta-row tnum">
+          <h1 class="note-h1">{{ store.getNoteDisplayTitle(note) }}</h1>
+          <div v-if="!displayedFile || source" class="meta-row tnum">
             <span v-if="note.pinned">已置顶</span>
             <span>{{ note.archiveDate }}</span>
-            <span v-if="note.body.trim()">{{ note.wordCount }} 字</span>
+            <a v-if="source" class="source-link" :href="source" target="_blank" rel="noopener noreferrer" :title="source">
+              <ZhIcon name="globe" :size="15"/>{{ sourceHost }} <ZhIcon name="external-link" :size="13"/>
+            </a>
           </div>
-          <h1 class="note-h1">{{ store.getNoteDisplayTitle(note) }}</h1>
-          <a v-if="webLink(note.sourceUrl)" class="source-link" :href="webLink(note.sourceUrl)" target="_blank" rel="noopener noreferrer">
-            <ZhIcon name="globe" :size="16"/>{{ webLink(note.sourceUrl) }}
-          </a>
+          <details v-if="noteHeadings.length > 1" class="organize">
+            <summary>目录</summary>
+            <div class="toc-list">
+              <button v-for="h in noteHeadings" :key="h.id" type="button" class="toc-item" :class="'lv-'+h.level"
+                @click="scrollToHeading(h.id)">{{ h.text }}</button>
+            </div>
+          </details>
           <div v-if="displayedFile" ref="fileAnchor" class="reader-anchor">
-            <MaterialReader :file="displayedFile" :key="note.id + displayedFile.id" :note="note"/>
+            <nav v-if="attachedFiles.length>1" class="files" aria-label="切换附件">
+              <button v-for="a in attachedFiles" :key="a.id" @click="showFile(a.id)" :aria-pressed="displayedFile.id===a.id">{{ a.fileName }}</button>
+            </nav>
+            <MaterialReader ref="reader" :file="displayedFile" :key="note.id + displayedFile.id" :date="source ? undefined : note.archiveDate"/>
           </div>
-
-
           <!-- 阅读态正文查找与命中切换条（点击顶栏查找图标展开） -->
           <details v-if="detachedMarks?.length" class="organize">
             <summary>已移出文件的标记 · {{ detachedMarks.length }}</summary>
@@ -541,9 +605,9 @@ function downloadNoteMd() {
           <div v-if="showReadFind" class="read-find-bar">
             <ZhIcon name="search" :size="13" />
             <input
-              v-model="readFindQuery"
+              ref="searchInput" v-model="readFindQuery"
               type="search"
-              placeholder="在当前正文查找并切换命中…"
+              placeholder="查找正文"
               @input="readFindIndex = 0"
               @keydown.enter.prevent="stepReadMatch(1)"
             />
@@ -563,7 +627,7 @@ function downloadNoteMd() {
           />
 
           <!-- 前后条知识切换 -->
-          <nav v-if="prevNote || nextNote" class="note-pn-bar" aria-label="前后知识笔记">
+          <nav v-if="!displayedFile && (prevNote || nextNote)" class="note-pn-bar" aria-label="前后知识笔记">
             <button v-if="prevNote" type="button" class="pn-btn" @click="store.openNoteDetail(prevNote.id, false)">
               <ZhIcon name="chevron-left" :size="14" />
               <span>上一条：{{ store.getNoteDisplayTitle(prevNote) }}</span>
@@ -578,6 +642,7 @@ function downloadNoteMd() {
 
         <template v-else>
           <div class="editor-meta-grid">
+            <small v-if="isDirty" class="draft-status">{{ draftSaved ? '草稿已暂存' : '暂存失败，请保留当前页面' }}</small>
             <input v-model="editTitle" type="text" class="zh-input title-input" placeholder="标题（可选）" aria-label="笔记标题" />
             <details class="organize">
               <summary>更多信息</summary>
@@ -590,7 +655,7 @@ function downloadNoteMd() {
             </details>
           </div>
 
-          <ZhRichEditor
+          <ZhRichEditor :key="note.id"
             v-model="editBody"
             placeholder="开始记录你的思考、摘录或观察…"
           />
@@ -614,105 +679,93 @@ function downloadNoteMd() {
       </article>
 
       <!-- 右侧知识关联、附件与来源任务栏（专注写作时隐藏） -->
-      <aside v-if="!focusWriting" class="detail-side">
-        <!-- 自动提取正文目录 TOC（点击直达对应小节） -->
-        <section v-if="noteHeadings.length" class="zh-card side-card">
-          <h3>文章目录 · TOC</h3>
-          <div class="toc-list">
-            <button
-              v-for="h in noteHeadings"
-              :key="h.id"
-              type="button"
-              class="toc-item"
-              :class="`lv-${h.level}`"
-              @click="scrollToHeading(h.id)"
-            >
-              {{ h.text }}
+      <aside v-if="!focusWriting && !creating" class="detail-side" aria-label="笔记与关联">
+        <ReadingNotes v-if="!editing" :key="note.id + ':' + (displayedFile?.id ?? '')" ref="notebook" :note="note"
+          :file="displayedFile" :can-jump="reader?.canJump ?? false" :position="reader?.position ?? 0" @jump="locate"/>
+        <details class="related zh-card" ref="related" :key="note.id" :open="editing || !!(linkedPlans.length || linkedNotes.length || relatedTasks.length)">
+          <summary><ZhIcon name="link" :size="16"/>关联与附件 <ZhIcon name="chevron-down" :size="16"/></summary>
+          <!-- 双向关联笔记 -->
+          <details class="connections" :open="!!linkedNotes.length">
+            <summary>关联笔记<span v-if="linkedNotes.length"> · {{ linkedNotes.length }}</span></summary>
+            <div v-if="linkedNotes.length" class="side-list">
+              <div v-for="rel in linkedNotes" :key="rel.id" class="rel-row">
+                <button type="button" class="rel-link" @click="store.openNoteDetail(rel.id, true)">
+                  <ZhIcon name="link" :size="13" />
+                  <span>{{ store.getNoteDisplayTitle(rel) }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="unlink-btn"
+                  title="解除关联（不删除任何笔记）"
+                  @click="store.unlinkNotesBidirectional(note.id, rel.id)"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <p v-else class="muted">暂无关联笔记，可从下方建立双向链接。</p>
+            <div class="side-add-row">
+              <ZhSelect v-model="linkTargetId" :options="linkCandidateOptions" placeholder="选择要关联的笔记…" size="sm" min-width="180px" style="flex: 1;" />
+              <button type="button" class="zh-btn-soft sm-btn" :disabled="!linkTargetId" @click="addLink">关联</button>
+            </div>
+          </details>
+
+          <details class="connections" :open="attachedFiles.length>1">
+            <summary>附件<span v-if="attachedFiles.length"> · {{ attachedFiles.length }}</span></summary>
+            <div class="file-tools">
+                <MaterialImport :note-id="note.id"/>
+                <button
+                  v-if="attachedFiles.length"
+                  type="button"
+                  class="mini-pill-btn"
+                  @click="downloadNoteAttachmentsBundle"
+                >
+                  打包清单
+                </button>
+            </div>
+            <div v-if="attachedFiles.length" class="side-list">
+              <div v-for="att in attachedFiles" :key="att.id" class="rel-row">
+                <button type="button" class="rel-link" @click="showFile(att.id)">
+                  <ZhIcon name="paperclip" :size="13" />
+                  <span>{{ att.fileName }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="unlink-btn"
+                  title="仅移除笔记中的引用（保留原件）"
+                  @click="store.unlinkAttachmentFromNote(att.id, note.id)"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <p v-else class="muted">当前笔记未引用附件。</p>
+            <div class="side-add-row">
+              <ZhSelect v-model="attachTargetId" :options="attachCandidateOptions" placeholder="关联已有附件…" size="sm" min-width="180px" style="flex: 1;" />
+              <button type="button" class="zh-btn-soft sm-btn" :disabled="!attachTargetId" @click="addAttach">添加</button>
+            </div>
+          </details>
+
+          <details class="connections" :open="!!(relatedTasks.length+linkedPlans.length)">
+            <summary>关联计划<span v-if="relatedTasks.length+linkedPlans.length"> · {{ relatedTasks.length + linkedPlans.length }}</span></summary>
+            <button v-for="t in linkedPlans" :key="t.id" class="note-plan" @click="store.openPlanDay(t.startDate,t.id)">
+              <ZhIcon :name="t.completedDates[t.startDate] ? 'check' : 'calendar'" :size="15"/>
+              {{ t.startDate }} · {{ t.title }}
             </button>
-          </div>
-        </section>
-
-        <!-- 双向关联笔记 -->
-        <details class="zh-card connections" :open="!!linkedNotes.length">
-          <summary>关联笔记<span v-if="linkedNotes.length"> · {{ linkedNotes.length }}</span></summary>
-          <div v-if="linkedNotes.length" class="side-list">
-            <div v-for="rel in linkedNotes" :key="rel.id" class="rel-row">
-              <button type="button" class="rel-link" @click="store.openNoteDetail(rel.id, true)">
-                <ZhIcon name="link" :size="13" />
-                <span>{{ store.getNoteDisplayTitle(rel) }}</span>
-              </button>
-              <button
-                type="button"
-                class="unlink-btn"
-                title="解除关联（不删除任何笔记）"
-                @click="store.unlinkNotesBidirectional(note.id, rel.id)"
-              >
-                ×
-              </button>
+            <div v-if="relatedTasks.length" class="side-list">
+              <label v-for="t in relatedTasks" :key="t.id" class="task-mini-row">
+                <input type="checkbox" :checked="t.done" @change="store.toggleActionItem(t.id, t.sourceReviewId)" />
+                <span :class="{ done: t.done }">{{ t.text }}</span>
+              </label>
             </div>
-          </div>
-          <p v-else class="muted">暂无关联笔记，可从下方建立双向链接。</p>
-          <div class="side-add-row">
-            <ZhSelect v-model="linkTargetId" :options="linkCandidateOptions" placeholder="选择要关联的笔记…" size="sm" min-width="180px" style="flex: 1;" />
-            <button type="button" class="zh-btn-soft sm-btn" :disabled="!linkTargetId" @click="addLink">关联</button>
-          </div>
-        </details>
-
-        <details class="zh-card connections" :open="attachedFiles.length>1">
-          <summary>附件<span v-if="attachedFiles.length"> · {{ attachedFiles.length }}</span></summary>
-          <div class="file-tools">
-              <MaterialImport :note-id="note.id"/>
-              <button
-                v-if="attachedFiles.length"
-                type="button"
-                class="mini-pill-btn"
-                @click="downloadNoteAttachmentsBundle"
-              >
-                打包清单
-              </button>
-          </div>
-          <div v-if="attachedFiles.length" class="side-list">
-            <div v-for="att in attachedFiles" :key="att.id" class="rel-row">
-              <button type="button" class="rel-link" @click="showFile(att.id)">
-                <ZhIcon name="paperclip" :size="13" />
-                <span>{{ att.fileName }}</span>
-              </button>
-              <button
-                type="button"
-                class="unlink-btn"
-                title="仅移除笔记中的引用（保留原件）"
-                @click="store.unlinkAttachmentFromNote(att.id, note.id)"
-              >
-                ×
-              </button>
+            <div class="side-task-form">
+              <input v-model="newTaskFromNote" type="text" class="zh-input sm-field" maxlength="80" placeholder="从笔记安排计划…" />
+              <div class="side-task-row">
+                <ZhDatePicker v-model="newTaskDueDate" size="sm" align="right" placeholder="截止日期" min-width="0" style="flex: 1;" />
+                <button type="button" class="zh-btn-primary sm-btn" style="flex-shrink: 0;" @click="createTaskFromHere">创建</button>
+              </div>
             </div>
-          </div>
-          <p v-else class="muted">当前笔记未引用附件。</p>
-          <div class="side-add-row">
-            <ZhSelect v-model="attachTargetId" :options="attachCandidateOptions" placeholder="关联已有附件…" size="sm" min-width="180px" style="flex: 1;" />
-            <button type="button" class="zh-btn-soft sm-btn" :disabled="!attachTargetId" @click="addAttach">添加</button>
-          </div>
-        </details>
-
-        <details class="zh-card connections" :open="!!(relatedTasks.length+linkedPlans.length)">
-          <summary>关联计划<span v-if="relatedTasks.length+linkedPlans.length"> · {{ relatedTasks.length + linkedPlans.length }}</span></summary>
-          <button v-for="t in linkedPlans" :key="t.id" class="note-plan" @click="store.openPlanDay(t.startDate,t.id)">
-            <ZhIcon :name="t.completedDates[t.startDate] ? 'check' : 'calendar'" :size="15"/>
-            {{ t.startDate }} · {{ t.title }}
-          </button>
-          <div v-if="relatedTasks.length" class="side-list">
-            <label v-for="t in relatedTasks" :key="t.id" class="task-mini-row">
-              <input type="checkbox" :checked="t.done" @change="store.toggleActionItem(t.id, t.sourceReviewId)" />
-              <span :class="{ done: t.done }">{{ t.text }}</span>
-            </label>
-          </div>
-          <div class="side-task-form">
-            <input v-model="newTaskFromNote" type="text" class="zh-input sm-field" maxlength="80" placeholder="从笔记安排计划…" />
-            <div class="side-task-row">
-              <ZhDatePicker v-model="newTaskDueDate" size="sm" align="right" placeholder="截止日期" min-width="0" style="flex: 1;" />
-              <button type="button" class="zh-btn-primary sm-btn" style="flex-shrink: 0;" @click="createTaskFromHere">创建</button>
-            </div>
-          </div>
+          </details>
         </details>
       </aside>
     </div>
@@ -720,20 +773,11 @@ function downloadNoteMd() {
     <!-- 移动端底部大拇指操作栏（仅 <= 768px 展示，规则 4：只露核心 1-2 项，其余收进更多弹层） -->
     <div class="mobile-thumb-bar note-mobile-thumb-bar">
       <template v-if="!editing">
-        <button type="button" class="zh-btn-primary thumb-primary" @click="editing = true; moreMenuOpen = false">
-          <ZhIcon name="pen" :size="15" />
-          <span>编辑笔记</span>
+        <button type="button" class="zh-btn-primary thumb-primary" @click="notebook?.open()">
+          <ZhIcon name="pen" :size="16"/>
+          <span>{{ markCount ? '笔记 · ' + markCount : '记想法' }}</span>
         </button>
-        <button
-          type="button"
-          class="zh-btn-soft"
-          :class="{ active: showReadFind }"
-          aria-label="正文查找"
-          @click="showReadFind = !showReadFind"
-        >
-          <ZhIcon name="search" :size="15" />
-          <span>查找</span>
-        </button>
+        <button type="button" class="zh-btn-soft" @click="editing = true; moreMenuOpen = false">编辑</button>
         <button
           type="button"
           class="zh-btn-soft"
@@ -764,6 +808,12 @@ function downloadNoteMd() {
           </button>
         </div>
         <div class="mobile-action-sheet-list">
+          <button type="button" class="mobile-action-sheet-item" @click="showRelated">
+            <ZhIcon name="link" :size="16"/>关联与附件
+          </button>
+          <button v-if="note.body.trim()" type="button" class="mobile-action-sheet-item" @click="toggleFind">
+            <ZhIcon name="search" :size="16"/>查找正文
+          </button>
           <button type="button" class="mobile-action-sheet-item" @click="editing = true; focusWriting = true; moreMenuOpen = false">
             <ZhIcon name="maximize" :size="16" /> 专注写作模式
           </button>
@@ -809,9 +859,20 @@ function downloadNoteMd() {
 .connections > :not(summary) { margin-bottom:12px }
 .file-tools { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
 .connections .side-add-row { flex-wrap:wrap }
-.reader-anchor { margin:16px 0;scroll-margin-top:96px;min-width:0 }
+.reader-anchor { scroll-margin-top:90px;min-width:0 }
+.draft-status { display:none;color:var(--zh-muted) }
+.files { display:flex;gap:6px;overflow-x:auto }
+.files button { padding:10px 14px;max-width:200px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;flex:none;border-radius:16px;font-size:14px;border:0;color:var(--zh-muted);background:var(--zh-field) }
+.files button[aria-pressed=true] { background:var(--zh-accent-soft);color:var(--zh-accent-deep) }
+.related { min-width:0;scroll-margin-top:100px }
+.related > summary { display:flex;align-items:center;gap:8px;font-weight:550;padding:16px;color:var(--zh-ink-secondary);font-size:14px;cursor:pointer }
+.related > summary svg:last-child { margin-left:auto }
+.related[open] > summary svg:last-child { transform:rotate(180deg) }
+.connections { border-top:1px solid var(--zh-divider) }
+.connections summary { font-size:14px;font-weight:500 }
+
 .organize summary { cursor:pointer;font-size:14px;color:var(--zh-muted);padding:10px 0 }
-.source-link { display:block;overflow-wrap:anywhere;color:var(--zh-accent-deep);margin:10px 0 }
+.source-link { overflow-wrap:anywhere;color:var(--zh-accent-deep);font-size:14px }
 .source-link svg { vertical-align:middle;margin-right:6px }
 .note-plan { display:block; border:none; background:var(--zh-accent-soft); color:var(--zh-accent-deep); width:100%; border-radius:var(--zh-radius-md); padding:12px; text-align:left; overflow-wrap:anywhere; }
 .page-note-detail { display: flex; flex-direction: column; gap: 16px; }
@@ -830,17 +891,17 @@ function downloadNoteMd() {
 .compare-scroll { margin-top: 8px; max-height: 190px; overflow-y: auto; }
 .col-tag { font-size: 11.5px; font-weight: 700; color: var(--zh-accent-deep); }
 
-.detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
+.detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px,30vw,370px); gap: 18px; align-items: start; }
 .is-focus-mode .detail-layout { grid-template-columns: minmax(0, 860px); justify-content: center; }
 
-.main-canvas { padding: 26px 28px; display: flex; flex-direction: column; gap: 14px; }
+.main-canvas { min-width:0;overflow-wrap:anywhere;padding: 26px 28px; display: flex; flex-direction: column; gap: 14px; }
 .meta-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--zh-muted); }
 .note-h1 { font-size: 24px; font-weight: 700; color: var(--zh-ink); line-height: 1.35; }
 .note-prose { white-space: pre-wrap; font-family: inherit; font-size: var(--zh-body, 15.5px); line-height: var(--zh-body-lh, 1.82); color: var(--zh-ink); }
 
 .editor-meta-grid { display: flex; flex-direction: column; gap: 10px; }
 .title-input { font-size: 18px; font-weight: 700; height: 44px; }
-.editor-sub-fields { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; }
+.editor-sub-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .format-toolbar { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--zh-border); border-bottom: 1px solid var(--zh-border); }
 .fmt-btn { border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-ink-secondary); border-radius: 7px; padding: 4px 10px; font-size: 12px; }
 .fmt-btn:hover { border-color: var(--zh-accent-ring); color: var(--zh-accent-deep); }
@@ -879,8 +940,8 @@ function downloadNoteMd() {
 
 .more-menu-wrap { position: relative; }
 .font-size-menu-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: 12.5px; color: var(--zh-ink-secondary); }
-.read-find-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--zh-field); border: 1px solid var(--zh-border); color: var(--zh-muted); }
-.read-find-bar input { flex: 1; border: none; outline: none; background: transparent; font-size: 12.5px; color: var(--zh-ink); }
+.read-find-bar { display: flex;flex-wrap:wrap; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--zh-field); border: 1px solid var(--zh-border); color: var(--zh-muted); }
+.read-find-bar input { flex: 1;min-width:100px; border: none; outline: none; background: transparent; font-size: 12.5px; color: var(--zh-ink); }
 .note-prose-blocks { display: flex; flex-direction: column; gap: 6px; font-size: var(--zh-body, 15.5px); line-height: var(--zh-body-lh, 1.82); color: var(--zh-ink); }
 .prose-h2 { font-size: 18px; font-weight: 700; margin-top: 12px; color: var(--zh-ink); }
 .prose-h3 { font-size: 15.5px; font-weight: 700; margin-top: 8px; color: var(--zh-ink-secondary); }
@@ -902,12 +963,32 @@ function downloadNoteMd() {
   display: none;
 }
 
+@media(min-width:769px) {
+  .is-reading .detail-side { position:sticky;top:calc(var(--zh-topbar-height) + 20px);min-width:0 }
+  .is-reading .detail-side:has(.related[open]) { position:static }
+  .is-reading .main-canvas { gap:10px }
+  .is-reading .main-canvas:has(video) { position:sticky;top:calc(var(--zh-topbar-height) + 16px) }
+  .is-reading .main-canvas:has(video) video { max-height:55dvh }
+}
 @media (max-width: 1020px) {
-  .detail-layout, .conflict-compare { grid-template-columns: minmax(0, 1fr); }
+  .conflict-compare { grid-template-columns: minmax(0, 1fr); }
   .main-canvas, .detail-side, .side-card { min-width: 0; max-width: 100%; }
 }
 
 @media (max-width: 768px) {
+  .detail-layout { grid-template-columns:minmax(0,1fr);gap:12px }
+  .detail-top { display:none }
+  .page-note-detail { padding-bottom:40px }
+  .is-reading .related:not([open]) { display:none }
+  .draft-status { display:block }
+  .is-reading .main-canvas { padding:18px 16px !important;gap:10px !important }
+  .is-reading .main-canvas:has(.reader-anchor) { padding:16px 12px !important }
+  .reader-anchor { scroll-margin-top:calc(70px + env(safe-area-inset-top,0px)) }
+  .is-reading .note-h1 { font-size:21px }
+  .note-mobile-thumb-bar button { font-size:14px;min-width:0;white-space:nowrap;padding-inline:14px }
+  .note-mobile-more-sheet .mobile-sheet-panel { max-height:82dvh;overflow-y:auto }
+  .note-pn-bar { gap:6px }
+  .note-mobile-thumb-bar:has(+.note-mobile-more-sheet) { pointer-events:none }
   .top-tools { display: none !important; }
   .note-mobile-thumb-bar { display: flex !important; }
   .note-mobile-more-sheet { display: flex !important; }
@@ -915,8 +996,7 @@ function downloadNoteMd() {
 
 @media (max-width: 640px) {
   .main-canvas { padding: 18px 16px; }
-  .note-pn-bar { flex-direction: column; align-items: stretch; }
-  .pn-btn { width: 100%; max-width: 100%; }
+  .pn-btn { max-width:48%;min-width:0 }
   .editor-meta-grid { grid-template-columns: minmax(0, 1fr); }
   .editor-sub-fields { grid-template-columns: minmax(0, 1fr); }
 }

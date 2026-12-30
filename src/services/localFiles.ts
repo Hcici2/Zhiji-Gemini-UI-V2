@@ -110,7 +110,8 @@ export async function makeCover(file:Blob, kind:AttachmentKind) {
   } catch { return }
 }
 
-export function markLabel(unit:'page' | 'seconds', value:number) {
+export function markLabel(unit:'page' | 'seconds' | 'note', value:number) {
+  if (unit === 'note') return '随记'
   if (unit === 'page') return '第 ' + Math.floor(value) + ' 页'
   const parts = [Math.floor(value / 60) % 60, Math.floor(value % 60)]
   if (value >= 3600) parts.unshift(Math.floor(value / 3600))

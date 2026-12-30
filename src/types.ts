@@ -243,7 +243,7 @@ export interface MaterialMark {
   fileId: string
   fileName: string
   checksum: string
-  unit: 'page' | 'seconds'
+  unit: 'page' | 'seconds' | 'note'
   position: number
   text: string
   createdAt: number

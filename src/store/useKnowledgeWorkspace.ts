@@ -235,17 +235,24 @@ function switchWorkspace(ws: WorkspaceId, todayStr: string) {
 
 function getNoteDisplayTitle(note: Pick<KnowledgeNote, 'title' | 'body' | 'excerpt'>): string {
   if (note.title && note.title.trim()) return note.title.trim()
+  if (!note.body.trim()) return '空白笔记'
   const raw = (note.excerpt || note.body || '').replace(/[#>*`\-\n]+/g, ' ').trim()
   return raw ? `无标题 · ${raw.slice(0, 26)}${raw.length > 26 ? '…' : ''}` : '无标题速记'
 }
 
+// 新建草稿单独保存，避免编辑已有资料时覆盖还未命名的笔记。
+function newDraftKey() { return NOTE_DRAFT_PREFIX + currentWorkspace.value + ':new' }
+function readNewDraft() { return readStorageJson<NoteEditorDraft>(newDraftKey()).data }
 function saveNoteDraft(draft: NoteEditorDraft): boolean {
+  if (draft.editingId === null) return writeStorageJson(newDraftKey(),draft).ok
   noteDraftMeta.value = safeClone(draft)
   const res = writeStorageJson(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`, draft)
   return res.ok
 }
 
-function clearNoteDraft() {
+function clearNoteDraft(id?: string | null) {
+  if (id === null || id === undefined) removeStorageKey(newDraftKey())
+  if (id === null || (id && noteDraftMeta.value?.editingId !== id)) return
   noteDraftMeta.value = null
   removeStorageKey(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`)
 }
@@ -952,6 +959,7 @@ export function useKnowledgeWorkspace() {
     orphanAttachmentsCount,
     switchWorkspace,
     getNoteDisplayTitle,
+    readNewDraft,
     saveNoteDraft,
     clearNoteDraft,
     saveKnowledgeNote,

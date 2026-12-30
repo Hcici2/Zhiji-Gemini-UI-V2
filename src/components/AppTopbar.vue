@@ -29,7 +29,9 @@ const pageMetaMap: Record<NavPage, { group: string; title: string }> = {
   mine: { group: '知己空间', title: '我的' }
 }
 
-const currentMeta = computed(() => pageMetaMap[store.activePage.value])
+const currentMeta = computed(() => store.activePage.value === 'note-detail' && !store.selectedNoteId.value
+  ? { group:'知识库', title:'新建笔记' }
+  : pageMetaMap[store.activePage.value])
 
 const liveTimerText = computed(() => {
   const sec =
@@ -65,15 +67,7 @@ function quickGoFocus() {
 
 function quickGoKnowledge() {
   createMenuOpen.value = false
-  const created = store.saveKnowledgeNote({
-    title: '',
-    body: '',
-    category: '收集箱',
-    tags: [],
-    archiveDate: store.todayStr.value
-  })
-  store.openNoteDetail(created.id, false)
-  store.showToast('已在收集箱新建知识笔记', 'success')
+  store.openNoteDetail(null, false)
 }
 function handleMobileBack() {
   store.goBack()
