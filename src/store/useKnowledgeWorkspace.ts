@@ -414,7 +414,8 @@ function setProjectStep(projectId: string, text: string) {
   if (!parent?.project || parent.conflict) return false
   const value = text.trim()
   if (value && parent.project.next?.text === value) return true
-  const next = value ? { text: value, taskId: 'habit-step-' + Date.now() + '-' + Math.random().toString(36).slice(2, 9) } : undefined
+  const at = Date.now()
+  const next = value ? { text: value, at, taskId: 'habit-step-' + at + '-' + Math.random().toString(36).slice(2, 9) } : undefined
   return !!commitNote({ ...parent, project: { ...parent.project, next } })
 }
 

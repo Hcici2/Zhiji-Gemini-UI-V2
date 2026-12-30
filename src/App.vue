@@ -187,6 +187,10 @@ watch(
 )
 
 function handlePopState() {
+  if (store.activePage.value === 'reviews' && store.reviewArchiveOpen.value) {
+    store.showReviewArchive(false)
+    return
+  }
   if (store.activePage.value === 'knowledge' && store.currentProject.value) {
     store.closeProject()
     return

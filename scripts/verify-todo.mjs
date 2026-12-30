@@ -429,6 +429,53 @@ try {
   }
   data.delete(positionKey('local','a'))
   console.log('TODAY PREVIEW / READING POSITION TESTS PASSED')
+
+  const { reviewDay, footprintText, reflectionSections } = await vite.ssrLoadModule('/src/utils/reviewDay.ts')
+  const startOfDay = new Date(today + 'T00:00:00').getTime()
+  const sample = { ...blank, tags:[], createdAt:yesterday, archiveDate:yesterday }
+  const diaryNote = { ...sample, id:'diary', title:'采光', archiveDate:today }
+  const traceProject = { ...sample, id:'folder', title:'摄影', project:{todoIds:[],noteIds:['diary','diary','missing'],
+    records:{diary:{kind:'想法',at:startOfDay},missing:{kind:'资料',at:startOfDay}}} }
+  const spanning = { todoId:'planned', taskText:'散步', startedAt:startOfDay-2000,
+    endedAt:startOfDay+3500, effectiveSeconds:5, outcome:'到达河边' }
+  const traceTasks = [{ id:'planned', title:'散步', completedDates:{[today]:true} }]
+  const traceLogs = [spanning,{ ...spanning, todoId:undefined },{ ...spanning, conflictPending:true }]
+  assert.deepEqual(reviewDay(today,[],[],[sample],[]),{ groups:[],total:0,completed:0 })
+  const traces = reviewDay(today,traceTasks,traceLogs,[
+    sample, diaryNote, traceProject, { ...sample, id:'read', title:'读过的文章', lastViewedAt:today+' 09:00' },
+    { ...sample, id:'old', title:'仅整理', progressAt:startOfDay },
+    { ...sample, id:'mark', title:'诗歌', marks:[{createdAt:startOfDay,text:'感想'}] }
+  ],[])
+  assert.equal(traces.total,3)
+  assert.equal(traces.completed,1)
+  assert.deepEqual(traces.groups.map(g=>g.rows.length),[1,1,2])
+  assert.equal(traces.groups[0].rows[0].detail,'已完成 · 3秒 · 到达河边')
+  assert.equal(traces.groups[1].rows[0].detail,'想法 · 采光')
+  assert.deepEqual(traces.groups[2].rows.map(r=>r.title),['读过的文章','诗歌'])
+  const plannedStep = { ...traceProject,project:{noteIds:[],todoIds:['planned'],planLinks:{planned:startOfDay},
+    next:{text:'沿河走',taskId:'planned',at:startOfDay}} }
+  assert.equal(reviewDay(today,traceTasks,[],[plannedStep],[]).groups[1].rows[0].detail,'下一步 · 沿河走')
+  const previousDay = reviewDay(yesterday,[],traceLogs,[],[])
+  assert.equal(previousDay.total,2)
+  assert.equal(previousDay.groups[0].rows[0].detail,'2秒')
+  assert.equal(previousDay.groups[0].rows[0].source,undefined)
+  const quote = footprintText(traces.groups[1],traces.groups[1].rows[0])
+  const reflection = { date:yesterday, question:'光线太暗', tomorrow:'早些出门', quotes:[quote] }
+  const reviewCount = store.reviews.value.length
+  assert.equal(reflectionSections(' ',{date:today,tomorrow:' '}).length,0)
+  assert.equal(reflectionSections(' ',{date:today,quotes:[quote]}).length,1)
+  window.localStorage.setItem = full
+  assert.equal(store.saveDayNote('沿河散步',reflection),false)
+  assert.equal(store.reviews.value.length,reviewCount)
+  window.localStorage.setItem = write
+  assert.ok(store.saveDayNote('沿河散步',reflection))
+  assert.equal(store.reviews.value.length,reviewCount+1)
+  assert.equal(store.reviews.value[0].date,yesterday)
+  assert.equal(store.reviews.value[0].sections.length,4)
+  reflection.quotes.pop()
+  diaryNote.title = '后来的标题'
+  assert.deepEqual(store.reviews.value[0].sections.at(-1).paragraphs,[quote])
+  console.log('DAILY REFLECTION / FOOTPRINTS / RETRY TESTS PASSED')
 } finally {
   await vite.close()
 }

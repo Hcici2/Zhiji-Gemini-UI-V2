@@ -1,1387 +1,289 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
-import DailyReview from '../components/DailyReview.vue'
-import ZhSelect from '../components/ZhSelect.vue'
-import ZhDatePicker from '../components/ZhDatePicker.vue'
-import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
-import type { DateRangePreset, ReviewPeriod, ReviewTopic } from '../types'
-import { shiftDateStr } from '../utils/date'
+import { askConfirm } from '../composables/useConfirmDialog'
+import { readStorageJson, removeStorageKey, writeStorageJson } from '../services/storageService'
+import { parseLocalDate } from '../utils/date'
+import { duration } from '../utils/planTime'
+import { footprintText, reviewDay, type Footprint, type FootprintGroup } from '../utils/reviewDay'
 
+const ReviewArchive = defineAsyncComponent(() => import('./ReviewArchive.vue'))
 const store = useZhijiStore()
-
-const currentPage = ref(1)
-const pageSize = 6
-
-const periodTabs: (ReviewPeriod | '全部')[] = ['全部', '日复盘', '周复盘', '月度总结', '年度复盘']
-const topicOptions: (ReviewTopic | '全部')[] = ['全部', '项目复盘', '读书笔记', '思维模型', '生活实验', '收集箱']
-const sortSelectOptions = [
-  { value: 'latest', label: '最新发布' },
-  { value: 'oldest', label: '最早发布' },
-  { value: 'updated', label: '最近修改' },
-  { value: 'title', label: '标题排序' },
-  { value: 'readMinutes', label: '阅读时长' }
-]
-const topicSelectOptions = topicOptions.map(t => ({
-  value: t,
-  label: t === '全部' ? '全部主题' : t
-}))
-const datePresets: { key: DateRangePreset; label: string }[] = [
-  { key: 'all', label: '不限日期' },
-  { key: 'today', label: '今天' },
-  { key: '7d', label: '近 7 天' },
-  { key: '30d', label: '近 30 天' },
-  { key: 'month', label: '本月' },
-  { key: 'custom', label: '自定义' }
-]
-
-const filters = store.reviewFilters
-const customPickerOpen = ref(false)
-const draftDateFrom = ref(filters.value.dateFrom || '')
-const draftDateTo = ref(filters.value.dateTo || '')
-const customDateError = ref('')
-const saveFilterName = ref('')
-const showSaveFilterBox = ref(false)
-const mobileFiltersOpen = ref(false)
-const mobileSearchOpen = ref(false)
-
-function toggleMobileSearch() {
-  const next = !mobileSearchOpen.value
-  mobileSearchOpen.value = next
-  if (next) mobileFiltersOpen.value = false
-}
-
-function toggleMobileFilters() {
-  const next = !mobileFiltersOpen.value
-  mobileFiltersOpen.value = next
-  if (next) mobileSearchOpen.value = false
-}
-
-const activeFilterCount = computed(() => {
-  let c = 0
-  if (filters.value.period !== '全部') c++
-  if (filters.value.topic !== '全部') c++
-  if (filters.value.tag) c++
-  if (filters.value.dateFrom || filters.value.dateTo) c++
-  if (filters.value.sortBy !== 'latest') c++
-  return c
+const { todayStr: today, reviewArchiveOpen: archive } = store
+const day = ref(today.value)
+const dateLabel = computed(() => {
+  const d = parseLocalDate(day.value)
+  return (d.getMonth()+1) + '月' + d.getDate() + '日 · 周' + '日一二三四五六'[d.getDay()]
 })
+const summary = computed(() => reviewDay(day.value,store.todoHabits.value,store.focusSessions.value,
+  store.knowledgeNotes.value,store.attachments.value))
+const entries = computed(() => store.reviewsByDate.value.get(day.value) ?? [])
+const expanded = ref<string[]>([])
+const text = ref('')
+const question = ref('')
+const tomorrow = ref('')
+const showQuestion = ref(false)
+const showTomorrow = ref(false)
+const writing = ref<HTMLTextAreaElement>()
+const problemField = ref<HTMLTextAreaElement>()
+const nextField = ref<HTMLTextAreaElement>()
+const failed = ref(false)
+const draftFailed = ref(false)
+// 选中时保存可读的文字副本，后续更名、移动或删除原件不会改变已选内容。
+const quotes = ref(new Map<string,string>())
+const hasDraft = computed(() => !!(text.value.trim() || question.value.trim() ||
+  tomorrow.value.trim() || quotes.value.size))
+const icons = { '计划':'check-square', '项目进展':'folder', '阅读与记录':'book' } as const
 
-const reviewSavedFilters = computed(() =>
-  [...store.savedFilters.value]
-    .filter(f => f.scope === 'reviews')
-    .sort((a, b) => (a.pinned === b.pinned ? a.order - b.order : a.pinned ? -1 : 1))
-)
-
-function selectDatePreset(preset: DateRangePreset) {
-  if (preset === 'custom') {
-    draftDateFrom.value = filters.value.dateFrom || shiftDateStr(store.todayStr.value, -30)
-    draftDateTo.value = filters.value.dateTo || store.todayStr.value
-    customDateError.value = ''
-    customPickerOpen.value = true
-    return
-  }
-  customPickerOpen.value = false
-  filters.value.datePreset = preset
-  if (preset === 'all') {
-    filters.value.dateFrom = ''
-    filters.value.dateTo = ''
-  } else if (preset === 'today') {
-    filters.value.dateFrom = store.todayStr.value
-    filters.value.dateTo = store.todayStr.value
-  } else if (preset === '7d') {
-    filters.value.dateFrom = shiftDateStr(store.todayStr.value, -6)
-    filters.value.dateTo = store.todayStr.value
-  } else if (preset === '30d') {
-    filters.value.dateFrom = shiftDateStr(store.todayStr.value, -29)
-    filters.value.dateTo = store.todayStr.value
-  } else if (preset === 'month') {
-    filters.value.dateFrom = `${store.todayStr.value.slice(0, 7)}-01`
-    filters.value.dateTo = store.todayStr.value
-  }
+function reset() {
+  text.value = question.value = tomorrow.value = ''
+  showQuestion.value = showTomorrow.value = failed.value = false
+  quotes.value.clear()
+  if (day.value !== today.value) expanded.value = []
+  day.value = today.value
 }
-
-function applyCustomDateRange() {
-  if (!draftDateFrom.value || !draftDateTo.value) {
-    customDateError.value = '请同时选择开始与结束日期'
-    return
-  }
-  if (draftDateFrom.value > draftDateTo.value) {
-    customDateError.value = '开始日期不能晚于结束日期，请调整后重试'
-    return
-  }
-  filters.value.datePreset = 'custom'
-  filters.value.dateFrom = draftDateFrom.value
-  filters.value.dateTo = draftDateTo.value
-  customDateError.value = ''
-  customPickerOpen.value = false
+interface Draft {
+  date:string
+  text:string
+  question:string
+  tomorrow:string
+  quotes:[string,string][]
 }
-
-function saveCurrentAsFilter() {
-  const name = saveFilterName.value.trim()
-  if (!name) return
-  store.saveSearchFilter({
-    name,
-    scope: 'reviews',
-    keyword: filters.value.keyword,
-    category: filters.value.topic,
-    tags: filters.value.tag ? [filters.value.tag] : [],
-    datePreset: filters.value.datePreset || 'all',
-    dateFrom: filters.value.dateFrom || '',
-    dateTo: filters.value.dateTo || '',
-    sortBy: filters.value.sortBy,
-    pinned: false
+function restoreDraft() {
+  reset()
+  draftFailed.value = false
+  expanded.value = []
+  const draft = readStorageJson<Draft>(store.dayDraftKey.value).data
+  if (!draft || !/^\d{4}-\d{2}-\d{2}$/.test(draft.date) ||
+    ![draft.text,draft.question,draft.tomorrow].every(s => typeof s === 'string') ||
+    !Array.isArray(draft.quotes) || !draft.quotes.every(row => Array.isArray(row) &&
+      row.length === 2 && row.every(s => typeof s === 'string'))) return
+  text.value = draft.text
+  question.value = draft.question
+  tomorrow.value = draft.tomorrow
+  showQuestion.value = !!draft.question
+  showTomorrow.value = !!draft.tomorrow
+  quotes.value = new Map(draft.quotes)
+  if (hasDraft.value) day.value = draft.date
+}
+restoreDraft()
+watch([store.dayDraftKey,store.dayDraftReset], () => {
+  archive.value = false
+  restoreDraft()
+}, { flush:'sync' })
+watch([text,question,tomorrow,() => [...quotes.value]], () => {
+  const key = store.dayDraftKey.value
+  const result = hasDraft.value ? writeStorageJson(key,{
+    date:day.value, text:text.value, question:question.value, tomorrow:tomorrow.value, quotes:[...quotes.value]
+  } satisfies Draft) : removeStorageKey(key)
+  draftFailed.value = !result.ok
+})
+async function discard() {
+  if (await askConfirm({title:'放弃这份草稿？',message:'将清除本次输入和引用，原计划、资料和已保存的复盘都会保留。',
+    confirmText:'放弃草稿',tone:'danger'})) reset()
+}
+// 跨过午夜时，已有内容仍记在动笔当天。
+watch([today,hasDraft], () => { if (!hasDraft.value && day.value !== today.value) reset() })
+async function focusExtra(kind:'question'|'tomorrow') {
+  if (kind === 'question') showQuestion.value = true
+  else showTomorrow.value = true
+  await nextTick()
+  const field = kind === 'question' ? problemField.value : nextField.value
+  field?.focus()
+}
+function select(group:FootprintGroup,row:Footprint) {
+  if (quotes.value.has(row.key)) quotes.value.delete(row.key)
+  else quotes.value.set(row.key,footprintText(group,row))
+}
+function toggle(group:string) {
+  expanded.value = expanded.value.includes(group) ? expanded.value.filter(g => g !== group) : [...expanded.value,group]
+}
+function open(item:Footprint) {
+  if (item.source?.kind === 'plan') store.openPlanDay(day.value,item.source.id)
+  if (item.source?.kind === 'note') store.openKnowledge(item.source.id)
+}
+function save() {
+  if (!hasDraft.value) return
+  failed.value = !store.saveDayNote(text.value,{
+    date:day.value, question:question.value, tomorrow:tomorrow.value, quotes:[...quotes.value.values()]
   })
-  saveFilterName.value = ''
-  showSaveFilterBox.value = false
-  store.showToast(`已保存常用筛选「${name}」`, 'success')
-}
-
-function applySavedFilter(id: string) {
-  const f = store.savedFilters.value.find(item => item.id === id)
-  if (!f) return
-  filters.value.keyword = f.keyword
-  filters.value.topic = (topicOptions.includes(f.category as ReviewTopic | '全部') ? f.category : '全部') as ReviewTopic | '全部'
-  filters.value.tag = f.tags[0] || ''
-  filters.value.datePreset = f.datePreset
-  filters.value.dateFrom = f.dateFrom
-  filters.value.dateTo = f.dateTo
-  if (f.sortBy === 'latest' || f.sortBy === 'oldest' || f.sortBy === 'readMinutes' || f.sortBy === 'updated' || f.sortBy === 'title') {
-    filters.value.sortBy = f.sortBy
+  if (!failed.value) {
+    reset()
+    writing.value?.blur()
+    window.scrollTo(0,0)
   }
-  store.showToast(`已套用筛选「${f.name}」`, 'info')
-}
-
-const filteredReviews = computed(() => {
-  const q = filters.value.keyword.trim().toLowerCase()
-  const from = filters.value.dateFrom || ''
-  const to = filters.value.dateTo || ''
-  const list = store.reviews.value.filter(r => {
-    if (filters.value.topic !== '全部' && r.topic !== filters.value.topic) return false
-    if (filters.value.period !== '全部' && r.period !== filters.value.period) return false
-    if (filters.value.tag && !r.tags.includes(filters.value.tag)) return false
-    if (from && r.date < from) return false
-    if (to && r.date > to) return false
-    if (q) {
-      const sectionText = r.sections
-        .map(s => `${s.heading} ${s.paragraphs.join(' ')} ${(s.subitems ?? []).map(sub => `${sub.title} ${sub.body}`).join(' ')}`)
-        .join(' ')
-      const hay = `${r.title} ${r.excerpt} ${r.insight} ${r.tags.join(' ')} ${sectionText}`.toLowerCase()
-      if (!hay.includes(q)) return false
-    }
-    return true
-  })
-
-  return [...list].sort((a, b) => {
-    if (a.pinned && !b.pinned) return -1
-    if (!a.pinned && b.pinned) return 1
-    if (filters.value.sortBy === 'oldest') return a.date.localeCompare(b.date)
-    if (filters.value.sortBy === 'updated') return (b.updatedAt || b.date).localeCompare(a.updatedAt || a.date)
-    if (filters.value.sortBy === 'title') return a.title.localeCompare(b.title, 'zh-CN')
-    if (filters.value.sortBy === 'readMinutes') return b.readMinutes - a.readMinutes
-    return b.date.localeCompare(a.date)
-  })
-})
-
-watch(
-  filters,
-  () => {
-    currentPage.value = 1
-  },
-  { deep: true }
-)
-
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredReviews.value.length / pageSize)))
-
-const paginatedReviews = computed(() => {
-  const start = (currentPage.value - 1) * pageSize
-  return filteredReviews.value.slice(start, start + pageSize)
-})
-
-const groupedTimeline = computed(() => {
-  const map = new Map<string, typeof filteredReviews.value>()
-  for (const r of filteredReviews.value) {
-    const monthKey = `${r.date.slice(0, 4)} 年 ${Number(r.date.slice(5, 7))} 月`
-    if (!map.has(monthKey)) map.set(monthKey, [])
-    map.get(monthKey)!.push(r)
-  }
-  return [...map.entries()]
-})
-
-function periodBadgeClass(period: ReviewPeriod) {
-  if (period === '周复盘') return 'zh-pill-green'
-  if (period === '日复盘') return 'zh-pill-teal'
-  if (period === '月度总结') return 'zh-pill-purple'
-  return 'zh-pill-amber'
-}
-
-function periodCount(p: ReviewPeriod | '全部') {
-  if (p === '全部') return store.reviews.value.length
-  return store.periodCounts.value[p] ?? 0
-}
-
-function resetFilters() {
-  filters.value.keyword = ''
-  filters.value.period = '全部'
-  filters.value.topic = '全部'
-  filters.value.tag = ''
-  filters.value.datePreset = 'all'
-  filters.value.dateFrom = ''
-  filters.value.dateTo = ''
-  customPickerOpen.value = false
 }
 </script>
 
 <template>
-  <div class="page-library">
-    <DailyReview expanded/>
-    <!-- 顶部标题与本地视图切换（不再重复全局搜索与新建主按钮） -->
-    <header class="page-header">
-      <div>
-        <h1 class="page-title">
-          {{ filters.topic === '全部' ? '复盘记录' : `复盘 · ${filters.topic}` }}
-        </h1>
-        <p class="page-subtitle tnum">
-          当前结果 <strong>{{ filteredReviews.length }}</strong> / {{ store.reviews.value.length }} 篇
-        </p>
-      </div>
-
-      <!-- 移动端右上角极简图标（搜索与筛选互斥，点击才展开，不常驻占屏） -->
-      <div class="rev-mobile-header-icons">
-        <button
-          type="button"
-          class="zh-icon-btn"
-          :class="{ active: mobileSearchOpen || !!filters.keyword.trim() }"
-          aria-label="筛选复盘"
-          @click="toggleMobileSearch"
-        >
-          <ZhIcon name="search" :size="16" />
-        </button>
-        <button
-          type="button"
-          class="zh-icon-btn rev-filter-icon-btn"
-          :class="{ active: mobileFiltersOpen || activeFilterCount > 0 }"
-          aria-label="条件筛选"
-          @click="toggleMobileFilters"
-        >
-          <ZhIcon name="filter" :size="16" />
-          <span v-if="activeFilterCount > 0" class="rev-icon-badge tnum">{{ activeFilterCount }}</span>
-        </button>
-      </div>
-
-      <div class="header-tools" :class="{ 'mobile-search-visible': mobileSearchOpen || !!filters.keyword.trim() }">
-        <div class="inline-search">
-          <ZhIcon name="search" :size="15" />
-          <input
-            v-model="filters.keyword"
-            type="search"
-            placeholder="在复盘中筛选标题或正文…"
-            aria-label="在个人复盘中筛选"
-          />
-        </div>
-
-        <!-- 三视图切换：卡片 / 列表 / 时间轴 -->
-        <div class="view-switcher" role="group" aria-label="视图切换">
-          <button
-            type="button"
-            :class="{ active: store.libraryDisplayMode.value === 'grid' }"
-            @click="store.libraryDisplayMode.value = 'grid'"
-          >
-            <ZhIcon name="grid" :size="14" />
-            <span>卡片</span>
-          </button>
-          <button
-            type="button"
-            :class="{ active: store.libraryDisplayMode.value === 'list' }"
-            @click="store.libraryDisplayMode.value = 'list'"
-          >
-            <ZhIcon name="list" :size="14" />
-            <span>列表</span>
-          </button>
-          <button
-            type="button"
-            :class="{ active: store.libraryDisplayMode.value === 'timeline' }"
-            @click="store.libraryDisplayMode.value = 'timeline'"
-          >
-            <ZhIcon name="timeline" :size="14" />
-            <span>时间轴</span>
-          </button>
-        </div>
-
-        <button
-          type="button"
-          class="zh-filter-chip mobile-filter-toggle"
-          :class="{ active: mobileFiltersOpen || activeFilterCount > 0 }"
-          @click="mobileFiltersOpen = !mobileFiltersOpen"
-        >
-          <ZhIcon name="filter" :size="14" />
-          <span>筛选</span>
-          <span v-if="activeFilterCount > 0" class="mobile-filter-badge tnum">{{ activeFilterCount }}</span>
-        </button>
-      </div>
+  <ReviewArchive v-if="archive"/>
+  <div v-else class="review-day" :class="{single:!summary.groups.length}">
+    <header class="day-head">
+      <h1>复盘</h1>
+      <time :datetime="day">{{ dateLabel }}</time>
+      <button v-if="store.reviews.value.length" class="zh-btn-soft history" @click="store.showReviewArchive(true)">
+        <ZhIcon name="history" :size="17"/>历史复盘
+      </button>
     </header>
 
-    <!-- 移动端已激活筛选条件小标签（外部一眼看清，可一键点掉） -->
-    <div v-if="activeFilterCount > 0" class="mobile-active-filter-chips">
-      <span v-if="filters.period !== '全部'" class="zh-pill zh-pill-green">
-        {{ filters.period }}
-        <button type="button" class="pill-x" aria-label="清除周期筛选" @click="filters.period = '全部'">×</button>
-      </span>
-      <span v-if="filters.topic !== '全部'" class="zh-pill zh-pill-green">
-        主题：{{ filters.topic }}
-        <button type="button" class="pill-x" aria-label="清除主题筛选" @click="filters.topic = '全部'">×</button>
-      </span>
-      <span v-if="filters.tag" class="zh-pill zh-pill-green">
-        #{{ filters.tag }}
-        <button type="button" class="pill-x" aria-label="清除标签筛选" @click="filters.tag = ''">×</button>
-      </span>
-      <span v-if="filters.dateFrom || filters.dateTo" class="zh-pill zh-pill-neutral tnum">
-        {{ filters.dateFrom || '不限' }} ~ {{ filters.dateTo || '不限' }}
-        <button type="button" class="pill-x" aria-label="清除日期筛选" @click="selectDatePreset('all')">×</button>
-      </span>
-      <span v-if="filters.sortBy !== 'latest'" class="zh-pill zh-pill-neutral">
-        排序：{{ sortSelectOptions.find(s => s.value === filters.sortBy)?.label }}
-        <button type="button" class="pill-x" aria-label="恢复默认排序" @click="filters.sortBy = 'latest'">×</button>
-      </span>
-      <button type="button" class="zh-btn-ghost sm-btn" @click="resetFilters">清除全部</button>
-    </div>
-
-    <!-- 移动端底部筛选弹层（规则 2：筛选条件收进底部弹层） -->
-    <div v-if="mobileFiltersOpen" class="mobile-sheet-overlay review-mobile-sheet" @click.self="mobileFiltersOpen = false">
-      <div class="mobile-sheet-panel">
-        <div class="mobile-sheet-grabber" />
-        <div class="mobile-sheet-header">
-          <h3>筛选复盘</h3>
-          <button type="button" class="sheet-close-btn" aria-label="关闭筛选" @click="mobileFiltersOpen = false">
-            <ZhIcon name="close" :size="16" />
-          </button>
-        </div>
-
-        <div class="rev-sheet-group">
-          <span class="saved-label">复盘周期</span>
-          <div class="rev-sheet-chips">
-            <button
-              v-for="p in periodTabs"
-              :key="`m-${p}`"
-              type="button"
-              class="zh-filter-chip"
-              :class="{ active: filters.period === p }"
-              @click="filters.period = p"
-            >
-              <span>{{ p }}</span>
-              <span class="chip-count">{{ periodCount(p) }}</span>
+    <div class="day-columns">
+      <div class="journal">
+        <form class="zh-card paper" @submit.prevent="save"
+          @keydown.ctrl.enter.prevent="!$event.isComposing && save()" @keydown.meta.enter.prevent="!$event.isComposing && save()">
+          <div class="line">
+            <h2><ZhIcon name="pen" :size="18"/>{{ day === today ? '写下今天' : '继续写 ' + day }}</h2>
+            <button v-if="!hasDraft" type="button" class="plain long" @click="store.openNewReviewModal({ date:day })">
+              写长文<ZhIcon name="chevron-right" :size="15"/>
+            </button>
+            <button v-else type="button" class="plain discard" aria-label="放弃草稿" title="放弃草稿" @click="discard">
+              <ZhIcon name="trash" :size="16"/>
             </button>
           </div>
-        </div>
-
-        <div class="rev-sheet-group">
-          <span class="saved-label">主题与排序</span>
-          <ZhSelect v-model="filters.topic" :options="topicSelectOptions" aria-label="按主题筛选" min-width="100%" />
-          <ZhSelect v-model="filters.sortBy" :options="sortSelectOptions" aria-label="排序方式" min-width="100%" />
-        </div>
-
-        <div class="rev-sheet-group">
-          <span class="saved-label">归档日期</span>
-          <div class="rev-sheet-chips">
-            <button
-              v-for="dp in datePresets"
-              :key="`md-${dp.key}`"
-              type="button"
-              class="date-chip"
-              :class="{ active: (filters.datePreset || 'all') === dp.key }"
-              @click="selectDatePreset(dp.key)"
-            >
-              {{ dp.label }}
-            </button>
-          </div>
-          <div v-if="customPickerOpen" class="rev-sheet-custom-date">
-            <ZhDatePicker v-model="draftDateFrom" placeholder="起始日期" min-width="100%" />
-            <ZhDatePicker v-model="draftDateTo" placeholder="结束日期" min-width="100%" />
-            <button type="button" class="zh-btn-primary sm-btn" @click="applyCustomDateRange">应用自定义日期</button>
-            <span v-if="customDateError" class="err-hint">{{ customDateError }}</span>
-          </div>
-        </div>
-
-        <div v-if="reviewSavedFilters.length" class="rev-sheet-group">
-          <span class="saved-label">常用筛选</span>
-          <div class="rev-sheet-chips">
-            <button
-              v-for="sf in reviewSavedFilters"
-              :key="`ms-${sf.id}`"
-              type="button"
-              class="zh-filter-chip"
-              @click="applySavedFilter(sf.id); mobileFiltersOpen = false"
-            >
-              {{ sf.name }}
-            </button>
-          </div>
-        </div>
-
-        <div class="mobile-sheet-footer">
-          <button type="button" class="zh-btn-soft" @click="resetFilters">重置条件</button>
-          <button type="button" class="zh-btn-primary" @click="mobileFiltersOpen = false">完成 ({{ filteredReviews.length }})</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 筛选栏 -->
-    <div class="filter-bar" :class="{ 'mobile-filters-open': mobileFiltersOpen }">
-      <div class="period-tabs">
-        <button
-          v-for="p in periodTabs"
-          :key="p"
-          type="button"
-          class="zh-filter-chip"
-          :class="{ active: filters.period === p }"
-          @click="filters.period = p"
-        >
-          <span>{{ p }}</span>
-          <span class="chip-count">{{ periodCount(p) }}</span>
-        </button>
-
-        <button
-          v-if="filters.tag"
-          type="button"
-          class="active-tag-pill"
-          @click="filters.tag = ''"
-        >
-          <span>#{{ filters.tag }}</span>
-          <ZhIcon name="close" :size="12" />
-        </button>
-      </div>
-
-      <div class="filter-selects">
-        <ZhSelect v-model="filters.sortBy" :options="sortSelectOptions" size="sm" aria-label="排序方式" min-width="116px" />
-        <ZhSelect v-model="filters.topic" :options="topicSelectOptions" size="sm" aria-label="按主题筛选" min-width="116px" />
-        <button type="button" class="save-filter-trigger" @click="showSaveFilterBox = !showSaveFilterBox">
-          <ZhIcon name="bookmark" :size="13" />
-          <span>保存筛选</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- 日期范围与常用筛选条 -->
-    <div class="sub-filter-bar" :class="{ 'mobile-filters-open': mobileFiltersOpen }">
-      <div class="date-preset-row">
-        <button
-          v-for="dp in datePresets"
-          :key="dp.key"
-          type="button"
-          class="date-chip"
-          :class="{ active: (filters.datePreset || 'all') === dp.key }"
-          @click="selectDatePreset(dp.key)"
-        >
-          {{ dp.label }}
-        </button>
-        <span v-if="filters.dateFrom || filters.dateTo" class="date-range-badge tnum">
-          {{ filters.dateFrom || '不限' }} ~ {{ filters.dateTo || '不限' }}
-          <button type="button" class="clear-inline-btn" aria-label="清除日期" @click="selectDatePreset('all')">×</button>
-        </span>
-      </div>
-
-      <div v-if="reviewSavedFilters.length" class="saved-filters-row">
-        <span class="saved-label">常用：</span>
-        <div v-for="sf in reviewSavedFilters" :key="sf.id" class="saved-pill">
-          <button type="button" class="saved-apply" @click="applySavedFilter(sf.id)">
-            <ZhIcon v-if="sf.pinned" name="pin" :size="11" />
-            <span>{{ sf.name }}</span>
-          </button>
-          <button type="button" class="saved-act" title="置顶/取消" @click="store.togglePinSavedFilter(sf.id)">
-            <ZhIcon name="pin" :size="11" />
-          </button>
-          <button type="button" class="saved-act" title="移除常用筛选（不删除复盘）" @click="store.removeSavedFilter(sf.id)">
-            <ZhIcon name="close" :size="11" />
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="customPickerOpen" class="inline-popover-bar">
-      <span class="muted">开始</span>
-      <ZhDatePicker v-model="draftDateFrom" size="sm" placeholder="起始日期" min-width="136px" />
-      <span class="muted">结束</span>
-      <ZhDatePicker v-model="draftDateTo" size="sm" placeholder="结束日期" min-width="136px" />
-      <button type="button" class="zh-btn-primary sm-btn" @click="applyCustomDateRange">应用范围</button>
-      <button type="button" class="zh-btn-soft sm-btn" @click="customPickerOpen = false">取消（保留原范围）</button>
-      <span v-if="customDateError" class="err-hint">{{ customDateError }}</span>
-    </div>
-
-    <div v-if="showSaveFilterBox" class="inline-popover-bar">
-      <input
-        v-model="saveFilterName"
-        type="text"
-        class="zh-input sm-input wide"
-        placeholder="为当前筛选命名（如：近30天项目复盘）…"
-        @keydown.enter.prevent="saveCurrentAsFilter"
-      />
-      <button type="button" class="zh-btn-primary sm-btn" @click="saveCurrentAsFilter">保存</button>
-      <button type="button" class="zh-btn-soft sm-btn" @click="showSaveFilterBox = false">取消</button>
-    </div>
-
-    <!-- 空状态 -->
-    <EmptyState
-      v-if="filteredReviews.length === 0"
-      icon="calendar"
-      :title="store.reviews.value.length === 0 ? '个人复盘还是空的' : '没有符合当前筛选条件的复盘'"
-      :description="store.reviews.value.length === 0 ? '写下你的第一篇每日或周度复盘，系统会自动为你串联日历与成长记录。' : '你可以逐项清除筛选条件，或直接新建一篇新复盘。'"
-    >
-      <template #actions>
-        <button v-if="store.reviews.value.length > 0" type="button" class="zh-btn-soft" @click="resetFilters">
-          清除全部筛选
-        </button>
-        <button type="button" class="zh-btn-primary" @click="store.openNewReviewModal({ topic: filters.topic === '全部' ? undefined : filters.topic })">
-          <ZhIcon name="plus" :size="15" />
-          <span>写新复盘</span>
-        </button>
-      </template>
-    </EmptyState>
-
-    <!-- 视图 1：3 列卡片网格 -->
-    <section v-else-if="store.libraryDisplayMode.value === 'grid'" class="cards-grid">
-      <article
-        v-for="item in paginatedReviews"
-        :key="item.id"
-        class="zh-card zh-card-interactive review-card"
-        :class="{ pinned: item.pinned }"
-        @click="store.openReviewDetail(item.id)"
-      >
-        <div class="card-top">
-          <span class="zh-pill" :class="periodBadgeClass(item.period)">
-            <ZhIcon v-if="item.pinned" name="pin" :size="11" />
-            <span>{{ item.pinned ? `置顶 · ${item.period}` : item.period }}</span>
-          </span>
-          <span class="card-date tnum">{{ item.date.replace(/-/g, '.') }}</span>
-        </div>
-
-        <h2 class="card-title">{{ item.title }}</h2>
-        <p class="card-excerpt">{{ item.excerpt }}</p>
-
-        <div class="card-tags">
-          <button
-            v-for="tag in item.tags.slice(0, 3)"
-            :key="tag"
-            type="button"
-            class="tag-chip"
-            @click.stop="filters.tag = tag"
-          >
-            #{{ tag }}
-          </button>
-        </div>
-
-        <div class="card-foot tnum">
-          <span class="meta-item"><ZhIcon name="clock" :size="13" /> {{ item.readMinutes }} 分钟 · {{ item.wordCount }} 字</span>
-          <span class="meta-item">
-            <ZhIcon name="check-square" :size="13" />
-            {{ item.actions.filter(a => a.done).length }}/{{ item.actions.length }}
-          </span>
-        </div>
-      </article>
-    </section>
-
-    <!-- 视图 2：紧凑列表 -->
-    <section v-else-if="store.libraryDisplayMode.value === 'list'" class="list-stack">
-      <article
-        v-for="item in paginatedReviews"
-        :key="item.id"
-        class="zh-card zh-card-interactive list-row"
-        @click="store.openReviewDetail(item.id)"
-      >
-        <div class="list-main">
-          <div class="list-badges">
-            <span class="zh-pill" :class="periodBadgeClass(item.period)">{{ item.period }}</span>
-            <span class="zh-pill zh-pill-neutral">{{ item.topic }}</span>
-            <span v-if="item.pinned" class="zh-pill zh-pill-green">置顶</span>
-            <span class="card-date tnum">{{ item.date }}</span>
-          </div>
-          <h2 class="list-title">{{ item.title }}</h2>
-          <p class="list-excerpt">{{ item.excerpt }}</p>
-        </div>
-        <div class="list-side">
-          <div class="list-stat tnum">{{ item.wordCount }} 字 · {{ item.readMinutes }} 分钟</div>
-          <div class="list-btns">
-            <button type="button" class="zh-icon-btn" title="置顶/取消置顶" @click.stop="store.togglePinReview(item.id)">
-              <ZhIcon name="pin" :size="15" />
-            </button>
-            <button type="button" class="zh-icon-btn" title="编辑复盘" @click.stop="store.openEditReviewModal(item.id)">
-              <ZhIcon name="pen" :size="15" />
-            </button>
-          </div>
-        </div>
-      </article>
-    </section>
-
-    <!-- 视图 3：时间轴 -->
-    <section v-else class="timeline-wrap">
-      <div v-for="[monthLabel, items] in groupedTimeline" :key="monthLabel" class="timeline-group">
-        <div class="timeline-month">{{ monthLabel }}</div>
-        <div class="timeline-items">
-          <article
-            v-for="item in items"
-            :key="item.id"
-            class="timeline-item"
-            @click="store.openReviewDetail(item.id)"
-          >
-            <div class="timeline-rail">
-              <span class="timeline-dot" />
+          <textarea ref="writing" class="reflection" v-model="text" maxlength="2000" rows="4"
+            aria-label="今天的记录" placeholder="今天最想记住的一件事…"/>
+          <label v-if="showQuestion" class="extra">遇到的问题
+            <textarea ref="problemField" v-model="question" placeholder="哪里不太顺利？" rows="2" maxlength="800"/>
+          </label>
+          <label v-if="showTomorrow" class="extra">明天想做
+            <textarea ref="nextField" v-model="tomorrow" placeholder="明天想从哪一步开始？" rows="2" maxlength="800"/>
+          </label>
+          <details v-if="quotes.size" class="included">
+            <summary>已选 {{ quotes.size }} 条足迹</summary>
+            <div v-for="[key,value] in quotes" :key="key" class="quote">
+              <span>{{ value }}</span>
+              <button class="plain" type="button" :aria-label="'移除 ' + value" @click="quotes.delete(key)"><ZhIcon name="close" :size="16"/></button>
             </div>
-            <div class="zh-card zh-card-interactive timeline-card">
-              <div class="timeline-head">
-                <span class="card-date tnum">{{ item.date }}</span>
-                <span class="zh-pill" :class="periodBadgeClass(item.period)">{{ item.period }}</span>
-                <span class="zh-pill zh-pill-neutral">{{ item.topic }}</span>
-              </div>
-              <h3>{{ item.title }}</h3>
-              <p>{{ item.insight || item.excerpt }}</p>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
+          </details>
+          <p v-if="failed" role="alert">保存失败，输入和已选足迹已保留。请检查存储空间后重试。</p>
+          <p v-else-if="draftFailed" role="alert">本机草稿未能更新，请检查存储空间。离开前请先保存或复制内容。</p>
+          <footer class="tools">
+            <button type="button" v-if="!showQuestion" class="plain" @click="focusExtra('question')"><ZhIcon name="plus" :size="15"/>问题</button>
+            <button type="button" v-if="!showTomorrow" class="plain" @click="focusExtra('tomorrow')"><ZhIcon name="plus" :size="15"/>明天</button>
+            <button class="zh-btn-primary save" :disabled="!hasDraft">{{ failed ? '重试' : '记下来' }}</button>
+          </footer>
+        </form>
 
-    <!-- 分页器 -->
-    <footer v-if="filteredReviews.length > 0 && store.libraryDisplayMode.value !== 'timeline'" class="pagination-bar">
-      <span class="pagination-info tnum">
-        显示 {{ (currentPage - 1) * pageSize + 1 }} - {{ Math.min(currentPage * pageSize, filteredReviews.length) }} 篇 · 共 {{ filteredReviews.length }} 篇
-      </span>
-      <div class="pagination-controls">
-        <button type="button" class="page-btn" :disabled="currentPage <= 1" @click="currentPage--">
-          <ZhIcon name="chevron-left" :size="14" />
-        </button>
-        <button
-          v-for="n in totalPages"
-          :key="n"
-          type="button"
-          class="page-btn tnum"
-          :class="{ active: currentPage === n }"
-          @click="currentPage = n"
-        >
-          {{ n }}
-        </button>
-        <button type="button" class="page-btn" :disabled="currentPage >= totalPages" @click="currentPage++">
-          <ZhIcon name="chevron-right" :size="14" />
-        </button>
+        <section v-if="entries.length" class="written" aria-label="当日复盘">
+          <h2>{{ day === today ? '今天写过的' : '当天写过的' }}</h2>
+          <button v-for="entry in entries" :key="entry.id" class="entry" @click="store.openReviewDetail(entry.id)">
+            <ZhIcon :name="entry.pinned ? 'pin' : 'file-text'" :size="17"/>
+            <span>{{ entry.title }}</span><small>{{ entry.createdAt?.slice(11,16) || entry.period }}</small>
+            <ZhIcon name="chevron-right" :size="15"/>
+          </button>
+        </section>
       </div>
-    </footer>
+      <section v-if="summary.groups.length" class="zh-card traces">
+        <div class="line">
+          <h2>{{ day === today ? '今日足迹' : '当天足迹' }}</h2>
+          <button type="button" class="plain select-all" v-if="quotes.size" @click="writing?.focus()">回到书写 · {{ quotes.size }}</button>
+          <small v-else>点 ＋ 引用</small>
+        </div>
+        <section v-for="group in summary.groups" :key="group.name" class="group">
+          <header>
+            <ZhIcon :name="icons[group.name]" :size="17"/><h3>{{ group.name }}</h3>
+            <template v-if="group.name === '计划'">
+              <small v-if="summary.completed">完成 {{ summary.completed }} 项</small>
+              <small v-if="summary.total">{{ duration(summary.total) }}</small>
+            </template>
+          </header>
+          <div class="trace" v-for="item in group.rows.slice(0,expanded.includes(group.name) ? undefined : 3)" :key="item.key">
+            <button class="source" :disabled="!item.source" @click="open(item)">
+              <strong>{{ item.title }}</strong>
+              <small>{{ item.detail }}</small>
+            </button>
+            <button class="pick" :aria-pressed="quotes.has(item.key)" :aria-label="'引用 ' + item.title"
+              @click="select(group,item)">
+              <ZhIcon :name="quotes.has(item.key) ? 'check' : 'plus'" :size="16"/>
+            </button>
+          </div>
+          <button v-if="group.rows.length > 3" class="plain more" :aria-expanded="expanded.includes(group.name)"
+            @click="toggle(group.name)">{{ expanded.includes(group.name) ? '收起' : '查看全部 ' + group.rows.length + ' 条' }}
+            <ZhIcon name="chevron-down" :size="14"/>
+          </button>
+        </section>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.page-library {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.page-title {
-  font-size: var(--zh-title-xl);
-  font-weight: 700;
-  color: var(--zh-ink);
-  line-height: 1.25;
-}
-
-.page-subtitle {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--zh-muted);
-}
-
-.header-tools {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.inline-search {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  width: 220px;
-  padding: 0 12px;
-  border-radius: var(--zh-radius-md);
-  background: var(--zh-panel);
-  border: 1px solid var(--zh-border);
-  color: var(--zh-muted);
-  box-shadow: var(--zh-shadow-xs);
-}
-
-.inline-search input {
-  border: none;
-  outline: none;
-  background: transparent;
-  width: 100%;
-  font-size: 13px;
-  color: var(--zh-ink);
-}
-
-.view-switcher {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--zh-radius-md);
-  background: var(--zh-field);
-  border: 1px solid var(--zh-border);
-  gap: 2px;
-}
-
-.view-switcher button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--zh-muted);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.view-switcher button.active {
-  background: var(--zh-panel);
-  color: var(--zh-accent-deep);
-  font-weight: 600;
-  box-shadow: var(--zh-shadow-xs);
-}
-
-.filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.period-tabs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.active-tag-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--zh-accent);
-  background: var(--zh-accent-soft);
-  color: var(--zh-accent-deep);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.filter-selects {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.select-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 10px;
-  background: var(--zh-panel);
-  border: 1px solid var(--zh-border);
-  font-size: 12.5px;
-  color: var(--zh-muted);
-}
-
-.select-pill select {
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--zh-ink);
-  font-weight: 600;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.select-pill option {
-  background: var(--zh-panel);
-  color: var(--zh-ink);
-}
-
-.cards-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-}
-
-.review-card {
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-  cursor: pointer;
-  min-height: 236px;
-}
-
-.review-card.pinned {
-  background: var(--zh-grad-hero);
-}
-
-.card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.card-date {
-  font-size: 12px;
-  color: var(--zh-muted);
-}
-
-.card-title {
-  font-size: 16.5px;
-  font-weight: 700;
-  line-height: 1.4;
-  color: var(--zh-ink);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.card-excerpt {
-  font-size: 13px;
-  line-height: 1.65;
-  color: var(--zh-ink-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.card-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.tag-chip {
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: none;
-  background: var(--zh-field);
-  color: var(--zh-ink-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-.tag-chip:hover {
-  background: var(--zh-accent-soft);
-  color: var(--zh-accent-deep);
-}
-
-.card-foot {
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--zh-divider);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--zh-muted);
-}
-
-.meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.list-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.list-row {
-  padding: 18px 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  cursor: pointer;
-}
-
-.list-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.list-badges {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.list-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--zh-ink);
-}
-
-.list-excerpt {
-  font-size: 13px;
-  color: var(--zh-ink-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.list-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.list-stat {
-  font-size: 12px;
-  color: var(--zh-muted);
-}
-
-.list-btns {
-  display: flex;
-  gap: 6px;
-}
-
-.timeline-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.timeline-month {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--zh-ink);
-  margin-bottom: 12px;
-}
-
-.timeline-items {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.timeline-item {
-  display: flex;
-  gap: 16px;
-  cursor: pointer;
-}
-
-.timeline-rail {
-  width: 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  position: relative;
-}
-
-.timeline-rail::after {
-  content: '';
-  position: absolute;
-  top: 20px;
-  bottom: -18px;
-  width: 2px;
-  background: var(--zh-divider);
-}
-
-.timeline-item:last-child .timeline-rail::after {
-  display: none;
-}
-
-.timeline-dot {
-  width: 12px;
-  height: 12px;
-  margin-top: 14px;
-  border-radius: 50%;
-  background: var(--zh-accent);
-  box-shadow: 0 0 0 4px var(--zh-accent-soft);
-  z-index: 1;
-}
-
-.timeline-card {
-  flex: 1;
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.timeline-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.timeline-card h3 {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--zh-ink);
-}
-
-.timeline-card p {
-  font-size: 13px;
-  color: var(--zh-ink-secondary);
-}
-
-.pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 6px;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.pagination-info {
-  font-size: 12.5px;
-  color: var(--zh-muted);
-}
-
-.pagination-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.page-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  border: 1px solid var(--zh-border);
-  background: var(--zh-panel);
-  color: var(--zh-ink-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  display: grid;
-  place-items: center;
-}
-
-.page-btn:hover:not(:disabled) {
-  background: var(--zh-hover);
-  color: var(--zh-ink);
-}
-
-.page-btn.active {
-  background: var(--zh-accent);
-  border-color: var(--zh-accent);
-  color: var(--zh-on-accent);
-  box-shadow: 0 4px 12px -3px rgba(82, 163, 102, 0.4);
-}
-
-.save-filter-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 11px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  border-radius: 999px;
-  border: 1px solid var(--zh-border);
-  background: var(--zh-panel);
-  color: var(--zh-ink-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.save-filter-trigger:hover {
-  border-color: var(--zh-accent-ring);
-  color: var(--zh-accent-deep);
-}
-
-.sub-filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.date-preset-row,
-.saved-filters-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.date-chip {
-  height: 27px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--zh-border);
-  background: var(--zh-panel);
-  color: var(--zh-ink-secondary);
-  font-size: 12px;
-}
-
-.date-chip.active {
-  background: var(--zh-accent-soft);
-  border-color: var(--zh-accent-ring);
-  color: var(--zh-accent-deep);
-  font-weight: 600;
-}
-
-.date-range-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--zh-field);
-  border: 1px solid var(--zh-border);
-  font-size: 11.5px;
-  color: var(--zh-ink-secondary);
-}
-
-.clear-inline-btn {
-  border: none;
-  background: transparent;
-  color: var(--zh-muted);
-  cursor: pointer;
-}
-
-.saved-label {
-  font-size: 12px;
-  color: var(--zh-muted);
-}
-
-.saved-pill {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  border: 1px solid var(--zh-border);
-  background: var(--zh-panel);
-  overflow: hidden;
-}
-
-.saved-apply {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  padding: 4px 8px;
-  font-size: 12px;
-  color: var(--zh-ink-secondary);
-}
-
-.saved-act {
-  border: none;
-  border-left: 1px solid var(--zh-border);
-  background: transparent;
-  padding: 4px 6px;
-  color: var(--zh-muted);
-}
-
-.inline-popover-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--zh-panel);
-  border: 1px solid var(--zh-border);
-  font-size: 12.5px;
-  color: var(--zh-ink-secondary);
-}
-
-.sm-input {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 12.5px;
-  width: 150px;
-}
-
-.sm-input.wide {
-  width: 260px;
-}
-
-.sm-btn {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 12px;
-}
-
-.err-hint {
-  color: var(--zh-danger);
-  font-size: 12px;
-}
-
-@media (max-width: 1120px) {
-  .cards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.mobile-filter-badge {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--zh-accent);
-  color: #fff;
-  font-size: 11px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.mobile-filter-toggle.active .mobile-filter-badge {
-  background: rgba(255, 255, 255, 0.28);
-}
-
-.mobile-active-filter-chips {
-  display: none;
-}
-
-.pill-x {
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  padding: 0 0 0 4px;
-  font-size: 13px;
-}
-
-.review-mobile-sheet {
-  display: none;
-}
-
-.rev-sheet-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.rev-sheet-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.rev-sheet-custom-date {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.rev-mobile-header-icons {
-  display: none;
-}
-
-.rev-filter-icon-btn {
-  position: relative;
-}
-
-.rev-icon-badge {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--zh-accent);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-@media (max-width: 768px) {
-  .rev-mobile-header-icons {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .cards-grid {
-    grid-template-columns: 1fr;
-  }
-  .header-tools:not(.mobile-search-visible) {
-    display: none !important;
-  }
-  .header-tools {
-    width: 100%;
-    flex-wrap: nowrap;
-  }
-  .header-tools .mobile-filter-toggle {
-    display: none !important;
-  }
-  .inline-search {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-  }
-  .view-switcher {
-    display: none !important;
-  }
-  .list-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .list-main {
-    width: 100%;
-    max-width: 100%;
-  }
-  .list-excerpt {
-    white-space: normal;
-    word-break: break-word;
-  }
-  .mobile-filter-toggle {
-    display: inline-flex;
-    flex-shrink: 0;
-  }
-  .mobile-active-filter-chips {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .review-mobile-sheet {
-    display: flex;
-  }
-  /* 移动端筛选条件统一收进底部弹层，外部不堆叠内联筛选条 */
-  .filter-bar,
-  .sub-filter-bar {
-    display: none !important;
-  }
-}
-
-@media (min-width: 769px) {
-  .mobile-filter-toggle {
-    display: none;
-  }
+.review-day { max-width:1120px; margin:auto; color:var(--zh-ink); --gutter:var(--zh-content-pad); }
+.review-day.single { max-width:740px; }
+.day-head,.line,h2,.plain,.entry,.tools,.quote,.group header,.trace { display:flex; align-items:center; gap:12px; }
+.day-head { margin:2px 0 20px; gap:16px; }
+h1 { font-size:32px; line-height:1.3; }
+time { font-size:15px; color:var(--zh-ink-secondary); }
+.history,.save,.line>small,.line>.plain { margin-left:auto; }
+.day-columns { display:grid; grid-template-columns:minmax(0,1.22fr) minmax(0,1fr); gap:22px; align-items:start; }
+.single .day-columns { grid-template-columns:minmax(0,1fr); }
+.paper,.traces { padding:12px var(--gutter) 16px; min-width:0; }
+.journal { min-width:0; }
+.paper { background:linear-gradient(160deg,var(--zh-accent-soft),transparent 122px),var(--zh-panel); }
+.paper:focus-within { border-color:var(--zh-accent); }
+.line { min-height:44px; }
+h2 { font-size:18px; gap:8px; }
+h2 svg,.entry>svg:first-child { color:var(--zh-accent-deep); }
+.plain,.entry,.source,.pick { border:0; background:none; padding:0; text-align:left; min-height:40px; }
+.plain { color:var(--zh-accent-deep); font-size:14px; gap:4px; font-weight:550; }
+.plain.discard { color:var(--zh-muted); width:44px; justify-content:center; margin-right:-6px; }
+.tools { border-top:1px solid var(--zh-divider); padding-top:12px; gap:18px; }
+.save { min-width:90px; }
+textarea { display:block; width:100%; field-sizing:content; max-height:42dvh; padding:8px 0; margin-bottom:8px; color:var(--zh-ink); background:transparent; border:none; outline:none; resize:vertical; font:inherit; font-size:16px; line-height:1.85; }
+textarea::placeholder { color:var(--zh-muted); }
+.reflection { min-height:152px; }
+.extra { display:block; font-size:14px; color:var(--zh-accent-deep); border-top:1px solid var(--zh-divider); padding-top:14px; }
+.extra:focus-within { border-color:var(--zh-accent); }
+.extra textarea { min-height:72px; }
+.included { margin:0 0 12px; background:var(--zh-accent-soft); border-radius:14px; font-size:14px; padding:0 12px; }
+summary { color:var(--zh-accent-deep); cursor:pointer; line-height:44px; }
+.quote { padding:6px 0; line-height:1.7; border-top:1px solid var(--zh-divider); overflow-wrap:anywhere; }
+.quote span,.entry span { flex:1; min-width:0; }
+.quote button { width:40px; justify-content:center; }
+[role=alert] { color:var(--zh-danger); font-size:14px; margin:8px 0; }
+.written { margin:26px 6px 0; }
+.written h2 { margin-bottom:8px; }
+.entry { color:var(--zh-ink); width:100%; font-size:15px; min-height:54px; }
+.entry+.entry { border-top:1px solid var(--zh-divider); }
+.entry span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+small,.entry svg:last-child { color:var(--zh-muted); font-size:14px; }
+.group header { gap:8px; color:var(--zh-accent-deep); margin:14px 0 4px; }
+h3 { font-size:15px; margin-right:auto; }
+.group+.group { margin-top:12px; padding-top:4px; border-top:1px solid var(--zh-divider); }
+.source { display:grid; flex:1; gap:3px; padding:10px 0; color:var(--zh-ink); min-width:0; overflow-wrap:anywhere; line-height:1.55; }
+.source strong,.source small { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.source strong { font-size:15px; font-weight:550; }
+.source:disabled { opacity:1; cursor:default; }
+.pick { display:grid; place-items:center; flex:none; width:44px; height:44px; color:var(--zh-accent-deep); margin-right:-4px; }
+.pick svg { padding:7px; box-sizing:content-box; background:var(--zh-accent-soft); border-radius:50%; }
+.pick[aria-pressed=true] svg { background:var(--zh-accent); color:var(--zh-on-accent); }
+.more { margin:auto; }
+.more[aria-expanded=true] svg { transform:rotate(180deg); }
+@media(hover:hover) {
+ .source:enabled:hover strong,.entry:hover span,.plain:hover { color:var(--zh-accent-deep); text-decoration:underline; text-underline-offset:4px; }
+ .pick:hover svg { box-shadow:var(--zh-accent-glow); }
+}
+@media(max-width:980px) {
+ .day-columns { grid-template-columns:minmax(0,1fr); gap:16px; }
+}
+@media(max-width:768px) {
+ .day-head { margin:env(safe-area-inset-top,0px) 0 14px; gap:12px; }
+ h1 { font-size:28px; }
+ time { font-size:14px; }
+ .day-head,.history,.plain,.tools button { min-height:44px; }
+ .paper,.traces { padding-block:8px 12px; }
+ .reflection { min-height:110px; }
+ textarea { resize:none; }
+ small { font-size:13px; }
+ .written { margin:18px 4px 8px; }
+ .group header { margin-top:8px; }
+ .tools { padding-top:10px; }
+}
+@media(max-width:370px) {
+ .day-head { gap:8px; }
+ .history { font-size:13px; padding:0 10px; }
+ .history svg { display:none; }
+ .group header { flex-wrap:wrap; }
+ .tools { gap:12px; }
 }
 </style>

@@ -32,6 +32,7 @@ import {
   getWeekStartStr
 } from '../utils/date'
 import { byDay, segmentMs, summarize } from '../utils/planTime'
+import { reflectionSections, type DayReflection } from '../utils/reviewDay'
 import { getWeekdayIso } from '../utils/lunarCalendar'
 import { useKnowledgeWorkspace, WORKSPACE_OPTIONS } from './useKnowledgeWorkspace'
 
@@ -201,6 +202,18 @@ const isSubPage = computed(() => !MOBILE_ROOT_PAGES.has(activePage.value))
 const sidebarMobileOpen = ref(false)
 const libraryDisplayMode = ref<LibraryDisplayMode>('grid')
 const selectedReviewId = ref<string>(reviews.value[0]?.id ?? '')
+const reviewArchiveOpen = ref(false)
+const dayDraftKey = computed(() => 'zhiji-day-draft-v1:' + knowledgeWs.currentWorkspace.value)
+const dayDraftReset = ref(0)
+function clearDayDraft() {
+  removeStorageKey(dayDraftKey.value)
+  dayDraftReset.value++
+}
+function showReviewArchive(open:boolean) {
+  if (open && !reviewArchiveOpen.value) pushBrowserBackState('reviews')
+  reviewArchiveOpen.value = open
+  window.scrollTo(0,0)
+}
 
 const reviewFilters = ref<PageFilterState>({
   topic: '全部',
@@ -842,6 +855,10 @@ function navigateTo(
   if (page !== 'detail') {
     previousPage.value = activePage.value === 'detail' ? previousPage.value : activePage.value
   }
+  if (page === 'reviews' && opts) {
+    reviewArchiveOpen.value = true
+    pageScrollMap.set('reviews',0)
+  }
   if (opts?.topic !== undefined) reviewFilters.value.topic = opts.topic
   if (opts?.period !== undefined) reviewFilters.value.period = opts.period
   if (opts?.tag !== undefined) reviewFilters.value.tag = opts.tag
@@ -925,19 +942,20 @@ function clearEditorDraft() {
   removeStorageKey(DRAFT_KEY)
 }
 
-function saveDayNote(value:string) {
-  const body = value.trim()
-  if (!body) return false
+function saveDayNote(value:string, extras?:DayReflection) {
+  const parts = reflectionSections(value,extras)
+  if (!parts.length) return false
   const now = Date.now()
-  const date = todayStr.value
+  const date = extras?.date || todayStr.value
+  const body = parts.flatMap(s => s.paragraphs).join('\n')
   const wordCount = countRealCharacters(body)
   const mode = dataSourceMode.value
   dataSourceMode.value = 'user'
   reviews.value.unshift({
     id:'daily-' + now, slug:date + '-daily-' + now, title:body.split('\n')[0].slice(0, 40),
     date, createdAt:formatDateTimeShort(now), updatedAt:formatDateTimeShort(now), period:'日复盘',
-    topic:'生活实验', excerpt:body.slice(0,120), insight:body, depth:'note',
-    tags:[], sections:[{ id:'s-' + now, heading:'今天的记录', paragraphs:[body] }], actions:[],
+    topic:'生活实验', excerpt:body.slice(0,120), insight:'', depth:'note',
+    tags:[], sections:parts.map((part,i) => ({ id:'s-' + now + '-' + i, ...part })), actions:[],
     wordCount, readMinutes:estimateReadMinutes(wordCount)
   })
   if (!persistWorkspace()) {
@@ -945,7 +963,7 @@ function saveDayNote(value:string) {
     dataSourceMode.value = mode
     return false
   }
-  showToast('已记入今日日复盘', 'success')
+  showToast('复盘已保存', 'success')
   return true
 }
 
@@ -979,7 +997,10 @@ function openNoteDetail(noteId: string | null, pushTrail = true) {
   // 新建时先写草稿，首次保存成功才生成知识库条目和阅读记录。
   knowledgeWs.selectedNoteId.value = noteId ?? ''
   const opened = knowledgeWs.knowledgeNotes.value.find(n => n.id === noteId)
-  if (opened) opened.progressAt = Date.now()
+  if (opened) {
+    opened.progressAt = Date.now()
+    opened.lastViewedAt = formatDateTimeShort(opened.progressAt)
+  }
   if (noteId) knowledgeWs.markLastReadNote(noteId)
   activePage.value = 'note-detail'
   sidebarMobileOpen.value = false
@@ -1468,6 +1489,7 @@ function clearAllData() {
   resetTimer()
   selectedReviewId.value = ''
   clearEditorDraft()
+  clearDayDraft()
   showToast('已清空所有记录，当前为空白资料空间（刷新不会恢复演示数据）', 'info')
 }
 
@@ -1482,6 +1504,7 @@ function resetDemoData() {
   resetTimer(25, 'countdown')
   selectedReviewId.value = seed.reviews[0]?.id ?? ''
   clearEditorDraft()
+  clearDayDraft()
   showToast('已恢复初始演示数据', 'success')
 }
 
@@ -1505,6 +1528,10 @@ export function useZhijiStore() {
     selectedReviewId,
     selectedReview,
     reviewFilters,
+    reviewArchiveOpen,
+    showReviewArchive,
+    dayDraftKey,
+    dayDraftReset,
     editorModalOpen,
     editingReviewId,
     editorPresetDate,

@@ -241,7 +241,7 @@ export interface ProjectData {
   folders?: ProjectFolderInfo[]
   records?: Record<string, { kind: ProjectRecordKind; at: number; resultAt?: number; folderId?: string }>
   planLinks?: Record<string, number>
-  next?: { text: string; taskId: string }
+  next?: { text: string; taskId: string; at?: number }
 }
 
 export interface MaterialMark {
