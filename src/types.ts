@@ -238,7 +238,19 @@ export interface ProjectData {
   next?: { text: string; taskId: string }
 }
 
+export interface MaterialMark {
+  id: string
+  fileId: string
+  fileName: string
+  checksum: string
+  unit: 'page' | 'seconds'
+  position: number
+  text: string
+  createdAt: number
+}
+
 export interface KnowledgeNote {
+  marks?: MaterialMark[]
   /** 项目沿用笔记的正文、附件、版本及回收站，成员关系独立于双向链接。 */
   project?: ProjectData
   progressAt?: number
@@ -307,10 +319,13 @@ export interface WebBookmark {
   pinned?: boolean
 }
 
-export type AttachmentKind = 'image' | 'pdf' | 'doc' | 'video' | 'other'
+export type AttachmentKind = 'image' | 'pdf' | 'doc' | 'video' | 'audio' | 'other'
 export type AttachmentSyncStatus = 'ready' | 'waiting-wifi' | 'missing' | 'checksum-error'
 
 export interface AttachmentFile {
+  /** 本机 IndexedDB 中保存的独立副本。旧版预览片段不能当作原件。 */
+  localCopy?: boolean
+  hasCover?: boolean
   id: string
   fileName: string
   fileType: AttachmentKind

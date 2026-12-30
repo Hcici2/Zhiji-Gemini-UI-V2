@@ -262,7 +262,6 @@ p strong, .jump b { color:var(--zh-accent-deep); }
  .finish .notes { display:grid; gap:12px; margin:16px auto 0; }
  .finish .notes textarea.zh-input { min-height:58px; padding:8px 12px; }
  .plan-mini { position:fixed; display:flex; align-items:center; z-index:19; left:16px; right:16px; bottom:calc(80px + env(safe-area-inset-bottom)); padding:4px 6px 4px 14px; background:var(--zh-panel); border-radius:24px; border:1px solid var(--zh-border); box-shadow:var(--zh-shadow-sm); }
- :global(body:has(.mobile-fab) .plan-mini) { right:76px; }
  .plan-mini button { display:flex; justify-content:center; align-items:center; background:none; padding:0; width:var(--m-touch); height:var(--m-touch); color:var(--zh-accent-deep); border:none; }
  .plan-mini .jump { flex:1; min-width:0; gap:8px; margin-right:5px; font-size:14px; font-variant-numeric:tabular-nums; }
  .jump span { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; color:var(--zh-ink); }

@@ -273,6 +273,45 @@ try {
   assert.ok(rehydrated.project.records[choice.id].resultAt)
   assert.equal(rehydrated.versions.length, 0)
   console.log('PROJECT TIMELINE / SUBPROJECT / NEXT STEP TESTS PASSED')
+
+  const { classify, fileKey, markLabel, webLink, readOriginal, digestFile } =
+    await vite.ssrLoadModule('/src/services/localFiles.ts')
+  assert.equal(classify('采访.M4A',''), 'audio')
+  assert.equal(classify('记录','application/pdf'), 'pdf')
+  assert.equal(classify('笔记.md',''), 'doc')
+  assert.equal(markLabel('seconds',3661.3), '01:01:01')
+  assert.equal(markLabel('page',12), '第 12 页')
+  assert.equal(webLink('javascript:alert(1)'), '')
+  assert.equal(webLink('file:///private'), '')
+  assert.equal(webLink('https://user:pass@example.org/'), '')
+  assert.equal(webLink(' https://example.org/test '), 'https://example.org/test')
+  assert.notEqual(fileKey('local','id'),fileKey('account','id'))
+  assert.equal(await readOriginal('local',file), undefined, '旧版预览不能作为原件导出')
+  const bytes = new Uint8Array(2 * 1024 * 1024 + 1)
+  const original = new Blob([bytes])
+  const digest = await digestFile(original)
+  bytes[bytes.length-1] = 1
+  assert.equal(await digestFile(original.slice()), digest)
+  assert.notEqual(await digestFile(new Blob([bytes])), digest)
+  const copy = { ...file, id:'material-1',localCopy:true,checksum:digest,linkedNoteIds:[] }
+  store.attachments.value.unshift(copy)
+  const first = store.reuseMaterial(copy.id,{})
+  const linked = store.reuseMaterial(copy.id,{projectId:project.id})
+  assert.equal(first.noteId,linked.noteId)
+  assert.ok(find(project.id).project.noteIds.includes(first.noteId))
+  const mark = {id:'m1',fileId:copy.id,fileName:copy.fileName,checksum:digest,unit:'page',position:8,text:'读书笔记',createdAt:1}
+  assert.ok(store.commitNote({ ...find(first.noteId),marks:[mark] }))
+  assert.equal(find(first.noteId).versions.length,0)
+  store.moveAttachmentToTrash(copy.id)
+  assert.equal(find(first.noteId).attachmentIds.length,0)
+  assert.equal(find(first.noteId).marks[0].text,'读书笔记')
+  store.takeTrashItemForRestore(store.trashItems.value.find(t=>t.originalId===copy.id).id)
+  assert.ok(find(first.noteId).attachmentIds.includes(copy.id))
+  window.localStorage.setItem = (key, value) => key.startsWith('zhiji-knowledge-v2:') ? full() : write(key, value)
+  assert.equal(store.commitNote({ ...find(first.noteId), marks:[] }),null)
+  assert.equal(find(first.noteId).marks[0].position,8)
+  window.localStorage.setItem = write
+  console.log('LIBRARY / FILE REUSE / MARK / RESTORE TESTS PASSED')
 } finally {
   await vite.close()
 }

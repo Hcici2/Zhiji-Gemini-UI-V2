@@ -459,6 +459,7 @@ async function handleResetDemo() {
       <!-- 分组 4：本机安全与加密备份（顺序表单：名称在上，输入区全宽） -->
       <section class="setting-group">
         <h2 class="setting-group-title">本机安全与加密备份</h2>
+        <p class="muted">备份包含资料记录及附件清单，不包含本机文件副本。换设备或清除数据前，请单独保留文件原件。</p>
         <div class="zh-card setting-list">
           <div class="setting-row">
             <div class="setting-label-stack">

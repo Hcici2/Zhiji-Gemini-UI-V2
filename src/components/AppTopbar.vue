@@ -7,6 +7,7 @@ import type { NavPage } from '../types'
 
 import QuickCapture from './QuickCapture.vue'
 const store = useZhijiStore()
+const libraryHome = computed(() => store.activePage.value === 'knowledge' && !store.currentProject.value)
 const capture = ref<HTMLDialogElement>()
 const createMenuOpen = ref(false)
 const createWrap = ref<HTMLElement | null>(null)
@@ -14,7 +15,7 @@ const createWrap = ref<HTMLElement | null>(null)
 const pageMetaMap: Record<NavPage, { group: string; title: string }> = {
   home: { group: '知己空间', title: '今天' },
   knowledge: { group: '知识管理', title: '知识库' },
-  'note-detail': { group: '知识管理', title: '知识阅读与专注编辑' },
+  'note-detail': { group: '知识管理', title: '资料详情' },
   bookmarks: { group: '知识管理', title: '网站与工具' },
   attachments: { group: '知识管理', title: '附件管理' },
   reviews: { group: '个人成长', title: '复盘' },
@@ -80,7 +81,7 @@ function handleMobileBack() {
 </script>
 
 <template>
-  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': ['focus','home'].includes(store.activePage.value) }">
+  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': ['focus','home'].includes(store.activePage.value) || libraryHome }">
     <div class="topbar-left">
       <!-- 桌面端折叠侧栏按钮 -->
       <button
@@ -140,14 +141,14 @@ function handleMobileBack() {
 
       <!-- 统一全局搜索与主题切换（移动端合体为 iOS 26 双联液态玻璃胶囊） -->
       <div class="ios-glass-action-group">
-        <button type="button" class="zh-search-trigger topbar-search" aria-label="搜索知识库、复盘、待办与附件…" @click="store.commandSearchOpen.value = true">
+        <button v-if="!libraryHome" type="button" class="zh-search-trigger topbar-search" aria-label="搜索知识库、复盘、待办与附件…" @click="store.commandSearchOpen.value = true">
           <ZhIcon name="search" :size="15" />
           <span class="search-placeholder">搜索知识库、复盘、待办与附件…</span>
           <kbd class="zh-kbd">Ctrl K</kbd>
         </button>
 
         <!-- 统一全局新建入口 -->
-        <div ref="createWrap" class="create-wrap">
+        <div v-if="!libraryHome" ref="createWrap" class="create-wrap">
           <button
             type="button"
             class="zh-btn-primary topbar-create-btn"
@@ -271,8 +272,8 @@ function handleMobileBack() {
 .demo-badge {
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--zh-warning-soft);
-  color: var(--zh-warning);
+  background: var(--zh-accent-soft);
+  color: var(--zh-accent-deep);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;

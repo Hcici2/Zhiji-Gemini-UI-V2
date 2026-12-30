@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(PlanClockPlugin.class);
+        registerPlugin(MaterialExportPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         if (getBridge() != null && getBridge().getWebView() != null) {

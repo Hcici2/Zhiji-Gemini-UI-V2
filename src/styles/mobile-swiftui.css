@@ -754,8 +754,7 @@
   }
 
   /* 14b-3. 软键盘弹起防遮挡：自动隐藏底部 5 Tab 栏与悬浮球，避免键盘顶起遮挡输入区 */
-  :root.mobile-kb-open .mobile-bottom-bar,
-  :root.mobile-kb-open .mobile-fab {
+  :root.mobile-kb-open .mobile-bottom-bar {
     display: none !important;
   }
 

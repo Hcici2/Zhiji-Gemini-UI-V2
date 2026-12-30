@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import MaterialImport from '../components/MaterialImport.vue'
 import QuickCapture from '../components/QuickCapture.vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ProjectTimeline from '../components/ProjectTimeline.vue'
@@ -163,6 +164,7 @@ function setResult(id: string, selected: boolean) {
       </div>
       <QuickCapture v-show="recording" :project-id="project.id" @saved="recording = false; timeline?.reset()"/>
       <div v-if="picker" class="picker">
+        <MaterialImport v-if="picker === 'noteIds'" :project-id="project.id" links @saved="timeline?.reset()"/>
         <div class="row">
           <input id="project-search" class="zh-input" v-model="search" type="search" :placeholder="picker === 'noteIds' ? '搜索知识库…' : '搜索待办或打卡…'" aria-label="搜索可关联内容"/>
           <button class="zh-icon-btn" aria-label="关闭关联" @click="picker = undefined"><ZhIcon name="close"/></button>
@@ -171,7 +173,7 @@ function setResult(id: string, selected: boolean) {
           <button v-for="item in options" :key="item.id" class="item" @click="change(picker!,item.id,true)">
             <span>{{ item.name }}<small>{{ item.info }}</small></span><ZhIcon name="plus"/>
           </button>
-          <p v-if="!options.length">没有可关联的{{ picker === 'noteIds' ? '资料' : '计划' }}，可先在{{ picker === 'noteIds' ? '知识库' : '计划页' }}里新建。</p>
+          <p v-if="!options.length">没有可关联的{{ picker === 'noteIds' ? '资料' : '计划' }}，{{ picker === 'noteIds' ? '也可以直接导入文件或存链接。' : '可在计划页里新建。' }}</p>
         </div>
       </div>
       <form v-if="editing" class="rename" @submit.prevent="saveName" @keydown.esc.stop="cancelRename">

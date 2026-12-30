@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
-import ZhMarkdownView from '../components/ZhMarkdownView.vue'
+import MaterialCover from '../components/MaterialCover.vue'
+import MaterialReader from '../components/MaterialReader.vue'
+import MaterialImport from '../components/MaterialImport.vue'
+import { readOriginal } from '../services/localFiles'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
@@ -18,6 +21,13 @@ const linkFilter = ref<'all' | 'linked' | 'orphan'>('all')
 const sortBy = ref<'time' | 'name' | 'size'>('time')
 const displayMode = ref<'grid' | 'list'>('grid')
 const previewItem = ref<AttachmentFile | null>(null)
+const previewPanel = ref<HTMLElement>()
+watch(store.currentWorkspace,()=>{ previewItem.value=null })
+watch(previewItem,async item=>{
+  if (!item) return
+  await nextTick()
+  previewPanel.value?.scrollIntoView({block:'start'})
+})
 const linkTargetNoteId = ref<string>('')
 const batchMode = ref(false)
 const selectedAttIds = ref<string[]>([])
@@ -88,7 +98,7 @@ function batchDownloadManifest() {
     `# 知己附件批量打包清单（${store.todayStr.value}）`,
     `共 ${chosen.length} 个文件：`,
     '',
-    ...chosen.map((a, i) => `${i + 1}. ${a.fileName} | ${formatSize(a.sizeBytes)} | ${statusLabel(a.syncStatus)} | ${a.checksum}`)
+    ...chosen.map((a, i) => `${i + 1}. ${a.fileName} | ${formatSize(a.sizeBytes)} | ${statusLabel(a)} | ${a.checksum}`)
   ]
   const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -124,6 +134,7 @@ const kindOptions = [
   { value: 'pdf', label: 'PDF 文档' },
   { value: 'doc', label: '文本 / 文档' },
   { value: 'video', label: '视频' },
+  { value: 'audio', label: '音频' },
   { value: 'other', label: '其他文件' }
 ]
 const linkStatusOptions = [
@@ -163,13 +174,15 @@ function formatSize(bytes: number): string {
 
 function kindIcon(kind: AttachmentKind) {
   if (kind === 'image') return 'image'
+  if (kind === 'audio') return 'play'
   if (kind === 'video') return 'video'
   if (kind === 'pdf' || kind === 'doc') return 'file-text'
   return 'file'
 }
 
-function statusLabel(status: AttachmentFile['syncStatus']) {
-  if (status === 'ready') return '原件可用'
+function statusLabel(att: AttachmentFile) {
+  const status = att.syncStatus
+  if (status === 'ready') return att.localCopy ? '本机副本' : '旧版记录'
   if (status === 'waiting-wifi') return '等待 Wi-Fi 传输'
   if (status === 'missing') return '原件缺失'
   return '校验失败'
@@ -180,86 +193,24 @@ function noteTitle(id: string) {
   return n ? store.getNoteDisplayTitle(n) : '已移出笔记'
 }
 
-async function handleUploadFiles(e: Event) {
-  const input = e.target as HTMLInputElement
-  const files = Array.from(input.files ?? [])
-  for (const f of files) {
-    let kind: AttachmentKind = 'other'
-    if (f.type.startsWith('image/')) kind = 'image'
-    else if (f.type.startsWith('video/')) kind = 'video'
-    else if (f.type === 'application/pdf' || f.name.endsWith('.pdf')) kind = 'pdf'
-    else if (f.type.startsWith('text/') || /\.(md|txt|json)$/i.test(f.name)) kind = 'doc'
-
-    let previewDataUrl: string | undefined
-    let previewText: string | undefined
-    if (kind === 'image' && f.size < 2 * 1024 * 1024) {
-      previewDataUrl = await new Promise<string | undefined>(resolve => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined)
-        reader.onerror = () => resolve(undefined)
-        reader.readAsDataURL(f)
-      })
-    } else if (kind === 'doc' && f.size < 512 * 1024) {
-      previewText = (await f.text()).slice(0, 1200)
-    }
-
-    let cloudHint = ''
-    const cloudSession = getSavedCloudSession()
-    if (cloudSession && f.size <= 15 * 1024 * 1024) {
-      try {
-        const buf = await f.arrayBuffer()
-        const bytes = new Uint8Array(buf)
-        let bin = ''
-        const chunk = 0x8000
-        for (let i = 0; i < bytes.length; i += chunk) {
-          bin += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunk, bytes.length)))
-        }
-        const uploaded = await uploadCloudAttachment({
-          fileName: f.name,
-          mimeType: f.type || 'application/octet-stream',
-          dataBase64: btoa(bin)
-        })
-        cloudHint = uploaded.deduplicated ? '（云端秒传去重）' : '（已同步云端原件）'
-      } catch {
-        // 离线或服务不可达时静默保留本地附件
-      }
-    }
-
-    store.addAttachmentFile({
-      fileName: f.name,
-      fileType: kind,
-      mimeType: f.type || 'application/octet-stream',
-      sizeBytes: f.size,
-      previewDataUrl,
-      previewText
-    })
-    if (cloudHint && files.length === 1) {
-      store.showToast(`已上传「${f.name}」${cloudHint}`, 'success')
-    }
-  }
-  if (files.length > 1) store.showToast(`已上传 ${files.length} 个附件至当前空间`, 'success')
-  else if (files.length === 1 && !getSavedCloudSession()) store.showToast(`已上传 1 个附件至当前空间`, 'success')
-  input.value = ''
-}
-
-function downloadAttachment(att: AttachmentFile) {
-  if (att.syncStatus === 'missing') {
-    store.showToast('原件当前缺失，请先从源设备同步或备份恢复', 'error')
-    return
-  }
-  if (att.syncStatus === 'waiting-wifi') {
-    store.showToast('该附件设置为仅 Wi-Fi 传输，尚未下载到本地', 'warning')
-    return
-  }
-  const content = att.previewText ?? `知己附件原件占位导出：${att.fileName} (${att.checksum})`
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = att.fileName
-  a.click()
-  URL.revokeObjectURL(url)
-  store.showToast(`已触发原件获取：${att.fileName}`, 'success')
+const uploading = ref(false)
+async function uploadFile(att:AttachmentFile) {
+  const workspace = store.currentWorkspace.value
+  if (!getSavedCloudSession() || uploading.value || !await askConfirm({
+    title:'上传原件', message:'将「'+att.fileName+'」发送到当前登录的云端账户？',confirmText:'上传'
+  })) return
+  uploading.value = true
+  try {
+    const file = await readOriginal(workspace,att)
+    if (!file || file.size > 15 * 1024 * 1024) throw new Error()
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    let bin = ''
+    for (let i=0; i<bytes.length; i+=0x8000) bin += String.fromCharCode(...bytes.subarray(i,i+0x8000))
+    if (workspace !== store.currentWorkspace.value) return
+    await uploadCloudAttachment({fileName:att.fileName,mimeType:att.mimeType,dataBase64:btoa(bin)})
+    store.showToast('原件已上传','success')
+  } catch { store.showToast('未能上传，请检查原件与云端连接','warning') }
+  finally { uploading.value = false }
 }
 
 function bindPreviewToNote() {
@@ -338,11 +289,7 @@ async function handleCleanupOrphans() {
         <button type="button" class="zh-btn-soft att-orphan-btn" @click="handleCleanupOrphans">
           <ZhIcon name="archive" :size="14" /> <span class="att-desktop-label">清理无引用 ({{ store.orphanAttachmentsCount.value }})</span>
         </button>
-        <label class="zh-btn-primary upload-btn">
-          <ZhIcon name="upload" :size="15" />
-          <span class="att-desktop-label">添加本地附件</span>
-          <input type="file" multiple hidden @change="handleUploadFiles" />
-        </label>
+        <MaterialImport attachment-only/>
       </div>
     </header>
 
@@ -439,35 +386,21 @@ async function handleCleanupOrphans() {
     </div>
 
     <!-- 预览与引用管理抽屉 -->
-    <section v-if="previewItem" class="zh-card preview-panel">
+    <section v-if="previewItem" ref="previewPanel" class="zh-card preview-panel">
       <div class="preview-head">
         <div>
           <h3>{{ previewItem.fileName }}</h3>
           <p class="muted tnum">
-            {{ formatSize(previewItem.sizeBytes) }} · {{ previewItem.uploadedAt }} · {{ statusLabel(previewItem.syncStatus) }} · {{ previewItem.checksum }}
+            {{ formatSize(previewItem.sizeBytes) }} · {{ previewItem.uploadedAt }} · {{ statusLabel(previewItem) }}
           </p>
         </div>
         <div style="display: flex; gap: 8px;">
-          <button type="button" class="zh-btn-primary sm-btn" @click="downloadAttachment(previewItem)">
-            <ZhIcon name="download" :size="13" /> 获取原件
-          </button>
+          <button v-if="previewItem.localCopy && previewItem.sizeBytes<=15*1024*1024 && getSavedCloudSession()" class="zh-btn-soft sm-btn" :disabled="uploading" @click="uploadFile(previewItem)">上传到云端</button>
           <button type="button" class="zh-btn-soft sm-btn" @click="previewItem = null">关闭预览</button>
         </div>
       </div>
 
-      <div class="preview-stage">
-        <img v-if="previewItem.syncStatus === 'ready' && previewItem.previewDataUrl" :src="previewItem.previewDataUrl" :alt="previewItem.fileName" class="preview-img" />
-        <div v-else-if="previewItem.syncStatus === 'ready' && previewItem.previewText" class="preview-text">
-          <ZhMarkdownView :content="previewItem.previewText" compact />
-        </div>
-        <div v-else class="preview-fallback">
-          <ZhIcon :name="kindIcon(previewItem.fileType)" :size="26" />
-          <p v-if="previewItem.syncStatus === 'waiting-wifi'">该原件设置为仅 Wi-Fi 传输，尚未到达本机（不报传输成功）。</p>
-          <p v-else-if="previewItem.syncStatus === 'missing'">本地未找到原件文件，可等待跨端同步或从备份恢复。</p>
-          <p v-else>当前文件类型暂不支持内嵌预览（缺少预览不代表文件已损坏，仍可点击“获取原件”）。</p>
-        </div>
-      </div>
-
+      <MaterialReader :file="previewItem" :key="previewItem.id"/>
       <div class="preview-links">
         <div class="links-list">
           <strong>引用该附件的笔记：</strong>
@@ -492,7 +425,7 @@ async function handleCleanupOrphans() {
       v-if="filteredAttachments.length === 0"
       icon="paperclip"
       title="没有匹配的附件文件"
-      description="你可以上传新的图片、PDF 或文档，或清除当前筛选条件。"
+      description="你可以导入本机文件，或清除当前筛选条件。"
     >
       <template #actions>
         <button type="button" class="zh-btn-soft" @click="keyword = ''; kindFilter = 'all'; linkFilter = 'all'">重置筛选</button>
@@ -511,11 +444,11 @@ async function handleCleanupOrphans() {
             @click.stop
             @change="toggleAttSelect(att.id)"
           />
-          <img v-if="att.previewDataUrl && att.syncStatus === 'ready'" :src="att.previewDataUrl" :alt="att.fileName" />
+          <MaterialCover v-if="att.hasCover || att.previewDataUrl" :file="att" icon="image"/>
           <div v-else class="thumb-icon">
             <ZhIcon :name="kindIcon(att.fileType)" :size="28" />
           </div>
-          <span class="status-badge" :class="att.syncStatus">{{ statusLabel(att.syncStatus) }}</span>
+          <span class="status-badge" :class="att.syncStatus">{{ statusLabel(att) }}</span>
         </div>
 
         <div class="att-body">
@@ -532,9 +465,6 @@ async function handleCleanupOrphans() {
             <ZhIcon name="eye" :size="13" /> 预览详情
           </button>
           <div style="margin-left: auto; display: flex; gap: 4px;">
-            <button type="button" class="icon-del" title="获取原件" @click="downloadAttachment(att)">
-              <ZhIcon name="download" :size="14" />
-            </button>
             <button type="button" class="icon-del" title="移入附件回收站" @click="handleMoveToTrash(att)">
               <ZhIcon name="trash" :size="14" />
             </button>
@@ -555,7 +485,7 @@ async function handleCleanupOrphans() {
         <ZhIcon :name="kindIcon(att.fileType)" :size="16" />
         <strong class="att-list-name" @click="previewItem = att">{{ att.fileName }}</strong>
         <span class="zh-pill zh-pill-neutral tnum">{{ formatSize(att.sizeBytes) }}</span>
-        <span class="status-inline" :class="att.syncStatus">{{ statusLabel(att.syncStatus) }}</span>
+        <span class="status-inline" :class="att.syncStatus">{{ statusLabel(att) }}</span>
         <span class="muted tnum">{{ att.linkedNoteIds.length ? `${att.linkedNoteIds.length} 篇引用` : '未关联' }}</span>
         <button type="button" class="zh-btn-soft sm-btn" @click="previewItem = att">详情</button>
         <button type="button" class="icon-del" @click="handleMoveToTrash(att)"><ZhIcon name="trash" :size="14" /></button>
@@ -570,7 +500,6 @@ async function handleCleanupOrphans() {
 .page-title { font-size: var(--zh-title-xl); font-weight: 700; color: var(--zh-ink); }
 .page-subtitle { margin-top: 4px; font-size: 13px; color: var(--zh-muted); }
 .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.upload-btn { cursor: pointer; }
 
 .filter-bar { padding: 12px 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .search-wrap { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 36px; border-radius: 10px; border: 1px solid var(--zh-border); background: var(--zh-field); color: var(--zh-muted); }
@@ -580,11 +509,8 @@ async function handleCleanupOrphans() {
 .view-switcher button { border: none; background: transparent; padding: 5px 8px; border-radius: 6px; color: var(--zh-muted); }
 .view-switcher button.active { background: var(--zh-accent-soft); color: var(--zh-accent-deep); }
 
-.preview-panel { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.preview-panel { scroll-margin-top:92px;overflow-wrap:anywhere; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.preview-stage { border-radius: 14px; background: var(--zh-field); padding: 16px; display: flex; justify-content: center; }
-.preview-img { max-width: 100%; max-height: 280px; border-radius: 8px; }
-.preview-text { width: 100%; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.7; color: var(--zh-ink-secondary); }
 .preview-fallback { padding: 24px; text-align: center; color: var(--zh-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }
 .preview-links { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
 .links-list, .link-add { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -594,7 +520,7 @@ async function handleCleanupOrphans() {
 .att-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .att-card { overflow: hidden; display: flex; flex-direction: column; }
 .att-thumb { position: relative; height: 148px; background: var(--zh-field); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
-.att-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.att-thumb .cover { width:100%;height:100%;border-radius:0 }
 .thumb-icon { color: var(--zh-accent); }
 .status-badge { position: absolute; right: 8px; top: 8px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--zh-panel); border: 1px solid var(--zh-border); }
 .status-badge.waiting-wifi, .status-inline.waiting-wifi { color: var(--zh-warning); }
@@ -637,13 +563,12 @@ async function handleCleanupOrphans() {
   .att-mobile-icon { display: inline-flex !important; }
   .att-desktop-label { display: none; }
   .att-orphan-btn { display: none !important; }
-  .att-batch-btn, .upload-btn { width: 44px; height: 44px; padding: 0 !important; flex: none !important; justify-content: center; }
+  .att-batch-btn { width: 44px; height: 44px; padding: 0 !important; flex: none !important; justify-content: center; }
   .page-att .header-actions { width: auto !important; }
   .filter-bar:not(.mobile-search-visible) { display: none !important; }
   .att-grid { grid-template-columns: 1fr; }
   .att-thumb { height: auto; aspect-ratio: 16 / 9; }
-  .att-thumb img { width: 100%; height: 100%; object-fit: cover; }
-  .preview-img { width: 100%; height: auto; max-height: 260px; object-fit: contain; }
+  .att-thumb .cover { width:100%;height:100%;border-radius:0 }
   .desktop-att-filters { display: none !important; }
   .mobile-att-filter-btn { display: none !important; }
   .filter-bar { flex-wrap: nowrap; }

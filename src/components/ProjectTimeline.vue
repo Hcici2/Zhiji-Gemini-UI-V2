@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import MaterialCover from './MaterialCover.vue'
 import ZhIcon, { type ZhIconName } from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { formatDateTimeShort } from '../utils/date'
@@ -37,7 +38,7 @@ const noteTitle = store.getNoteDisplayTitle
 const files = computed(() => new Map(store.attachments.value.map(file => [file.id, file])))
 function preview(note: KnowledgeNote) {
   return note.attachmentIds.map(id => files.value.get(id)).find(f =>
-    f?.fileType === 'image' && f.previewDataUrl?.startsWith('data:image/'))?.previewDataUrl
+    f?.fileType === 'image' && (f.hasCover || f.previewDataUrl?.startsWith('data:image/')))
 }
 function title(event: ProjectEvent) {
   if ('note' in event) return noteTitle(event.note)
@@ -69,7 +70,7 @@ const entries = computed(() => {
     if (type.value && event.kind !== type.value) return false
     if (!text) return true
     const details = 'note' in event
-      ? [event.note.body, event.note.sourceUrl, ...event.note.tags, ...event.note.attachmentIds.map(id => files.value.get(id)?.fileName)]
+      ? [event.note.body, event.note.sourceUrl, ...event.note.tags, ...event.note.marks?.map(m=>m.text) ?? [], ...event.note.attachmentIds.map(id => files.value.get(id)?.fileName)]
       : event.kind === '用时' ? [event.log.outcome,event.log.nextStep] : [event.task.note]
     return [title(event), event.kind, ...event.sources.map(noteTitle), ...details].join(' ').toLowerCase().includes(text)
   })
@@ -126,7 +127,7 @@ async function toggleSearch() {
           <button v-for="source in e.sources.filter(n => n.id !== project.id)" :key="source.id"
             class="source" @click="store.openKnowledge(source.id)"><ZhIcon name="folder" :size="14"/>{{ noteTitle(source) }} <ZhIcon name="chevron-right" :size="13"/></button>
           <button class="entry" @click="emit('open',e)">
-            <img v-if="'note' in e && preview(e.note)" :src="preview(e.note)" alt=""/>
+            <MaterialCover v-if="'note' in e && preview(e.note)" :file="preview(e.note)" icon="image"/>
             <strong>{{ title(e) }}</strong>
             <span v-if="description(e)">{{ description(e) }}</span>
             <span v-if="e.kind === '用时' && e.log.nextStep">下一步 · {{ e.log.nextStep }}</span>
@@ -181,7 +182,7 @@ button { padding:0; color:var(--zh-muted); background:transparent; border:0; }
 .entry strong,.entry span { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .entry strong { color:var(--zh-ink); font-size:16px; font-weight:600; }
 .entry span { margin-top:4px; font-size:14px; white-space:pre-line; }
-.entry img { width:66px; height:66px; float:left; object-fit:cover; border-radius:12px; margin-right:12px; }
+.entry .cover { width:66px; height:66px; float:left; border-radius:12px; margin-right:12px; }
 .source { gap:4px; font-size:13px; color:var(--zh-accent-deep); min-height:32px; text-align:left; }
 .buttons { align-self:start; }
 .options { grid-column:2/-1; }

@@ -310,7 +310,7 @@ onBeforeUnmount(() => {
 
     <!-- 全局轻提示 Toast -->
     <Transition name="toast-fade">
-      <div v-if="store.toastMessage.value" class="zh-toast" :class="`tone-${store.toastTone.value}`" role="status">
+      <div v-if="store.toastMessage.value" class="zh-toast" :data-library="store.activePage.value==='knowledge' || store.activePage.value==='note-detail'" :class="`tone-${store.toastTone.value}`" role="status">
         <span class="toast-dot" />
         <span>{{ store.toastMessage.value }}</span>
       </div>
@@ -400,6 +400,11 @@ onBeforeUnmount(() => {
     padding-inline: 0;
     padding-top: 0;
     padding-bottom: calc(var(--zh-mobile-bar-height) + 28px);
+  }
+  .zh-toast[data-library=true] {
+    top:auto !important;
+    bottom:calc(92px + env(safe-area-inset-bottom,0px)) !important;
+    pointer-events:none;
   }
   .zh-toast {
     left: 16px;

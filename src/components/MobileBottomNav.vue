@@ -24,10 +24,6 @@ const isMineActive = computed(() =>
   )
 )
 
-const showFab = computed(
-  () => !quickSheetOpen.value && !store.currentProject.value && store.activePage.value === 'knowledge'
-)
-
 // 详情和全屏编辑器自带操作栏，隐藏主导航以免叠压。
 const hideBottomDock = computed(() =>
   ['note-detail', 'detail', 'review-editor'].includes(store.activePage.value)
@@ -54,11 +50,6 @@ function handleTabClick(id: NavPage) {
   store.navigateTo(id)
 }
 
-function openQuickSheet() {
-  quickSheetOpen.value = true
-}
-
-
 function submitQuickTask() {
   const text = quickTaskText.value.trim()
   if (!text) return
@@ -84,17 +75,8 @@ function openNewReview() {
 </script>
 
 <template>
-  <!-- 移动端五项主导航和知识库速记 -->
+  <!-- 移动端五项主导航和速记 -->
   <div class="mobile-nav-root">
-    <button
-      v-if="showFab"
-      type="button"
-      class="mobile-fab"
-      aria-label="快速记录"
-      @click="openQuickSheet"
-    >
-      <ZhIcon name="pen" :size="22" />
-    </button>
 
     <!-- 单手速记上拉抽屉 -->
     <Transition name="sheet-slide">
@@ -198,28 +180,6 @@ function openNewReview() {
 
   .mobile-tab-btn.active :deep(svg) {
     transform: scale(1.06);
-  }
-
-  /* 知识库速记 */
-  .mobile-fab {
-    position: fixed;
-    right: var(--m-sp-16, 16px);
-    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-    z-index: 26;
-    width: var(--m-size-48, 48px);
-    height: var(--m-size-48, 48px);
-    border-radius: var(--m-r-pill, 999px);
-    border: none;
-    background: var(--zh-accent);
-    color: var(--zh-on-accent);
-    display: grid;
-    place-items: center;
-    box-shadow: 0 4px 14px -2px rgba(31, 92, 55, 0.34);
-    transition: transform 180ms var(--ios-spring-bounce), box-shadow 180ms ease;
-  }
-
-  .mobile-fab:active {
-    transform: scale(0.88);
   }
 
   .mobile-sheet-backdrop {

@@ -29,7 +29,7 @@ const matchedNotes = computed(() => {
   if (!q) return store.knowledgeNotes.value.slice(0, 4)
   return store.knowledgeNotes.value
     .filter(n =>
-      `${n.title} ${n.body} ${n.category} ${n.tags.join(' ')}`.toLowerCase().includes(q)
+      [n.title,n.body,n.category,...n.tags,n.sourceUrl,...n.marks?.map(m=>m.text) ?? []].join(' ').toLowerCase().includes(q)
     )
     .slice(0, 6)
 })

@@ -47,6 +47,7 @@ function isPageActive(id: NavPage): boolean {
 }
 
 function handleNav(id: NavPage) {
+  if (id === 'knowledge' && store.currentProject.value) return store.openLibrary('projects')
   store.navigateTo(id)
 }
 </script>

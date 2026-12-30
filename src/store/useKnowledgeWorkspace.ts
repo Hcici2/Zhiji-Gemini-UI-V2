@@ -3,7 +3,7 @@ import type {
   AccountSyncState,
   ActionItem,
   AttachmentFile,
-  AttachmentKind,
+  MaterialMark,
   KnowledgeNote,
   LanSyncState,
   NoteEditorDraft,
@@ -18,6 +18,7 @@ import type {
   WorkspaceId
 } from '../types'
 import { createKnowledgeSeedData } from '../services/mock/knowledgeSeedService'
+import { fileKey, removeFiles, storeFile, makeCover, classify } from '../services/localFiles'
 import { linkPlan, linkRecord, recordOf } from '../utils/project'
 import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
 import { countRealCharacters, estimateReadMinutes, formatDateTimeShort, getLocalTodayStr } from '../utils/date'
@@ -260,6 +261,7 @@ type NoteInput = {
   sourceUrl?: string
   linkedNoteIds?: string[]
   attachmentIds?: string[]
+  marks?: MaterialMark[]
   project?: KnowledgeNote['project']
 }
 
@@ -287,6 +289,7 @@ function saveKnowledgeNote(input: NoteInput): KnowledgeNote {
     const updated: KnowledgeNote = {
       ...safeClone(existing),
       project: input.project ?? existing.project,
+      marks: input.marks ?? existing.marks,
       progressAt: Date.now(),
       title: input.title.trim(),
       body: input.body,
@@ -595,39 +598,70 @@ function moveAttachmentToTrash(id: string): AttachmentFile | null {
   return removed
 }
 
-function addAttachmentFile(input: {
-  fileName: string
-  fileType: AttachmentKind
-  mimeType: string
-  sizeBytes: number
-  linkedNoteIds?: string[]
-  previewDataUrl?: string
-  previewText?: string
-}): AttachmentFile {
-  const nowStr = formatDateTimeShort(Date.now())
-  const item: AttachmentFile = {
-    id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
-    fileName: input.fileName,
-    fileType: input.fileType,
-    mimeType: input.mimeType,
-    sizeBytes: input.sizeBytes,
-    uploadedAt: nowStr,
-    uploadDate: getLocalTodayStr(),
-    linkedNoteIds: input.linkedNoteIds ? [...new Set(input.linkedNoteIds)] : [],
-    syncStatus: 'ready',
-    previewSupported: input.fileType === 'image' || input.fileType === 'pdf' || input.fileType === 'doc',
-    previewDataUrl: input.previewDataUrl,
-    previewText: input.previewText,
-    checksum: 'sha256:' + Math.random().toString(16).slice(2, 10)
+interface ImportTarget {
+  noteId?: string
+  projectId?: string
+  attachmentOnly?: boolean
+}
+
+function attachMaterial(att:AttachmentFile, target:ImportTarget) {
+  if (target.attachmentOnly) return persistKnowledgeSpace() ? {fileId:att.id, noteId:''} : null
+  if (target.noteId) {
+    const note = knowledgeNotes.value.find(n => n.id === target.noteId)
+    if (!note || note.conflict) return null
+    if (note.attachmentIds.includes(att.id)) return {fileId:att.id, noteId:note.id}
+    const saved = commitNote({ ...note, attachmentIds:[...note.attachmentIds,att.id] })
+    return saved ? {fileId:att.id, noteId:saved.id} : null
   }
-  attachments.value.unshift(item)
-  for (const nid of item.linkedNoteIds) {
-    const note = knowledgeNotes.value.find(n => n.id === nid)
-    if (note && !note.attachmentIds.includes(item.id)) {
-      note.attachmentIds.push(item.id)
+  const saved = commitNote({
+    title:att.fileName, body:'', category:'收集箱', archiveDate:getLocalTodayStr(),
+    tags:[], attachmentIds:[att.id]
+  },target.projectId,'资料')
+  return saved ? {fileId:att.id,noteId:saved.id} : null
+}
+
+function reuseMaterial(id:string, target:ImportTarget) {
+  const att = attachments.value.find(a=>a.id === id)
+  if (!att) return null
+  const existing = knowledgeNotes.value.find(n=>!n.project && n.attachmentIds.includes(id))
+  if (!target.noteId && existing) {
+    if (target.projectId && !changeProjectMember(target.projectId,'noteIds',existing.id,true)) return null
+    return {fileId:id,noteId:existing.id}
+  }
+  return attachMaterial(att,target)
+}
+
+async function importMaterial(file:File, checksum:string, target:ImportTarget, ws:WorkspaceId, repairId?:string) {
+  const old = repairId ? attachments.value.find(a=>a.id === repairId) : undefined
+  if (currentWorkspace.value !== ws || (repairId && (!old || !old.localCopy || old.checksum !== checksum))) {
+    throw new Error('资料空间已改变或文件内容不符，未写入。')
+  }
+  const id = repairId ?? 'att-' + crypto.randomUUID()
+  const key = fileKey(ws,id)
+  const kind = classify(file.name,file.type)
+  const cover = await makeCover(file,kind)
+  await storeFile(key,file,cover)
+  try {
+    if (currentWorkspace.value !== ws) throw new Error('资料空间已切换，导入已取消。')
+    if (old) {
+      if (!attachments.value.includes(old)) throw new Error('目标附件已移出。')
+      return {fileId:id,noteId:''}
     }
+    const item: AttachmentFile = {
+      id, fileName:file.name, mimeType:file.type || 'application/octet-stream',
+      fileType:kind, sizeBytes:file.size, uploadedAt:formatDateTimeShort(Date.now()),
+      uploadDate:getLocalTodayStr(), linkedNoteIds:[], syncStatus:'ready',
+      previewSupported:kind !== 'other', checksum, localCopy:true, hasCover:!!cover
+    }
+    attachments.value.unshift(item)
+    const saved = attachMaterial(item,target)
+    if (!saved) throw new Error('资料未保存，请检查本机存储空间或笔记冲突后重试。')
+    return saved
+  } catch (error) {
+    if (!old && currentWorkspace.value === ws) attachments.value = attachments.value.filter(a=>a.id !== id)
+    await removeFiles([key])
+    throw error
   }
-  return item
 }
 
 function linkAttachmentToNote(attachmentId: string, noteId: string) {
@@ -796,9 +830,25 @@ function importCustomTemplates(items: Omit<ReviewTemplate, 'id' | 'createdAt' | 
   return added
 }
 
-function permanentlyDeleteTrashItems(ids: string[]) {
+function localKeys(items: TrashEntry[], active: AttachmentFile[] = []) {
+  return [...active,...items.filter(i=>i.kind === 'attachment').map(i=>i.payload as AttachmentFile)]
+    .filter(a=>a?.localCopy).map(a=>fileKey(currentWorkspace.value,a.id))
+}
+
+async function permanentlyDeleteTrashItems(ids: string[]) {
   const set = new Set(ids)
+  const before = trashItems.value
+  const keys = localKeys(before.filter(item=>set.has(item.id)))
   trashItems.value = trashItems.value.filter(item => !set.has(item.id))
+  if (!persistKnowledgeSpace()) { trashItems.value = before; return false }
+  try { await removeFiles(keys); return true }
+  catch {
+    if (keys[0]?.startsWith(currentWorkspace.value + ':')) {
+      trashItems.value = [...before.filter(item=>set.has(item.id)),...trashItems.value]
+      persistKnowledgeSpace()
+    }
+    return false
+  }
 }
 
 function takeTrashItemForRestore(id: string): TrashEntry | null {
@@ -812,6 +862,10 @@ function takeTrashItemForRestore(id: string): TrashEntry | null {
   } else if (item.kind === 'attachment') {
     const att = safeClone(item.payload as AttachmentFile)
     attachments.value.unshift(att)
+    for (const n of knowledgeNotes.value) {
+      if (att.linkedNoteIds.includes(n.id) && !n.attachmentIds.includes(att.id)) n.attachmentIds.push(att.id)
+    }
+    att.linkedNoteIds = knowledgeNotes.value.filter(n=>n.attachmentIds.includes(att.id)).map(n=>n.id)
   }
   return item
 }
@@ -840,12 +894,14 @@ function deleteCustomTemplate(id: string) {
 }
 
 function resetKnowledgeSpace(todayStr: string) {
+  const keys = localKeys(trashItems.value,attachments.value)
   const seed = createKnowledgeSeedData(todayStr, currentWorkspace.value)
   knowledgeCategories.value = seed.categories
   knowledgeNotes.value = seed.knowledgeNotes
   bookmarks.value = seed.bookmarks
   attachments.value = seed.attachments
   trashItems.value = seed.trashItems
+  if (persistKnowledgeSpace()) void removeFiles(keys).catch(()=>{ lastStorageError.value = '旧附件副本清理失败' })
   savedFilters.value = seed.savedFilters
   customTemplates.value = []
   accountSync.value = seed.accountSync
@@ -855,10 +911,12 @@ function resetKnowledgeSpace(todayStr: string) {
 }
 
 function clearKnowledgeSpace() {
+  const keys = localKeys(trashItems.value,attachments.value)
   knowledgeNotes.value = []
   bookmarks.value = []
   attachments.value = []
   trashItems.value = []
+  if (persistKnowledgeSpace()) void removeFiles(keys).catch(()=>{ lastStorageError.value = '旧附件副本清理失败' })
   savedFilters.value = []
   selectedNoteId.value = ''
   clearNoteDraft()
@@ -913,7 +971,8 @@ export function useKnowledgeWorkspace() {
     pushTrashEntry,
     moveNoteToTrash,
     moveAttachmentToTrash,
-    addAttachmentFile,
+    importMaterial,
+    reuseMaterial,
     linkAttachmentToNote,
     unlinkAttachmentFromNote,
     cleanupOrphanAttachments,

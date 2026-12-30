@@ -58,12 +58,16 @@ function requestPurge(ids: string[]) {
   confirmPurgeIds.value = [...ids]
 }
 
-function executePurge() {
+async function executePurge() {
   if (!confirmPurgeIds.value) return
   const count = confirmPurgeIds.value.length
-  store.permanentlyDeleteTrashItems(confirmPurgeIds.value)
-  selectedIds.value = selectedIds.value.filter(id => !confirmPurgeIds.value!.includes(id))
+  const ids = confirmPurgeIds.value
   confirmPurgeIds.value = null
+  if (!await store.permanentlyDeleteTrashItems(ids)) {
+    store.showToast('未能清除，请检查本机存储后重试','error')
+    return
+  }
+  selectedIds.value = selectedIds.value.filter(id => !ids.includes(id))
   store.showToast(`已永久删除 ${count} 项记录（不可恢复）`, 'info')
 }
 </script>
