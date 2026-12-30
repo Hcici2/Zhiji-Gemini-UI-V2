@@ -75,7 +75,7 @@ function handleMobileBack() {
 </script>
 
 <template>
-  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': ['focus','home','knowledge','reviews'].includes(store.activePage.value) }">
+  <header class="zh-topbar" :class="{ 'is-todo-mobile-hidden': ['focus','home','knowledge','reviews','mine'].includes(store.activePage.value) }">
     <div class="topbar-left">
       <!-- 桌面端折叠侧栏按钮 -->
       <button
@@ -100,9 +100,8 @@ function handleMobileBack() {
         <span>返回</span>
       </button>
 
-      <!-- 移动端/平板菜单按钮（子页面时由返回按钮替代，小屏一级 Tab 页隐藏） -->
+      <!-- 中等宽度时没有固定侧栏或底栏，子页面仍需保留菜单。 -->
       <button
-        v-else
         type="button"
         class="zh-icon-btn mobile-menu-btn"
         aria-label="打开导航菜单"

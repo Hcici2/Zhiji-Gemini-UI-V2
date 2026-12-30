@@ -11,6 +11,14 @@ import {
 } from '../services/crypto/backupCrypto'
 
 const store = useZhijiStore()
+const panel = store.settingsPanel
+const panels = [
+  { id:'appearance',name:'外观与阅读',short:'外观',icon:'sun' },
+  { id:'profile',name:'个人资料',short:'个人',icon:'user' },
+  { id:'system',name:'系统与访问锁',short:'系统',icon:'settings' },
+  { id:'backup',name:'备份与恢复',short:'备份',icon:'archive' },
+  { id:'data',name:'数据管理',short:'数据',icon:'layers' }
+] as const
 
 const densityOptions = [
   { value: 'compact', label: '紧凑' },
@@ -71,7 +79,7 @@ async function exportEncryptedBackup() {
     a.click()
     URL.revokeObjectURL(url)
     backupPassphrase.value = ''
-    store.showToast('已使用 AES-256-GCM 导出真加密备份文件', 'success')
+    store.showToast('已导出加密备份', 'success')
   } catch (err) {
     store.showToast(err instanceof Error ? err.message : '加密备份导出失败', 'error')
   }
@@ -114,26 +122,25 @@ async function confirmMergeRestore() {
             : '备份口令错误：已拒绝恢复，原资料保持不变。'
         return
       }
-    } else if (parsed.encrypted) {
+    } else if (parsed?.encrypted) {
       const expected = simpleDigest(`zhiji-v2:${restorePassphrase.value.trim()}`)
       if (expected !== parsed.passCheck) {
         restoreError.value = '备份口令错误：已拒绝恢复，当前空间所有原资料保持不变，可重新输入口令重试。'
         return
       }
     }
-    let mergedCount = 0
-    if (Array.isArray(parsed.knowledgeNotes)) {
-      const existingIds = new Set(store.knowledgeNotes.value.map(n => n.id))
-      for (const n of parsed.knowledgeNotes) {
-        if (n?.id && !existingIds.has(n.id)) {
-          store.knowledgeNotes.value.push(n)
-          mergedCount += 1
-        }
-      }
+    if (!Array.isArray(parsed?.knowledgeNotes)) {
+      restoreError.value = '这份文件没有可合并的知识库资料。原资料已保留。'
+      return
+    }
+    const result = store.mergeBackupNotes(parsed.knowledgeNotes)
+    if (result.error) {
+      restoreError.value = result.error
+      return
     }
     pendingBackupRaw.value = null
     restorePassphrase.value = ''
-    store.showToast(`解密合并恢复成功，新增合并 ${mergedCount} 条记录（已有记录未覆盖）`, 'success')
+    store.showToast(result.count ? `已合并 ${result.count} 条知识库资料，已有记录已保留` : '没有需要新增的资料', 'success')
   } catch {
     restoreError.value = '备份文件解析失败，原资料未受影响。'
   }
@@ -327,10 +334,18 @@ async function handleResetDemo() {
       </div>
     </header>
 
+    <div class="settings-body">
+    <nav class="settings-menu zh-card" aria-label="设置分类">
+      <button v-for="item in panels" :key="item.id" :aria-label="item.name" :aria-pressed="panel===item.id"
+        @click="panel=item.id">
+        <ZhIcon :name="item.icon" :size="17"/>
+        <span>{{ item.name }}</span><b>{{ item.short }}</b>
+      </button>
+    </nav>
     <div class="settings-sections">
       <!-- 分组 1：阅读与外观（一项一行，左名右控） -->
-      <section class="setting-group">
-        <h2 class="setting-group-title">阅读与外观</h2>
+      <section v-if="panel==='appearance'" class="setting-group">
+        <h2 class="setting-group-title">外观与阅读</h2>
         <div class="zh-card setting-list">
           <div class="setting-row">
             <span class="setting-label">外观</span>
@@ -392,11 +407,15 @@ async function handleResetDemo() {
       </section>
 
       <!-- 分组 2：空间显示（顺序填写表单：名称在上，输入区全宽） -->
-      <section class="setting-group">
-        <h2 class="setting-group-title">空间显示</h2>
+      <section v-if="panel==='profile'" class="setting-group">
+        <h2 class="setting-group-title">个人资料</h2>
         <div class="zh-card setting-form-card">
+          <div class="profile-preview">
+            <b>{{ Array.from(store.preferences.value.userName.trim())[0] || '知' }}</b>
+            <span>{{ store.currentWorkspaceInfo.value.label }}</span>
+          </div>
           <label class="form-field">
-            <span>显示昵称</span>
+            <span>本机显示昵称</span>
             <input v-model="store.preferences.value.userName" type="text" class="zh-input" maxlength="20" placeholder="输入个人昵称…" />
           </label>
           <label class="form-field">
@@ -407,8 +426,8 @@ async function handleResetDemo() {
       </section>
 
       <!-- 分组 3：存储与系统行为（左名右控） -->
-      <section class="setting-group">
-        <h2 class="setting-group-title">存储与系统行为</h2>
+      <section v-if="panel==='system'" class="setting-group">
+        <h2 class="setting-group-title">系统偏好</h2>
         <div class="zh-card setting-list">
           <label class="setting-row switch-row">
             <span class="setting-label">回收站满 30 天自动清理</span>
@@ -457,9 +476,8 @@ async function handleResetDemo() {
       </section>
 
       <!-- 分组 4：本机安全与加密备份（顺序表单：名称在上，输入区全宽） -->
-      <section class="setting-group">
-        <h2 class="setting-group-title">本机安全与加密备份</h2>
-        <p class="muted">备份包含资料记录及附件清单，不包含本机文件副本。换设备或清除数据前，请单独保留文件原件。</p>
+      <section v-if="panel==='system'" class="setting-group">
+        <h2 class="setting-group-title">本机访问锁</h2>
         <div class="zh-card setting-list">
           <div class="setting-row">
             <div class="setting-label-stack">
@@ -491,26 +509,32 @@ async function handleResetDemo() {
             </button>
           </div>
 
+        </div>
+      </section>
+      <section v-if="panel==='backup'" class="setting-group">
+        <h2 class="setting-group-title">备份与恢复</h2>
+        <p class="scope">加密导出包含知识库、复盘和网站收藏。恢复时仅合并新增的知识库资料。请单独保留附件原件。</p>
+        <div class="zh-card setting-list">
           <div class="setting-form-block">
             <label class="form-field">
-              <span>AES-256-GCM 加密备份口令（≥4 位）</span>
+              <span>加密备份口令（至少 4 位）</span>
               <input
                 v-model="backupPassphrase"
                 type="password"
                 class="zh-input"
-                placeholder="输入加密口令以导出受保护备份…"
+                placeholder="输入备份口令"
               />
             </label>
             <div class="form-btn-pair">
               <button type="button" class="zh-btn-primary" @click="exportEncryptedBackup">导出加密备份</button>
               <label class="zh-btn-soft import-file-btn">
                 <ZhIcon name="upload" :size="14" />
-                <span>选择备份恢复</span>
+                <span>选择备份</span>
                 <input type="file" accept=".json" hidden @change="onSelectBackupFile" />
               </label>
             </div>
             <div v-if="pendingBackupRaw" class="import-preview">
-              <p>{{ pendingBackupEncrypted ? '检测到加密备份文件，请输入口令以执行合并恢复：' : '检测到 JSON 备份，可直接合并恢复：' }}</p>
+              <p>{{ pendingBackupEncrypted ? '输入口令后合并新增的知识库资料。' : '将合并新增的知识库资料，保留现有内容。' }}</p>
               <input
                 v-if="pendingBackupEncrypted"
                 v-model="restorePassphrase"
@@ -530,19 +554,19 @@ async function handleResetDemo() {
       </section>
 
       <!-- 分组 5：数据导入与导出（一项一行，左名右控） -->
-      <section class="setting-group">
+      <section v-if="panel==='data'" class="setting-group">
         <h2 class="setting-group-title">数据导入与导出</h2>
         <div class="zh-card setting-list">
           <div class="setting-row">
             <div class="setting-label-stack">
-              <span class="setting-label">数据库 JSON 备份</span>
-              <span class="setting-sub tnum">复盘 {{ store.reviews.value.length }} 篇 · 待办 {{ store.allActions.value.length }} 项</span>
+              <span class="setting-label">计划与复盘 JSON</span>
+              <span class="setting-sub">含用时和偏好，供导出留存</span>
             </div>
             <button type="button" class="setting-inline-btn primary" @click="store.exportAllJsonBackup()">下载</button>
           </div>
 
           <div class="setting-row">
-            <span class="setting-label">笔记与附件完整清单</span>
+            <span class="setting-label">笔记与附件清单（不含原件）</span>
             <button type="button" class="setting-inline-btn" @click="downloadFullNotesAndAttachmentsPack">打包下载</button>
           </div>
 
@@ -574,7 +598,7 @@ async function handleResetDemo() {
       </section>
 
       <!-- 分组 6：重置与清理（视频铁律：危险/删除操作单独放独立分组！） -->
-      <section class="setting-group">
+      <section v-if="panel==='data'" class="setting-group">
         <h2 class="setting-group-title">存储清理与重置</h2>
         <div class="zh-card setting-list">
           <div class="setting-row">
@@ -593,6 +617,7 @@ async function handleResetDemo() {
       </section>
     </div>
 
+    </div>
     <!-- 本机访问锁屏覆盖层 -->
     <Teleport to="body">
       <div v-if="screenLocked" class="lock-overlay" role="dialog" aria-modal="true" aria-label="本机访问保护锁屏">
@@ -620,7 +645,26 @@ async function handleResetDemo() {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  width:100%;
+  max-width:1040px;
+  margin:auto;
 }
+.settings-body { display:grid; grid-template-columns:210px minmax(0,1fr); gap:30px; align-items:start; }
+.settings-menu { padding:8px; display:grid; gap:4px; }
+.settings-menu button { min-height:46px; padding:0 14px; border:0; background:none; color:var(--zh-ink-secondary); display:flex; gap:10px; align-items:center; font-size:15px; border-radius:12px; }
+.settings-menu button[aria-pressed=true] { color:var(--zh-accent-deep); background:var(--zh-accent-soft); font-weight:600; }
+.settings-menu b { display:none; }
+.scope { color:var(--zh-muted); font-size:14px; line-height:1.7; margin:0 4px; }
+.profile-preview { display:flex; gap:14px; align-items:center; font-size:15px; color:var(--zh-ink-secondary); }
+.profile-preview b { display:grid; place-items:center; background:var(--zh-accent); color:var(--zh-on-accent); width:54px; height:54px; border-radius:50%; font-size:21px; }
+@media(max-width:960px) {
+  .settings-body { grid-template-columns:minmax(0,1fr); gap:20px; }
+  .settings-menu { grid-template-columns:repeat(5,minmax(0,1fr)); padding:4px; }
+  .settings-menu button { justify-content:center; min-height:44px; padding:0; }
+  .settings-menu span,.settings-menu svg { display:none; }
+  .settings-menu b { display:block; font-size:14px; font-weight:inherit; }
+}
+@media(max-width:768px) { .page-header { display:none; } }
 
 .page-title {
   font-size: var(--zh-title-xl);
@@ -1003,7 +1047,7 @@ async function handleResetDemo() {
 
 .form-btn-pair > * {
   flex: 1;
-  min-width: 120px;
+  min-width: min(135px, 100%);
   justify-content: center;
 }
 
@@ -1165,6 +1209,9 @@ async function handleResetDemo() {
   }
 }
 
+@media (max-width: 380px) {
+  .setting-row:has(.inline-chip-actions) { flex-wrap:wrap; }
+}
 @media (max-width: 640px) {
   .pref-inline-row,
   .select-row,

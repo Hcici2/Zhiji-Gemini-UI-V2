@@ -18,7 +18,6 @@ import KnowledgeDetailView from './views/KnowledgeDetailView.vue'
 import BookmarksView from './views/BookmarksView.vue'
 import AttachmentsView from './views/AttachmentsView.vue'
 import TrashView from './views/TrashView.vue'
-import MobileMineView from './views/MobileMineView.vue'
 import { useZhijiStore } from './store/useZhijiStore'
 import { useConfirmDialogState } from './composables/useConfirmDialog'
 import { startAutoSyncEngine } from './services/sync/autoSyncEngine'
@@ -34,6 +33,7 @@ import {
   triggerHaptic
 } from './services/native/mobileBridge'
 
+const MobileMineView = defineAsyncComponent(() => import('./views/MobileMineView.vue'))
 const GrowthAnalytics = defineAsyncComponent(() => import('./views/GrowthAnalytics.vue'))
 const AccountSyncView = defineAsyncComponent(() => import('./views/AccountSyncView.vue'))
 const SettingsView = defineAsyncComponent(() => import('./views/SettingsView.vue'))

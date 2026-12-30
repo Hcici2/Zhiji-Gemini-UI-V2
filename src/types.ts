@@ -22,6 +22,7 @@ export type NavPage =
   | 'mine'        // 移动端独立全屏 · 我的空间
 
 export type LibraryDisplayMode = 'grid' | 'list' | 'timeline'
+export type SettingsPanel = 'appearance' | 'profile' | 'system' | 'backup' | 'data'
 export type KnowledgeViewMode = 'split' | 'cards' | 'table'
 export type ThemeMode = 'light' | 'dark'
 export type TimerMode = 'countdown' | 'stopwatch'

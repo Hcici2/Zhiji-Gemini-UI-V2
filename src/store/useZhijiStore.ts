@@ -10,6 +10,7 @@ import type {
   ReviewEntry,
   ReviewPeriod,
   ReviewTopic,
+  SettingsPanel,
   TaskPriority,
   ThemeMode,
   TimerMode,
@@ -203,6 +204,15 @@ const sidebarMobileOpen = ref(false)
 const libraryDisplayMode = ref<LibraryDisplayMode>('grid')
 const selectedReviewId = ref<string>(reviews.value[0]?.id ?? '')
 const reviewArchiveOpen = ref(false)
+const settingsPanel = ref<SettingsPanel>('appearance')
+const growthView = ref({ month:'', annual:false, year:Number(todayStr.value.slice(0,4)), calendarMonth:Number(todayStr.value.slice(5,7)) })
+function openReviewHistory(year?:number,topic:ReviewTopic | '全部' = '全部', tag='') {
+  reviewFilters.value = {
+    keyword:'',period:'全部',topic,tag,sortBy:'latest',
+    datePreset:year ? 'custom' : 'all',dateFrom:year ? year + '-01-01' : '',dateTo:year ? year + '-12-31' : ''
+  }
+  navigateTo('reviews',{topic})
+}
 const dayDraftKey = computed(() => 'zhiji-day-draft-v1:' + knowledgeWs.currentWorkspace.value)
 const dayDraftReset = ref(0)
 function clearDayDraft() {
@@ -843,9 +853,17 @@ function defaultParentFor(page: NavPage): NavPage {
 
 function navigateTo(
   page: NavPage,
-  opts?: { topic?: ReviewTopic | '全部'; period?: ReviewPeriod | '全部'; tag?: string }
+  opts?: { topic?: ReviewTopic | '全部'; period?: ReviewPeriod | '全部'; tag?: string; panel?:SettingsPanel }
 ) {
   pageScrollMap.set(activePage.value, window.scrollY)
+  if (page === 'settings') {
+    settingsPanel.value = opts?.panel ?? 'appearance'
+    pageScrollMap.set(page,0)
+  }
+  if (page === 'analytics' && activePage.value !== 'analytics') {
+    growthView.value = { month:'', annual:false, year:Number(todayStr.value.slice(0,4)), calendarMonth:Number(todayStr.value.slice(5,7)) }
+    pageScrollMap.set(page,0)
+  }
   if (MOBILE_ROOT_PAGES.has(page)) {
     navHistory.value = []
   } else if (activePage.value !== page) {
@@ -1529,6 +1547,9 @@ export function useZhijiStore() {
     selectedReview,
     reviewFilters,
     reviewArchiveOpen,
+    openReviewHistory,
+    settingsPanel,
+    growthView,
     showReviewArchive,
     dayDraftKey,
     dayDraftReset,

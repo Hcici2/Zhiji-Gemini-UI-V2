@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ZhIcon from './ZhIcon.vue'
-const props = defineProps<{ year:number; month:number }>()
+const props = defineProps<{ year:number; month:number; maxMonth?:string }>()
 const emit = defineEmits<{ close: []; select: [year:number, month:number] }>()
 const pickerYear = ref(props.year)
 const yearPage = ref<number | null>(null)
 const firstYear = computed(() => Math.min(2000, props.year))
-const lastYear = computed(() => Math.max(2099, props.year))
+const lastYear = computed(() => props.maxMonth ? Number(props.maxMonth.slice(0,4)) : Math.max(2099, props.year))
 const pageSize = 12
 const pageEnd = computed(() => (yearPage.value ?? pickerYear.value) + pageSize - 1)
 
@@ -45,10 +45,12 @@ function pickYear(value: number) {
     </div>
     <div v-if="yearPage !== null" class="picker-grid" role="group" aria-label="年份">
       <button type="button" v-for="n in pageSize" :key="n" :aria-pressed="pickerYear === yearPage + n - 1"
+        :disabled="yearPage + n - 1 > lastYear"
         @click="pickYear(yearPage + n - 1)">{{ yearPage + n - 1 }}</button>
     </div>
     <div v-else class="picker-grid" role="group" aria-label="月份">
       <button type="button" v-for="m in 12" :key="m" :aria-pressed="year === pickerYear && m === month"
+        :disabled="!!maxMonth && pickerYear === lastYear && m > Number(maxMonth.slice(5))"
         @click="emit('select', pickerYear, m)">{{ m }}月</button>
     </div>
   </div>

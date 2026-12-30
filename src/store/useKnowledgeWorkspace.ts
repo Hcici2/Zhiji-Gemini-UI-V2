@@ -167,6 +167,31 @@ function persistKnowledgeSpace(): boolean {
   return true
 }
 
+// 只补充当前空间缺少的笔记。先核对整批记录，写入失败时恢复原列表。
+function mergeBackupNotes(notes:KnowledgeNote[]) {
+  const original = knowledgeNotes.value
+  const ids = new Set(original.map(n=>n.id))
+  const additions:KnowledgeNote[] = []
+  for (const note of notes) {
+    if (!note || typeof note.id !== 'string' || !note.id.trim()) return { error:'备份中存在缺少标识的资料，未合并。' }
+    if (ids.has(note.id)) continue
+    const texts = [note.title,note.body,note.category,note.createdAt,note.updatedAt,note.archiveDate]
+    const lists = [note.tags,note.attachmentIds,note.linkedNoteIds]
+    if (note.project) lists.push(note.project.noteIds,note.project.todoIds)
+    if (texts.some(v=>typeof v !== 'string') ||
+        lists.some(list=>!Array.isArray(list) || list.some(v=>typeof v !== 'string'))) {
+      return { error:'备份中存在不完整的资料，未合并。请检查文件。' }
+    }
+    ids.add(note.id)
+    additions.push(note)
+  }
+  if (!additions.length) return { count:0 }
+  knowledgeNotes.value = original.concat(additions)
+  if (persistKnowledgeSpace()) return { count:additions.length }
+  knowledgeNotes.value = original
+  return { error:'本地写入失败，原资料已保留。请检查存储空间后重试。' }
+}
+
 let kbPersistTimer: number | null = null
 function schedulePersistKnowledgeSpace() {
   if (kbPersistTimer !== null) window.clearTimeout(kbPersistTimer)
@@ -984,6 +1009,7 @@ function clearKnowledgeSpace() {
 
 export function useKnowledgeWorkspace() {
   return {
+    mergeBackupNotes,
     currentWorkspace,
     currentWorkspaceInfo,
     knowledgeCategories,

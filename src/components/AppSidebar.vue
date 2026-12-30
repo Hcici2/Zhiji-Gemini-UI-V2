@@ -34,7 +34,8 @@ const bottomItems: NavItemDef[] = [
 ]
 
 const collapsed = computed(() => store.preferences.value.sidebarCollapsed)
-const userInitial = computed(() => store.preferences.value.userName.slice(0, 1) || '知')
+const userName = computed(() => store.preferences.value.userName.trim() || '知己用户')
+const userInitial = computed(() => Array.from(userName.value)[0])
 
 function isPageActive(id: NavPage): boolean {
   if (id === 'reviews') {
@@ -140,17 +141,17 @@ function handleNav(id: NavPage) {
         type="button"
         class="profile-card"
         :class="{ active: isPageActive('account'), compact: collapsed }"
-        :data-tooltip="collapsed ? `个人账号 · ${store.preferences.value.userName}` : undefined"
-        :title="collapsed ? `个人账号 · ${store.preferences.value.userName}` : undefined"
+        :data-tooltip="collapsed ? `个人账号 · ${userName}` : undefined"
+        :title="collapsed ? `个人账号 · ${userName}` : undefined"
         @click="handleNav('account')"
       >
         <div class="profile-avatar">
           <span>{{ userInitial }}</span>
-          <i class="status-dot" title="当前为本地资料空间" />
+          <i class="status-dot" :title="store.currentWorkspaceInfo.value.label" />
         </div>
         <div v-show="!collapsed" class="profile-meta">
-          <div class="profile-name">{{ store.preferences.value.userName }}</div>
-          <div class="profile-sub">{{ store.preferences.value.userSubtitle }}</div>
+          <div class="profile-name">{{ userName }}</div>
+          <div class="profile-sub">{{ store.preferences.value.userSubtitle.trim() || store.currentWorkspaceInfo.value.label }}</div>
         </div>
         <span v-show="!collapsed" class="profile-chevron">
           <ZhIcon name="chevron-right" :size="14" />

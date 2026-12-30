@@ -476,6 +476,56 @@ try {
   diaryNote.title = '后来的标题'
   assert.deepEqual(store.reviews.value[0].sections.at(-1).paragraphs,[quote])
   console.log('DAILY REFLECTION / FOOTPRINTS / RETRY TESTS PASSED')
+  {
+    const { monthLimits, monthlyGrowth } = await vite.ssrLoadModule('/src/utils/growth.ts')
+    const today = '2024-03-10'
+    const edge = new Date(2024,2,1).getTime()
+    assert.deepEqual(monthLimits('2024-02',today),{from:'2024-02-01',to:'2024-02-29',length:29})
+    assert.equal(monthLimits('2024-03',today).to,today)
+    const log = { todoId:'a', taskText:'散步', startedAt:edge-4000, endedAt:edge+5000, effectiveSeconds:5,
+      segments:[{start:edge-4000,end:edge-2000},{start:edge+2000,end:edge+5000}], outcome:'沿河散步' }
+    const blank = {title:'',body:'',attachmentIds:[],tags:[],createdAt:'2024-02-01',archiveDate:'2024-03-01'}
+    const data = {
+      logs:[log,{...log,conflictPending:true},{...log,todoId:undefined},{...log,todoId:'removed'}],
+      plans:[{id:'a',kind:'habit',title:'晨练',completedDates:{'2024-03-01':true,'2024-03-02':false,'2024-03-11':true}}],
+      notes:[blank,{...blank,id:'p',title:'街拍',project:{todoIds:['a'],noteIds:['n'],
+        planLinks:{a:edge},records:{n:{at:edge,kind:'想法',resultAt:edge+86400000}}}},
+        {...blank,id:'n',body:'河边的光线',tags:['速记']}],
+      files:[],reviews:[{id:'r',title:'收获',date:today},{id:'later',date:'2024-03-11'}]
+    }
+    const feb = monthlyGrowth('2024-02',today,data)
+    assert.equal(feb.days[28],4)
+    assert.equal(feb.groups[0].items[0].detail,'')
+    assert.equal(feb.groups.some(g=>g.name==='项目进展'),true) // 当月新建项目
+    const march = monthlyGrowth('2024-03',today,data)
+    assert.deepEqual([march.seconds,march.sessions,march.free,march.activeDays],[6,2,3,1])
+    assert.equal(feb.seconds+march.seconds,10)
+    assert.deepEqual(march.highlights,['完成 1 次','1 个项目','1 条资料','1 篇复盘'])
+    assert.equal(march.groups[0].items[0].title,'晨练')
+    assert.equal(march.groups[0].items[0].detail,'沿河散步')
+    assert.equal(march.groups[0].items[1].target,undefined)
+    assert.equal(march.groups[1].items[0].detail,'打卡 1 天')
+    assert.equal(march.groups[2].items[0].detail,'成果 · 河边的光线')
+    assert.equal(monthlyGrowth('2024-01',today,data).hasData,false)
+    assert.equal(monthlyGrowth('2024-03',today,{...data,notes:[blank],logs:[],plans:[],reviews:[]}).hasData,false)
+    console.log('MONTHLY GROWTH / LEAP DAY / PAUSES / PROJECTS PASSED')
+  }
+  {
+    const original = store.saveKnowledgeNote({title:'恢复样例',body:'正文',tags:[],category:'收集箱',archiveDate:today})
+    const before = store.knowledgeNotes.value
+    const item = { ...original, id:'backup-test-id' }
+    assert.ok(store.mergeBackupNotes([item,{id:'incomplete'}]).error)
+    assert.equal(store.knowledgeNotes.value,before)
+    window.localStorage.setItem = full
+    assert.match(store.mergeBackupNotes([item]).error,/写入失败/)
+    window.localStorage.setItem = write
+    assert.equal(store.knowledgeNotes.value,before)
+    assert.equal(store.mergeBackupNotes([item,item]).count,1)
+    assert.equal(store.mergeBackupNotes([{...item,title:'同名覆盖'}]).count,0)
+    assert.equal(store.knowledgeNotes.value.length,before.length+1)
+    assert.equal(store.knowledgeNotes.value.at(-1).title,item.title)
+    console.log('BACKUP MERGE / ROLLBACK / RETRY PASSED')
+  }
 } finally {
   await vite.close()
 }

@@ -102,6 +102,7 @@ function scrollToSection(id: string) {
 }
 
 function goBack() {
+  if (store.previousPage.value === 'analytics') return store.goBack()
   if (store.previousPage.value === 'reviews') {
     store.navigateTo('reviews')
   } else {
@@ -161,7 +162,7 @@ const mobileFindOpen = ref(false)
       <div>
         <button type="button" class="back-link" @click="goBack">
           <ZhIcon name="arrow-left" :size="15" />
-          <span>返回{{ store.previousPage.value === 'reviews' ? '个人复盘' : '总览首页' }}</span>
+          <span>返回{{ store.previousPage.value === 'reviews' ? '个人复盘' : store.previousPage.value === 'analytics' ? '成长数据' : '总览首页' }}</span>
         </button>
         <div class="breadcrumb tnum">{{ review.topic }} / {{ review.weekLabel || review.date }}</div>
       </div>
