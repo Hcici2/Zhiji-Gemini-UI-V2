@@ -9,6 +9,7 @@ import PlanDetail from '../components/PlanDetail.vue'
 import PlanStats from '../components/PlanStats.vue'
 import { duration } from '../utils/planTime'
 import { parseLocalDate } from '../utils/date'
+import { hasNoteContent } from '../utils/today'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { triggerHaptic } from '../services/native/mobileBridge'
 import { readStorageJson, writeStorageJson } from '../services/storageService'
@@ -75,8 +76,7 @@ const selectedDay = computed(() => parseLocalDate(date.value).toLocaleDateString
 const weekday = computed(() => parseLocalDate(date.value).toLocaleDateString('zh-CN', {weekday:'short'}))
 const completed = computed(() => items.value.filter(item => item.completedDates[date.value]).length)
 const reviews = computed(() => store.reviewsByDate.value.get(date.value) ?? [])
-const notes = computed(() => store.knowledgeNotes.value.filter(n => n.archiveDate === date.value &&
-  (n.title.trim() || n.body.trim() || n.sourceUrl || n.attachmentIds.length || n.marks?.length || n.project)))
+const notes = computed(() => store.knowledgeNotes.value.filter(n => n.archiveDate === date.value && hasNoteContent(n)))
 const daySeconds = computed(() => items.value.reduce((n,item) => n + store.planSeconds(item.id, date.value), 0))
 
 function subtitle(item: TodoHabitItem) {

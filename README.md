@@ -9,7 +9,7 @@
 
 请从[产品与设计决策记录](docs/ZHIJI_PRODUCT_BRIEF.md)开始。这里维护当前首页方案、电脑和手机参考图、产品规划、工程进度与变更历史。更新设计决定时，直接编辑这份 Markdown，并在同一次提交中更新相关图片链接。
 
-应用现已按原有绿色主题重新布局。先看[项目资料夹与本地交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目资料夹与本地交接)、[计划空白日与资料阅读](docs/ZHIJI_PRODUCT_BRIEF.md#计划空白日与资料阅读实装)、[知识库精简与资料预览](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第三批实装)、[双端首批实装与验证范围](docs/ZHIJI_PRODUCT_BRIEF.md#双端首批实装)、[电脑首页](docs/design/implementation/desktop-home.png)和[Android 首页](docs/design/implementation/android-home.png)。保留[知己 UI 设计规范 V1.1](docs/design/ui-system/README.md)、[组件双端评审](docs/design/ui-system/components/README.md)、[设计参数 JSON](docs/design/ui-system/tokens.json)与[历史对照](docs/ZHIJI_PRODUCT_BRIEF.md#双端评审图与复查)。
+应用现已按原有绿色主题重新布局。先看[今天首页](docs/ZHIJI_PRODUCT_BRIEF.md#今天首页精简实装)、[电脑截图](docs/design/implementation/desktop-today-agenda.png)和[Android 截图](docs/design/implementation/android-today-agenda.png)。其他页面见[项目资料夹与本地交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目资料夹与本地交接)、[计划空白日与资料阅读](docs/ZHIJI_PRODUCT_BRIEF.md#计划空白日与资料阅读实装)、[知识库精简与资料预览](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第三批实装)与[双端首批实装](docs/ZHIJI_PRODUCT_BRIEF.md#双端首批实装)。保留[知己 UI 设计规范 V1.1](docs/design/ui-system/README.md)、[组件双端评审](docs/design/ui-system/components/README.md)、[设计参数 JSON](docs/design/ui-system/tokens.json)与[历史对照](docs/ZHIJI_PRODUCT_BRIEF.md#双端评审图与复查)。
 
 此前的[全局导航与跨页流程](docs/ZHIJI_PRODUCT_BRIEF.md#全局导航与跨页流程)、[首版取舍](docs/ZHIJI_PRODUCT_BRIEF.md#首版取舍)、[计划主页面](docs/ZHIJI_PRODUCT_BRIEF.md#计划主页面)、[一个月的摄影学习计划](docs/ZHIJI_PRODUCT_BRIEF.md#一个月的摄影学习计划)、[首页布局与收尾](docs/ZHIJI_PRODUCT_BRIEF.md#首页自定义与日终收尾)、[首页五种状态](docs/ZHIJI_PRODUCT_BRIEF.md#首页五种状态)、[项目接续与交接](docs/ZHIJI_PRODUCT_BRIEF.md#项目接续与交接)、[项目文件夹](docs/ZHIJI_PRODUCT_BRIEF.md#项目文件夹提案)和[知识库学习工作区](docs/ZHIJI_PRODUCT_BRIEF.md#知识库第二轮提案)仍可查阅。各轮设计中的扩展功能以实装范围为准。
 

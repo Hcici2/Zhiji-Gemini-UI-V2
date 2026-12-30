@@ -329,7 +329,7 @@ try {
   assert.equal(store.knowledgeNotes.value.length,countBefore)
   console.log('PROJECT FOLDERS / ORIGINALS / UNDO / ROLLBACK TESTS PASSED')
 
-  const { classify, fileKey, markLabel, webLink, readOriginal, digestFile } =
+  const { classify, fileKey, markLabel, webLink, readOriginal, digestFile, positionKey, savedPosition } =
     await vite.ssrLoadModule('/src/services/localFiles.ts')
   assert.equal(classify('采访.M4A',''), 'audio')
   assert.equal(classify('记录','application/pdf'), 'pdf')
@@ -393,6 +393,42 @@ try {
   assert.equal(storedNote.marks[0].text,'随手记')
   assert.equal(storedNote.marks[1].position,8)
   console.log('NOTE DRAFT / READING NOTES TESTS PASSED')
+
+  const { hasNoteContent, recentNotes, planPreview, recentPreview } =
+    await vite.ssrLoadModule('/src/utils/today.ts')
+  const blank = { id:'empty', title:'  ', body:'', excerpt:'暂无正文摘要', attachmentIds:[], updatedAt:today }
+  const library = [
+    blank, { ...blank, id:'file', attachmentIds:['a'], updatedAt:'2025-01-01' },
+    { ...blank, id:'link', sourceUrl:'https://example.org' }, { ...blank, id:'project', project:{} }
+  ]
+  assert.equal(hasNoteContent(blank), false)
+  assert.equal(hasNoteContent({ ...blank, marks:[{}] }), true)
+  assert.deepEqual(recentNotes(library,library[1]).map(n=>n.id), ['file','link','project'])
+  assert.equal(recentNotes(library, { ...blank, id:'missing' }).length, 3)
+  assert.equal(recentNotes([{ ...library[2], progressAt:7 }, ...library.slice(0,2)],library[1])[0].id,'link')
+  assert.equal(library[0], blank)
+  const rows = Array.from({ length:7 }, (_,i) => ({ id:i, completedDates:{ [today]:i%3 === 0 } }))
+  assert.deepEqual(planPreview(rows,today,false).map(t=>t.id), [1,2,4,5])
+  assert.equal(planPreview(rows,today,true).length, 7)
+  assert.equal(planPreview(rows.slice(0,4),today,false).length, 4)
+  assert.equal(planPreview(rows,shiftDateStr(today,1),false).length, 4)
+  const doneRows = rows.map(t=>({ ...t, completedDates:{[today]:true} }))
+  assert.deepEqual(planPreview(doneRows,today,false), [])
+  assert.equal(planPreview(doneRows,today,true).length, 7)
+  assert.deepEqual(recentPreview(3,3,false), { steps:1, notes:1 })
+  assert.deepEqual(recentPreview(3,0,false), { steps:2, notes:0 })
+  assert.deepEqual(recentPreview(0,3,false), { steps:0, notes:2 })
+  assert.deepEqual(recentPreview(3,3,true), { steps:3, notes:3 })
+  assert.equal(positionKey('local','a'), 'zhiji-position:local:a')
+  data.set(positionKey('local','a'),'37.5')
+  assert.equal(savedPosition('local','a'),37)
+  assert.equal(savedPosition('account','a'),0)
+  for (const invalid of ['-1','"12"','null','bad']) {
+    data.set(positionKey('local','a'),invalid)
+    assert.equal(savedPosition('local','a'),0)
+  }
+  data.delete(positionKey('local','a'))
+  console.log('TODAY PREVIEW / READING POSITION TESTS PASSED')
 } finally {
   await vite.close()
 }

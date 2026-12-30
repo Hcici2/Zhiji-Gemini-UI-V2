@@ -1,4 +1,5 @@
 import type { AttachmentFile, AttachmentKind, WorkspaceId } from '../types'
+import { readStorageJson } from './storageService'
 
 export const kindLabels: Record<AttachmentKind,string> = {
   image:'图片', video:'视频', audio:'音频', pdf:'PDF', doc:'文档', other:'文件'
@@ -67,6 +68,13 @@ async function copies<T>(mode:IDBTransactionMode, run:(store:IDBObjectStore)=>ID
 
 export function fileKey(ws:WorkspaceId, id:string) {
   return ws + ':' + id
+}
+export function positionKey(ws:WorkspaceId, id:string) {
+  return 'zhiji-position:' + fileKey(ws,id)
+}
+export function savedPosition(ws:WorkspaceId, id:string) {
+  const value = readStorageJson<number>(positionKey(ws,id)).data
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
 }
 export async function storeFile(key:string, file:Blob, cover?:Blob) {
   await copies('readwrite', store=>{

@@ -2,8 +2,8 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
-import { digestFile, fileKey, fileSize, kindLabels, markLabel, readOriginal, readableText } from '../services/localFiles'
-import { readStorageJson, writeStorageJson } from '../services/storageService'
+import { digestFile, positionKey, savedPosition, fileSize, kindLabels, markLabel, readOriginal, readableText } from '../services/localFiles'
+import { writeStorageJson } from '../services/storageService'
 import { exportOriginal } from '../services/native/exportOriginal'
 import type { AttachmentFile } from '../types'
 
@@ -11,12 +11,11 @@ const PdfPage = defineAsyncComponent(()=>import('./PdfPage.vue'))
 const props = defineProps<{ file:AttachmentFile; date?:string }>()
 const store = useZhijiStore()
 const workspace = store.currentWorkspace.value
-const key = 'zhiji-position:' + fileKey(workspace,props.file.id)
+const key = positionKey(workspace,props.file.id)
 const kind = props.file.fileType
 const media = kind==='video' || kind==='audio'
 const unit = kind==='pdf' ? 'page' : 'seconds'
-const saved = readStorageJson<number>(key).data
-const position = ref(saved && Number.isFinite(saved) && saved>0 ? saved : unit==='page'?1:0)
+const position = ref(savedPosition(workspace,props.file.id) || (unit==='page' ? 1 : 0))
 const reviewing = ref<number>()
 const player = ref<HTMLMediaElement>()
 const blob = shallowRef<Blob>()
