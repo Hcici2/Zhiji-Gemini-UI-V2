@@ -164,20 +164,29 @@ function openPlanDay(date = todayStr.value, id?:string) {
   planRequest.value = { date, id }
 }
 const currentProject = computed(() => knowledgeWs.knowledgeNotes.value.find(n => n.id === projectId.value && n.project))
+const parentProject = computed(() => {
+  const id = currentProject.value?.project?.parentId
+  return id && id !== projectId.value ? knowledgeWs.knowledgeNotes.value.find(n => n.id === id && n.project) : undefined
+})
+let libraryScroll = 0
+let parentScroll = 0
 watch(knowledgeWs.currentWorkspace, () => { projectId.value = '' })
 function openKnowledge(id: string) {
   const note = knowledgeWs.knowledgeNotes.value.find(n => n.id === id)
   if (!note) return
   if (!note.project) return openNoteDetail(id, false)
+  // 继续上次按实际访问时间排序。浏览项目不产生动态，也不覆盖笔记编辑时间。
+  note.progressAt = Date.now()
   if (activePage.value !== 'knowledge') navigateTo('knowledge')
-  else pageScrollMap.set('knowledge', window.scrollY)
+  else if (!projectId.value) libraryScroll = window.scrollY
+  parentScroll = note.project.parentId === projectId.value ? window.scrollY : 0
   projectId.value = id
   pushBrowserBackState('knowledge')
   window.requestAnimationFrame(() => window.scrollTo(0, 0))
 }
-function closeProject() {
-  projectId.value = ''
-  window.requestAnimationFrame(() => window.scrollTo(0, pageScrollMap.get('knowledge') ?? 0))
+function closeProject(toLibrary = false) {
+  projectId.value = toLibrary ? '' : parentProject.value?.id ?? ''
+  window.requestAnimationFrame(() => window.scrollTo(0, projectId.value ? parentScroll : libraryScroll))
 }
 const todoEditorRequest = ref<{ id?: string } | null>(null)
 
@@ -847,6 +856,7 @@ function navigateTo(
 }
 
 function goBack() {
+  if (activePage.value === 'knowledge' && currentProject.value) return closeProject()
   if (activePage.value === 'note-detail' && knowledgeWs.noteNavTrail.value.length > 0) {
     goBackNoteHistory()
     return
@@ -967,6 +977,8 @@ function openNoteDetail(noteId: string, pushTrail = true) {
     pushBrowserBackState('note-detail')
   }
   knowledgeWs.selectedNoteId.value = noteId
+  const opened = knowledgeWs.knowledgeNotes.value.find(n => n.id === noteId)
+  if (opened) opened.progressAt = Date.now()
   knowledgeWs.markLastReadNote(noteId)
   activePage.value = 'note-detail'
   sidebarMobileOpen.value = false
@@ -1235,20 +1247,49 @@ function getTodoHabitsForDate(dateStr: string): TodoHabitItem[] {
 }
 
 function addTodoHabit(
-  input: Omit<TodoHabitItem, 'id' | 'completedDates' | 'createdAt' | 'endedManually' | 'endedAt'>
+  input: Omit<TodoHabitItem, 'id' | 'completedDates' | 'createdAt' | 'endedManually' | 'endedAt'>,
+  stepId?: string
 ): TodoHabitItem {
   dataSourceMode.value = 'user'
   const created: TodoHabitItem = {
     ...safeClone(input),
-    id: `habit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: stepId ?? `habit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     completedDates: {},
     endedManually: false,
     endedAt: null,
     createdAt: new Date().toISOString()
   }
   todoHabits.value.unshift(created)
-  showToast(`已添加「${created.title}」`, 'success')
+  if (!stepId) showToast(`已添加「${created.title}」`, 'success')
   return created
+}
+
+// 下一步在用户确认前只存在于项目中。相同的步骤 ID 让两份本地存储间的重试可重复执行。
+function scheduleProjectStep(projectId: string, tomorrow = false) {
+  const owner = knowledgeWs.knowledgeNotes.value.find(n => n.id === projectId)
+  const step = owner?.project?.next
+  if (!owner || owner.conflict || !step?.text.trim()) return
+  const previous = todoHabits.value.find(t => t.id === step.taskId)
+  if (previous) {
+    if (previous.sourceNote?.id !== owner.id || previous.sourceNote.workspace !== knowledgeWs.currentWorkspace.value) return
+    return knowledgeWs.changeProjectMember(owner.id, 'todoIds', previous.id, true) ? previous : undefined
+  }
+  const day = tomorrow ? shiftDateStr(todayStr.value, 1) : todayStr.value
+  const mode = dataSourceMode.value
+  const task = addTodoHabit({
+    title: step.text.slice(0, 80), note: step.text, kind: 'todo', icon: '✅', color: '#52a366',
+    repeatMode: 'once', startDate: day, endDate: day, isLongTerm: false,
+    sourceNote: { id: owner.id, workspace: knowledgeWs.currentWorkspace.value }
+  }, step.taskId)
+  const written = persistWorkspace()
+  if (!written || !knowledgeWs.changeProjectMember(owner.id, 'todoIds', task.id, true)) {
+    todoHabits.value.shift()
+    dataSourceMode.value = mode
+    if (written) persistWorkspace()
+    return
+  }
+  showToast(tomorrow ? '已加入明日计划' : '已加入今日计划', 'success')
+  return task
 }
 
 function scheduleFollowUp(id: string, tomorrow: boolean) {
@@ -1536,6 +1577,8 @@ export function useZhijiStore() {
     openLibrary,
     libraryRequest,
     currentProject,
+    parentProject,
+    scheduleProjectStep,
     openKnowledge,
     closeProject,
     todoEditorRequest,

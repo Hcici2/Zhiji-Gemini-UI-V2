@@ -7,6 +7,8 @@ import type {
   KnowledgeNote,
   LanSyncState,
   NoteEditorDraft,
+  ProjectData,
+  ProjectRecordKind,
   ReviewEntry,
   ReviewTemplate,
   SavedSearchFilter,
@@ -16,6 +18,7 @@ import type {
   WorkspaceId
 } from '../types'
 import { createKnowledgeSeedData } from '../services/mock/knowledgeSeedService'
+import { linkPlan, linkRecord, recordOf } from '../utils/project'
 import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
 import { countRealCharacters, estimateReadMinutes, formatDateTimeShort, getLocalTodayStr } from '../utils/date'
 
@@ -298,7 +301,8 @@ function saveKnowledgeNote(input: NoteInput): KnowledgeNote {
       updatedAt: nowStr,
       wordCount: wc,
       readMinutes: estimateReadMinutes(wc),
-      versions: [snapshot, ...existing.versions].slice(0, 12),
+      versions: existing.title === input.title.trim() && existing.body === input.body
+        ? existing.versions : [snapshot, ...existing.versions].slice(0, 12),
       syncState: currentWorkspace.value === 'local' ? 'local-only' : 'pending-upload'
     }
     const idx = knowledgeNotes.value.findIndex(n => n.id === existing.id)
@@ -338,19 +342,19 @@ function saveKnowledgeNote(input: NoteInput): KnowledgeNote {
 }
 
 // 快速记录和项目操作先确认写入本机。失败时回滚本次改动，表单保留输入供重试。
-function commitNote(input: NoteInput, parentId?: string): KnowledgeNote | null {
+function commitNote(input: NoteInput, parentId?: string, kind: ProjectRecordKind = '进展'): KnowledgeNote | null {
   const notes = knowledgeNotes.value
   const original = input.id && notes.find(n => n.id === input.id)
   const parent = parentId && notes.find(n => n.id === parentId)
   if (input.id && (!original || original.conflict)) return null
-  if (parentId && (!parent || !parent.project || parent.conflict || input.id === parentId)) return null
+  if (parentId && (!parent || !parent.project || parent.conflict || input.project || (original && original.project))) return null
   const before = notes.slice()
   const categories = knowledgeCategories.value.slice()
   const selected = selectedNoteId.value
   const pending = accountSync.value.pendingChangesCount
   const saved = saveKnowledgeNote(input)
   if (parent && parent.project && !parent.project.noteIds.includes(saved.id)) {
-    saveKnowledgeNote({ ...parent, project: { ...parent.project, noteIds: [saved.id, ...parent.project.noteIds] } })
+    saveKnowledgeNote({ ...parent, project: linkRecord(parent.project, saved.id, kind) })
   }
   if (persistKnowledgeSpace()) return saved
   knowledgeNotes.value = before
@@ -361,7 +365,7 @@ function commitNote(input: NoteInput, parentId?: string): KnowledgeNote | null {
   return null
 }
 
-function captureNote(body: string, attachmentIds: string[] = [], parentId?: string) {
+function captureNote(body: string, attachmentIds: string[] = [], parentId?: string, kind?: ProjectRecordKind) {
   const text = body.trim()
   const files = attachments.value.filter(file => attachmentIds.includes(file.id))
   if ((!files.length && !text) || files.length !== new Set(attachmentIds).size) return null
@@ -370,17 +374,61 @@ function captureNote(body: string, attachmentIds: string[] = [], parentId?: stri
     title: text.split('\n')[0].slice(0, 48) || files[0]?.fileName || '',
     body: text, category: '收集箱', tags: ['速记'], archiveDate: getLocalTodayStr(),
     sourceUrl: link, attachmentIds
-  }, parentId)
+  }, parentId, kind)
 }
 
-function changeProjectMember(projectId: string, kind: 'noteIds' | 'todoIds', id: string, add: boolean) {
+function createProject(name: string, parentId?: string) {
+  if (!name.trim()) return null
+  if (parentId) {
+    const parent = knowledgeNotes.value.find(n => n.id === parentId)
+    if (!parent?.project || parent.project.parentId || parent.conflict) return null
+  }
+  return commitNote({ title: name.trim(), category: '项目', body: '', tags: [],
+    archiveDate: getLocalTodayStr(), project: { noteIds: [], todoIds: [], parentId } })
+}
+
+function setProjectResult(projectId: string, id: string, selected: boolean) {
+  const parent = knowledgeNotes.value.find(n => n.id === projectId)
+  const note = knowledgeNotes.value.find(n => n.id === id && !n.project)
+  if (!parent?.project?.noteIds.includes(id) || !note || parent.conflict) return false
+  const data = parent.project
+  const record = recordOf(data, note)
+  if (!!record.resultAt === selected) return true
+  return !!commitNote({ ...parent, project: { ...data, records: { ...data.records,
+    [id]: { ...record, resultAt: selected ? Date.now() : undefined } } } })
+}
+
+function setProjectStep(projectId: string, text: string) {
+  const parent = knowledgeNotes.value.find(n => n.id === projectId)
+  if (!parent?.project || parent.conflict) return false
+  const value = text.trim()
+  if (value && parent.project.next?.text === value) return true
+  const next = value ? { text: value, taskId: 'habit-step-' + Date.now() + '-' + Math.random().toString(36).slice(2, 9) } : undefined
+  return !!commitNote({ ...parent, project: { ...parent.project, next } })
+}
+
+function changeProjectMember(projectId: string, kind: 'noteIds' | 'todoIds', id: string, add: boolean, undo?: ProjectData) {
   const note = knowledgeNotes.value.find(n => n.id === projectId)
   if (!note?.project || note.conflict || id === projectId) return false
   if (add && kind === 'noteIds' && !knowledgeNotes.value.some(n => n.id === id && !n.project)) return false
   const ids = note.project[kind]
   if (ids.includes(id) === add) return true
-  const next = add ? [id, ...ids] : ids.filter(key => key !== id)
-  return !!commitNote({ ...note, project: { ...note.project, [kind]: next } })
+  const data = note.project
+  const next: ProjectData = add
+    ? kind === 'noteIds' ? linkRecord(data, id, '资料') : linkPlan(data, id)
+    : { ...data, [kind]: ids.filter(key => key !== id) }
+  if (kind === 'noteIds') {
+    next.records = { ...next.records }
+    if (!add || (undo && !undo.records?.[id])) delete next.records[id]
+    else if (undo?.records?.[id]) next.records[id] = undo.records[id]
+  } else {
+    next.planLinks = { ...next.planLinks }
+    if (!add || (undo && !undo.planLinks?.[id])) delete next.planLinks[id]
+    else if (undo?.planLinks?.[id]) next.planLinks[id] = undo.planLinks[id]
+    if (!add && data.next?.taskId === id) next.next = undefined
+    if (add && !next.next && undo?.next?.taskId === id) next.next = undo.next
+  }
+  return !!commitNote({ ...note, project: next })
 }
 
 function syncAttachmentBackLinks(noteId: string, attachmentIds: string[]) {
@@ -401,6 +449,7 @@ function duplicateKnowledgeNote(id: string): KnowledgeNote | null {
   const nowStr = formatDateTimeShort(Date.now())
   const copy: KnowledgeNote = {
     ...safeClone(src),
+    project: src.project ? { ...safeClone(src.project), next: undefined } : undefined,
     id: 'kn-' + Date.now(),
     title: src.title ? `${src.title}（副本）` : '无标题速记（副本）',
     pinned: false,
@@ -850,6 +899,9 @@ export function useKnowledgeWorkspace() {
     saveKnowledgeNote,
     commitNote,
     captureNote,
+    createProject,
+    setProjectResult,
+    setProjectStep,
     changeProjectMember,
     duplicateKnowledgeNote,
     togglePinNote,

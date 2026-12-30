@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import ZhDatePicker from '../components/ZhDatePicker.vue'
@@ -9,27 +9,62 @@ import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import { useBatchOutsideDismiss } from '../composables/useMobileOutsideClose'
 import { shiftDateStr } from '../utils/date'
-import type { KnowledgeViewMode } from '../types'
+import type { KnowledgeViewMode, KnowledgeNote } from '../types'
+import { isProject } from '../utils/project'
+import { readStorageJson, writeStorageJson } from '../services/storageService'
 
 const store = useZhijiStore()
 
-type SliceTab = 'all' | 'inbox' | 'projects' | 'pinned' | 'recent7d' | 'conflicts'
+type SliceTab = 'all' | 'inbox' | 'projects' | 'results' | 'pinned' | 'recent7d' | 'conflicts'
 
 const activeSlice = ref<SliceTab>('all')
 const creatingProject = ref(false)
 const projectName = ref('')
 const projectError = ref(false)
-const projects = computed(() => store.knowledgeNotes.value.filter(note => note.project))
+const projects = computed(() => store.knowledgeNotes.value.filter(isProject))
+const index = computed(() => {
+  const notes = new Map(store.knowledgeNotes.value.map(n => [n.id,n]))
+  const children = new Map<string,KnowledgeNote[]>()
+  const results = new Map<string,KnowledgeNote[]>()
+  for (const n of projects.value) {
+    const parentId = n.project.parentId
+    if (parentId && notes.get(parentId)?.project) {
+      children.set(parentId,[...children.get(parentId) ?? [],n])
+    }
+    for (const id of n.project.noteIds) {
+      if (notes.has(id) && n.project.records?.[id]?.resultAt) results.set(id,[...results.get(id) ?? [],n])
+    }
+  }
+  return { notes, children, results }
+})
+function projectCaption(n: KnowledgeNote) {
+  const data = n.project
+  if (!data) return ''
+  const count = index.value.children.get(n.id)?.length
+  const parent = data.parentId && index.value.notes.get(data.parentId)
+  return (parent ? parent.title + ' / ' : '') + (count ? count + ' 个子项目 · 本层 ' : '') +
+    data.noteIds.filter(id => index.value.notes.has(id)).length + ' 份资料 · ' +
+    data.todoIds.filter(id => store.todoHabits.value.some(t => t.id === id)).length + ' 项计划'
+}
+const projectCount = computed(() => projects.value.filter(n =>
+  !n.project.parentId || !index.value.notes.has(n.project.parentId)).length)
+const resultCovers = computed(() => {
+  const images = new Map(store.attachments.value.filter(a => a.fileType === 'image'
+    && a.previewDataUrl?.startsWith('data:image/')).map(a => [a.id, a.previewDataUrl]))
+  const covers = new Map<string,string>()
+  for (const id of index.value.results.keys()) {
+    const image = index.value.notes.get(id)?.attachmentIds.map(file => images.get(file)).find(Boolean)
+    if (image) covers.set(id,image)
+  }
+  return covers
+})
 watch(store.currentWorkspace, () => {
   creatingProject.value = projectError.value = false
   projectName.value = ''
 })
 function createProject() {
   if (!projectName.value.trim()) return
-  const created = store.commitNote({
-    title: projectName.value.trim(), body: '', category: '项目', tags: [],
-    archiveDate: store.todayStr.value, project: { noteIds: [], todoIds: [] }
-  })
+  const created = store.createProject(projectName.value)
   if (!created) { projectError.value = true; return }
   projectName.value = ''
   creatingProject.value = projectError.value = false
@@ -37,7 +72,24 @@ function createProject() {
   activeSlice.value = 'projects'
   store.openKnowledge(created.id)
 }
-const viewMode = ref<KnowledgeViewMode>('cards')
+const phone = window.matchMedia('(max-width:768px)')
+const mobile = ref(phone.matches)
+function resize() { mobile.value = phone.matches }
+phone.addEventListener('change',resize)
+onBeforeUnmount(() => phone.removeEventListener('change',resize))
+const modeKey = computed(() => 'zhiji-library-mode:' + store.currentWorkspace.value + (mobile.value ? ':mobile' : ':desktop'))
+const mode = ref<KnowledgeViewMode>('cards')
+watch(modeKey, key => {
+  const saved = readStorageJson<KnowledgeViewMode>(key).data
+  mode.value = saved === 'table' || (!mobile.value && saved === 'split') ? saved : 'cards'
+}, {immediate:true})
+const viewMode = computed({
+  get: () => mode.value,
+  set: (value:KnowledgeViewMode) => {
+    mode.value = value
+    if (!writeStorageJson(modeKey.value, value).ok) store.showToast('本次已切换，浏览偏好未保存','info')
+  }
+})
 const selectedCategory = ref<string>('全部')
 const selectedTag = ref<string>('')
 const keyword = ref<string>('')
@@ -181,7 +233,12 @@ const filteredNotes = computed(() => {
   const q = keyword.value.trim().toLowerCase()
   const list = store.knowledgeNotes.value.filter(n => {
     if (activeSlice.value === 'inbox' && n.category !== '收集箱') return false
-    if (activeSlice.value === 'projects' && !n.project) return false
+    if (activeSlice.value === 'projects') {
+      if (!n.project) return false
+      if (n.project.parentId && index.value.notes.has(n.project.parentId) &&
+          !q && selectedCategory.value === '全部' && !selectedTag.value && !dateFrom.value && !dateTo.value) return false
+    }
+    if (activeSlice.value === 'results' && !index.value.results.has(n.id)) return false
     if (activeSlice.value === 'pinned' && !n.pinned) return false
     if (activeSlice.value === 'recent7d' && n.archiveDate < recent7dCutoff.value) return false
     if (activeSlice.value === 'conflicts' && !n.conflict) return false
@@ -190,7 +247,8 @@ const filteredNotes = computed(() => {
     if (dateFrom.value && n.archiveDate < dateFrom.value) return false
     if (dateTo.value && n.archiveDate > dateTo.value) return false
     if (q) {
-      const hay = `${n.title} ${n.body} ${n.category} ${n.tags.join(' ')}`.toLowerCase()
+      const hay = [n.title, n.body, n.category, ...n.tags, n.sourceUrl, n.project?.next?.text,
+        ...index.value.results.get(n.id)?.map(p => p.title) ?? []].join(' ').toLowerCase()
       if (!hay.includes(q)) return false
     }
     return true
@@ -372,9 +430,12 @@ watch(store.libraryRequest, tab => {
   <div class="page-kb">
     <header class="page-header">
       <div>
-        <h1 class="page-title">全部资料</h1>
+        <h1 class="page-title">{{ activeSlice === 'projects' ? '项目文件夹' : activeSlice === 'results' ? '项目成果' : '全部资料' }}</h1>
         <p class="page-subtitle tnum">
-          {{ store.currentWorkspaceInfo.value.label }} · 共 <strong>{{ store.knowledgeNotes.value.length }}</strong> 条记录
+          {{ store.currentWorkspaceInfo.value.label }} ·
+          <span v-if="activeSlice === 'projects'">{{ projectCount }} 个项目 · {{ projects.length - projectCount }} 个子项目</span>
+          <span v-else-if="activeSlice === 'results'">{{ index.results.size }} 份成果</span>
+          <span v-else>共 <strong>{{ store.knowledgeNotes.value.length }}</strong> 条记录</span>
         </p>
       </div>
       <div class="header-actions">
@@ -420,6 +481,8 @@ watch(store.libraryRequest, tab => {
         >
           <ZhIcon name="check-square" :size="16" />
         </button>
+        <button v-if="mobile" type="button" class="zh-icon-btn" :aria-label="viewMode === 'table' ? '切换为卡片' : '切换为列表'"
+          @click="viewMode = viewMode === 'table' ? 'cards' : 'table'"><ZhIcon :name="viewMode === 'table' ? 'grid' : 'list'"/></button>
         <button type="button" class="zh-btn-primary kb-create-btn" @click="createNewNote" :aria-label="activeSlice === 'projects' ? '新建项目' : '新建笔记'">
           <ZhIcon name="plus" :size="15" />
           <span class="kb-create-label">{{ activeSlice === 'projects' ? '新建项目' : '新建笔记' }}</span>
@@ -428,7 +491,7 @@ watch(store.libraryRequest, tab => {
     </header>
 
     <!-- 继续上次有效阅读条（主动关闭后不再强制重开） -->
-    <section v-if="store.lastReadNote.value" class="resume-read-bar">
+    <section v-if="store.lastReadNote.value && activeSlice === 'all'" class="resume-read-bar">
       <div class="resume-left">
         <ZhIcon name="book" :size="14" />
         <span>上次阅读：<strong>{{ store.getNoteDisplayTitle(store.lastReadNote.value) }}</strong></span>
@@ -453,7 +516,10 @@ watch(store.libraryRequest, tab => {
           <ZhIcon name="inbox" :size="13" /> 收集箱 <span class="chip-count">{{ store.inboxNotesCount.value }}</span>
         </button>
         <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'projects' }" @click="activeSlice = 'projects'">
-          <ZhIcon name="folder" :size="14"/> 项目 <span class="chip-count">{{ projects.length }}</span>
+          <ZhIcon name="folder" :size="14"/> 项目 <span class="chip-count">{{ projectCount }}</span>
+        </button>
+        <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'results' }" @click="activeSlice = 'results'">
+          <ZhIcon name="bookmark" :size="14"/> 成果 <span class="chip-count">{{ index.results.size }}</span>
         </button>
         <button type="button" class="zh-filter-chip" :class="{ active: activeSlice === 'pinned' }" @click="activeSlice = 'pinned'">
           <ZhIcon name="pin" :size="13" /> 已置顶 <span class="chip-count">{{ store.pinnedNotesCount.value }}</span>
@@ -680,6 +746,10 @@ watch(store.libraryRequest, tab => {
         <button v-if="!creatingProject" class="zh-btn-primary" @click="createNewNote"><ZhIcon name="plus"/>新建项目</button>
       </template>
     </EmptyState>
+    <EmptyState v-else-if="activeSlice === 'results' && !index.results.size" icon="bookmark" title="还没有项目成果"
+      description="进入项目，点击一份资料旁的书签，就能在这里找到原件。">
+      <template #actions><button class="zh-btn-soft" @click="resetAllFilters(); activeSlice = 'projects'">查看项目</button></template>
+    </EmptyState>
     <!-- 空状态 -->
     <EmptyState
       v-else-if="filteredNotes.length === 0"
@@ -730,16 +800,29 @@ watch(store.libraryRequest, tab => {
           </button>
         </div>
 
+        <img v-if="activeSlice === 'results' && resultCovers.has(note.id)" class="result-image" :src="resultCovers.get(note.id)" alt=""/>
         <h3 class="kb-card-title"><ZhIcon v-if="note.project" name="folder" :size="16"/> {{ store.getNoteDisplayTitle(note) }}</h3>
-        <p v-if="note.project" class="kb-card-excerpt">{{ note.project.noteIds.length }} 份资料 · {{ note.project.todoIds.length }} 项计划</p>
-        <p v-else class="kb-card-excerpt">{{ getMatchSnippet(note.body, note.excerpt) }}</p>
+        <p v-if="note.project" class="kb-card-excerpt">{{ projectCaption(note) }}</p>
+        <p v-else-if="note.body && note.body.trim() !== note.title" class="kb-card-excerpt">{{ getMatchSnippet(note.body, note.body.startsWith(note.title) ? note.body.slice(note.title.length).trim().slice(0,120) : note.excerpt) }}</p>
+        <p v-if="note.project?.next" class="next-preview">下一步 · {{ note.project.next.text }}</p>
+        <div v-if="activeSlice === 'projects' && index.children.has(note.id) && !batchMode" class="project-links">
+          <button v-for="child in index.children.get(note.id)" :key="child.id" @click.stop="store.openKnowledge(child.id)">
+            <ZhIcon name="folder" :size="15"/>{{ child.title }} <ZhIcon name="chevron-right" :size="14"/>
+          </button>
+        </div>
+        <div v-if="activeSlice === 'results' && !batchMode" class="project-links">
+          <button v-for="owner in index.results.get(note.id)" :key="owner.id" @click.stop="store.openKnowledge(owner.id)">
+            <ZhIcon name="bookmark" :size="14"/>{{ owner.title }}
+          </button>
+        </div>
 
-        <div class="kb-card-tags">
+        <div class="kb-card-tags" v-if="note.tags.length">
           <span v-for="t in note.tags.slice(0, 3)" :key="t" class="mini-tag">#{{ t }}</span>
         </div>
 
         <div class="kb-card-foot tnum">
-          <span>{{ note.archiveDate }} · {{ note.wordCount }} 字</span>
+          <span v-if="note.project">更新于 {{ note.updatedAt }}</span>
+          <span v-else>{{ note.archiveDate }} · {{ note.wordCount }} 字</span>
           <span class="kb-rel-badges">
             <span v-if="note.linkedNoteIds.length"><ZhIcon name="link" :size="12" /> {{ note.linkedNoteIds.length }}</span>
             <span v-if="note.attachmentIds.length"><ZhIcon name="paperclip" :size="12" /> {{ note.attachmentIds.length }}</span>
@@ -770,9 +853,10 @@ watch(store.libraryRequest, tab => {
             <h2 class="split-preview-title">{{ store.getNoteDisplayTitle(previewNote) }}</h2>
           </div>
           <button type="button" class="zh-btn-primary" @click="store.openKnowledge(previewNote.id)">
-            进入专注阅读 / 编辑
+            {{ previewNote.project ? '进入项目' : '进入专注阅读 / 编辑' }}
           </button>
         </div>
+        <p v-if="previewNote.project">{{ projectCaption(previewNote) }}</p>
         <ZhMarkdownView :content="previewNote.body" compact />
       </article>
     </section>
@@ -783,6 +867,7 @@ watch(store.libraryRequest, tab => {
         v-for="note in filteredNotes"
         :key="note.id"
         class="kb-list-row"
+        tabindex="0" @keydown.enter.self="!batchMode ? store.openKnowledge(note.id) : toggleSelect(note.id)"
         @click="!batchMode ? store.openKnowledge(note.id) : toggleSelect(note.id)"
       >
         <input
@@ -795,7 +880,8 @@ watch(store.libraryRequest, tab => {
         <strong class="kb-list-title">{{ store.getNoteDisplayTitle(note) }}</strong>
         <span class="zh-pill zh-pill-green">{{ note.category }}</span>
         <span v-if="note.conflict" class="zh-pill conflict-pill">待裁决</span>
-        <span class="kb-list-meta tnum">{{ note.archiveDate }} · {{ note.wordCount }} 字</span>
+        <span class="kb-list-meta tnum">{{ note.project ? projectCaption(note) : note.archiveDate + ' · ' + note.wordCount + ' 字' }}</span>
+        <span v-if="activeSlice === 'results'" class="kb-list-meta">{{ index.results.get(note.id)?.map(owner => owner.title).join(' · ') }}</span>
       </div>
     </section>
 
@@ -809,6 +895,12 @@ watch(store.libraryRequest, tab => {
 </template>
 
 <style scoped>
+.project-links { display:flex; flex-wrap:wrap; gap:6px; }
+.project-links button { display:flex; align-items:center; gap:6px; border:0; padding:8px 10px; border-radius:12px; background:var(--zh-accent-soft); color:var(--zh-accent-deep); font-size:14px; overflow-wrap:anywhere; text-align:left; }
+.project-links svg { flex:none; }
+.result-image { width:100%; aspect-ratio:2; object-fit:cover; border-radius:14px; }
+.next-preview { font-size:14px; line-height:1.5; color:var(--zh-ink); }
+.kb-card,.kb-list-row { overflow-wrap:anywhere; min-width:0; }
 .project-create { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:14px; }
 .project-create input { flex:1; min-width:110px; }
 .project-create [role=alert] { color:var(--zh-danger); flex-basis:100%; }
@@ -945,9 +1037,14 @@ watch(store.libraryRequest, tab => {
     display: inline-flex !important;
   }
 
-  .kb-create-label {
-    display: none;
-  }
+  .kb-create-label { display:none; }
+  .project-links button { min-height:44px; }
+  .page-kb .header-actions { justify-content:space-between; width:100% !important; gap:4px !important; }
+  .page-kb .slice-tabs button { padding-inline:12px; min-height:44px; }
+  .slice-tabs .chip-count { display:none; }
+  .page-kb .slice-tabs { gap:6px !important; }
+  .page-kb .slice-tabs button svg { display:none; }
+  .page-kb .header-actions .zh-icon-btn { flex-shrink:0; }
 
   .kb-create-btn {
     width: 44px;
@@ -955,10 +1052,6 @@ watch(store.libraryRequest, tab => {
     padding: 0 !important;
     flex: none !important;
     justify-content: center;
-  }
-
-  .page-kb .header-actions {
-    width: auto !important;
   }
 
   /* 移动端隐藏桌面端分栏/表格视图切换，统一卡片阅读体验 */
@@ -1055,16 +1148,16 @@ watch(store.libraryRequest, tab => {
     padding: 4px 9px;
   }
 
-  /* 兜底：若从表格模式缩放至移动端，自动转为纵向卡片 */
+  /* 列表优先显示标题，分类和日期为第二行。 */
   .kb-list-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 16px 12px;
+    flex-wrap:wrap;
+    gap: 6px 10px;
+    padding: 12px 4px;
   }
 
   .kb-list-title {
-    white-space: normal;
+    flex-basis:calc(100% - 32px);
+    font-weight:600;
   }
 
   /* 分类与标签管理面板：移动端改为单列规整分段卡片，杜绝错行杂乱 */

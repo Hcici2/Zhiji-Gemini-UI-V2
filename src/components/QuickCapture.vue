@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { triggerHaptic } from '../services/native/mobileBridge'
+import type { ProjectRecordKind } from '../types'
 
 const props = defineProps<{ projectId?: string; compact?: boolean }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -11,16 +12,19 @@ const text = defineModel<string>('text', {default:''})
 const selected = defineModel<string[]>('selected', {default:() => []})
 const failed = ref(false)
 const expanded = ref(false)
+const kinds: ProjectRecordKind[] = ['进展', '想法', '问题', '决定', '复盘']
+const kind = ref<ProjectRecordKind>('进展')
 const count = computed(() => selected.value.length)
 watch([store.currentWorkspace, () => props.projectId], reset)
 function reset() {
+  kind.value = '进展'
   selected.value = []
   text.value = ''
   expanded.value = failed.value = false
 }
 function submit() {
   if (!text.value.trim() && !count.value) return
-  if (!store.captureNote(text.value, selected.value, props.projectId)) {
+  if (!store.captureNote(text.value, selected.value, props.projectId, kind.value)) {
     failed.value = true
     return
   }
@@ -33,9 +37,12 @@ function submit() {
 
 <template>
   <form class="capture" :class="{compact}" @submit.prevent="submit">
+    <div v-if="projectId" class="kinds" role="group" aria-label="记录类型">
+      <button type="button" v-for="k in kinds" :key="k" :aria-pressed="k === kind" @click="kind = k">{{ k }}</button>
+    </div>
     <ZhIcon v-if="compact" name="pen"/>
     <textarea v-model="text" aria-label="速记内容" class="zh-input" :rows="compact ? 1 : 2"
-      :placeholder="projectId ? '记录进展、想法或参考链接…' : compact ? '记下此刻的想法…' : '记下想法、摘抄或链接…'"
+      :placeholder="projectId ? kind === '决定' ? '决定怎么做？为什么？' : '写下这次的' + kind + '…' : compact ? '记下此刻的想法…' : '记下想法、摘抄或链接…'"
       @keydown.ctrl.enter.prevent="submit" @keydown.meta.enter.prevent="submit"/>
     <div v-if="!compact" class="capture-tools">
       <button type="button" class="zh-btn-soft" :aria-expanded="expanded" @click="expanded = !expanded">
@@ -61,6 +68,9 @@ function submit() {
 </template>
 
 <style scoped>
+.kinds { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:3px; }
+.kinds button { color:var(--zh-muted); font-size:14px; border:0; background:none; min-height:44px; padding:0; border-radius:14px; }
+.kinds [aria-pressed=true] { background:var(--zh-accent-soft); color:var(--zh-accent-deep); font-weight:600; }
 .capture { display:grid; gap:10px; min-width:0; }
 .capture .zh-input { resize:vertical; width:100%; min-height:78px; font:inherit; font-size:14px; padding:12px; }
 .capture-tools { display:flex; align-items:center; justify-content:space-between; gap:8px; }

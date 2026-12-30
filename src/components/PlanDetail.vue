@@ -66,8 +66,8 @@ async function remove() {
       <h2>{{ item.title }}</h2>
       <small>{{ item.kind === 'todo' ? '单日待办' : item.isLongTerm ? '长期目标' : item.startDate + ' 至 ' + item.endDate }}{{ item.reminderTime ? ' · ' + item.reminderTime + '提醒' : '' }}</small>
       <p v-if="item.note">{{ item.note }}</p>
-      <button v-if="source" class="project-link" @click="store.openKnowledge(source.id)">来源 · {{ store.getNoteDisplayTitle(source) }} ›</button>
-      <small v-else-if="item.sourceNote">当前空间未找到来源笔记</small>
+      <button v-if="source && !projects.some(p => p.id === source?.id)" class="project-link" @click="store.openKnowledge(source.id)">来源 · {{ store.getNoteDisplayTitle(source) }} ›</button>
+      <small v-else-if="item.sourceNote && !source">当前空间未找到来源笔记</small>
       <button v-for="project in projects" :key="project.id" class="project-link" @click="store.openKnowledge(project.id)">项目 · {{ store.getNoteDisplayTitle(project) }} ›</button>
       <div class="metrics">
         <div><b>{{ done.length }}天</b>累计打卡</div>

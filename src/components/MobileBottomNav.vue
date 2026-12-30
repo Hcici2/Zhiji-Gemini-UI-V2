@@ -49,7 +49,7 @@ function isTabActive(id: NavPage) {
 
 function handleTabClick(id: NavPage) {
   quickSheetOpen.value = false
-  if (id === 'knowledge' && store.activePage.value === id && store.currentProject.value) return store.closeProject()
+  if (id === 'knowledge' && store.activePage.value === id && store.currentProject.value) return store.closeProject(true)
   if (store.activePage.value === id) return
   store.navigateTo(id)
 }
@@ -93,7 +93,7 @@ function openNewReview() {
       aria-label="快速记录"
       @click="openQuickSheet"
     >
-      <ZhIcon name="plus" :size="22" />
+      <ZhIcon name="pen" :size="22" />
     </button>
 
     <!-- 单手速记上拉抽屉 -->
