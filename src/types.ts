@@ -17,6 +17,7 @@ export type NavPage =
   | 'focus'       // 个人成长 · 待办
   | 'analytics'   // 个人成长 · 成长数据
   | 'trash'       // 底部固定 · 回收站 (UI-04)
+  | 'storage'
   | 'settings'    // 底部固定 · 设置中心
   | 'account'     // 底部固定 · 个人账号 (UI-04)
   | 'mine'        // 移动端独立全屏 · 我的空间
@@ -154,6 +155,10 @@ export interface FocusSessionLog extends SessionNotes {
   correctionReason?: string
   correctedAt?: string
   conflictPending?: boolean
+  /** 由当前设备按工作片段计算，不跨端传播。 */
+  localOverlap?: boolean
+  countAlongside?: string[]
+  beforeOverlap?: {effectiveSeconds:number;segments?:WorkSegment[];pausedSeconds?:number}
 }
 
 export interface ActiveTimerState extends SessionNotes {
@@ -284,6 +289,7 @@ export interface KnowledgeNote {
 
 export interface NoteEditorDraft {
   editingId: string | null
+  baseDigest?: string
   title: string
   body: string
   category: string

@@ -70,6 +70,29 @@ async function copies<T>(mode:IDBTransactionMode, run:(store:IDBObjectStore)=>ID
 export function fileKey(ws:WorkspaceId, id:string) {
   return ws + ':' + id
 }
+// 只读取 Blob 的大小和键，不把媒体文件拷贝到内存。
+export async function inventoryFiles() {
+  const rows:{key:string;size:number}[]=[]
+  await copies('readonly',store=>{
+    const cursor=store.openCursor()
+    cursor.onsuccess=()=>{
+      const item=cursor.result
+      if (!item) return
+      if (typeof item.key==='string' && item.value instanceof Blob) rows.push({key:item.key,size:item.value.size})
+      item.continue()
+    }
+    return cursor
+  })
+  return rows
+}
+
+// 仅删除下载缓存。原件、封面、阅读进度都用其他前缀存放。
+export async function clearTransferParts(keys:string[]) {
+  await copies('readwrite',store=>{
+    for (const key of keys) if (key.startsWith('transfer:')) store.delete(key)
+    return store.count()
+  })
+}
 export function positionKey(ws:WorkspaceId, id:string) {
   return 'zhiji-position:' + fileKey(ws,id)
 }

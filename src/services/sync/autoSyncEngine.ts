@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef, watch } from 'vue'
+import { deletionSnapshot, mergeTrash, type TrashLink } from './trash'
 import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../storageService'
 import {
   connectCloudSyncWs, getSavedCloudSession, pullCloudSyncChanges, pushCloudSyncOps, type CloudAuthSession
@@ -14,7 +15,7 @@ import {
 // 旧队列与游标没有账号标识，不能交给可能不同的账号，首次连接按实体重新核对。
 const INDEX = 'zhiji-personal-sync-v2'
 const SPACE = 'local'
-type Entry = { version:number; digest:string; conflict?:Row|null; removed?:boolean }
+type Entry = TrashLink & { version:number; digest:string; conflict?:Row|null; removed?:boolean }
 type Index = { owner:string; enabled:boolean; seq:number; time:string; entries:Record<string,Entry> }
 const ownerOf = (s:CloudAuthSession) => JSON.stringify([s.serverUrl,s.user.id])
 const fresh = (owner:string):Index => ({ owner, enabled:true, seq:0, time:'', entries:{} })
@@ -43,6 +44,8 @@ export let syncNow = async () => {}
 export let setSyncEnabled = (_enabled:boolean) => {}
 export let resolveSyncConflict = (_key:string,_useRemote:boolean) => {}
 export let resetSyncForLocalClear = () => false
+export let queueTrashPurge = (_ids:string[])=>true
+export const sharedTrashIds = computed(()=>new Set(Object.values(index.value?.entries ?? {}).flatMap(e=>e.trashId?[e.trashId]:[])))
 
 function readLocal(store:Store) {
   const rows = collections(store)
@@ -62,13 +65,15 @@ function pending(store:Store, state:Index, session:CloudAuthSession) {
     const base = state.entries[key]
     if (base?.conflict !== undefined) continue
     const payload = local.get(key) ?? null
-    if (!payload && !base?.removed) continue
-    if (fingerprint(payload) === (base?.digest ?? '')) continue
+    if (!payload && !base?.removed && !base?.purge) continue
+    if (!base?.purge && fingerprint(payload) === (base?.digest ?? '')) continue
     const [entityType,entityId] = split(key)
     if (entityType==='reading_progress' && !supportsContinuity.value) continue
+    const op=payload ? 'upsert' : base?.purge ? 'purge' : 'soft_delete'
     ops.push({ entityType,entityId,deviceId:session.deviceId,spaceId:SPACE,
       opId:crypto.randomUUID(),createdAt:new Date().toISOString(),
-      op:payload ? 'upsert' : 'soft_delete',baseVersion:base?.version ?? 0,payload })
+      op,baseVersion:base?.version ?? 0,
+      payload:op==='soft_delete' ? deletionSnapshot(store,entityType,entityId,base.digest) : payload })
   }
   return ops
 }
@@ -92,7 +97,8 @@ function merge(store:Store,state:Index,incoming:SyncPullChange[]) {
     const here = local.get(key) ?? null
     const current = fingerprint(here)
     const digest = fingerprint(remote)
-    const entry:Entry = { version:ch.version, digest }
+    const link=mergeTrash(store,kind,id,base,ch.op==='soft_delete'?ch.payload?.recycled:undefined,rows[kind].find(r=>r.id===id) ?? null)
+    const entry:Entry = { version:ch.version, digest, ...link }
     if (current !== digest) {
       if (base?.conflict !== undefined || current !== (base?.digest ?? '')) {
         // 本机改动或删除尚未确认时，不能用远端内容直接覆盖。
@@ -183,6 +189,18 @@ export function startAutoSyncEngine(store: Store) {
     return true
   }
 
+  queueTrashPurge = ids=>{
+    if (!index.value || !ids.some(id=>sharedTrashIds.value.has(id))) return true
+    if (busy.value || !active.value) return false
+    const next=safeClone(index.value)
+    for (const e of Object.values(next.entries)) {
+      if (!e.trashId || !ids.includes(e.trashId)) continue
+      if (e.conflict!==undefined) return false
+      e.purge=true
+    }
+    try { save(next); schedule(0); return true }
+    catch (err) { failure.value=String(err); return false }
+  }
   resolveSyncConflict = (key,useRemote)=>{
     if (busy.value || !active.value || !index.value) return
     const data = safeClone(index.value)
@@ -269,7 +287,13 @@ export function startAutoSyncEngine(store: Store) {
         for (const accepted of res.accepted) {
           const op = batch.find(item=>item.opId === accepted.opId)!
           const key = keyOf(op.entityType as Kind,op.entityId)
-          state.entries[key] = { version:accepted.newVersion, digest:fingerprint(op.payload as Row|null) }
+          const trashId=(op.payload?.recycled as {id?:string}|undefined)?.id
+          const prior=state.entries[key]
+          if (prior?.trashId && op.op==='upsert') {
+            mergeTrash(store,op.entityType as Kind,op.entityId,prior,undefined,null)
+          }
+          state.entries[key] = { version:accepted.newVersion, digest:op.op==='upsert' ? fingerprint(op.payload as Row|null) : '',
+            trashId:op.op==='soft_delete' ? trashId : undefined }
           uploaded++
         }
         if (res.conflicts.length) rerun = true

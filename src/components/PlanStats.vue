@@ -6,6 +6,7 @@ import { shiftDateStr } from '../utils/date'
 import type { TodoHabitItem } from '../types'
 import ZhDatePicker from './ZhDatePicker.vue'
 import TodoGlyph from './TodoGlyph.vue'
+import TimeOverlapReview from './TimeOverlapReview.vue'
 
 const emit = defineEmits<{ select: [item: TodoHabitItem] }>()
 const store = useZhijiStore()
@@ -78,6 +79,7 @@ const goals = computed(() => {
 
 <template>
   <div class="plan-stats">
+    <TimeOverlapReview/>
     <nav><button v-for="f in filters" :key="f" :aria-pressed="filter === f" @click="filter = f">{{ f }}</button></nav>
     <div v-if="filter === '自定义'" class="dates">
       <ZhDatePicker v-model="start" min-width="0" aria-label="起始日期" :clearable="false"/>至

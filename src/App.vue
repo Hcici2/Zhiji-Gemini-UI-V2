@@ -56,6 +56,7 @@ const SUBPAGE_COMPONENTS: Record<string, Component> = {
   'review-editor': ReviewEditorModal,
   analytics: GrowthAnalytics,
   trash: TrashView,
+  storage: defineAsyncComponent(() => import('./views/StorageView.vue')),
   settings: SettingsView,
   account: AccountSyncView
 }

@@ -130,7 +130,7 @@ async function toggleSync() {
   if (await askConfirm({
     title:'与此账号双向合并？',
     message:'将本机个人知识库、项目、附件信息、阅读进度、收藏及全部计划、历史任务、已保存用时和复盘，与 ' +
-      cloudSession.value?.user.email + ' 在 ' + cloudSession.value?.serverUrl + ' 上的记录合并。之后的修改和删除会同步。原件上传和计时转交由你手动发起。草稿仅留本机。请确认两台设备使用同一账号。',
+      cloudSession.value?.user.email + ' 在 ' + cloudSession.value?.serverUrl + ' 上的记录合并。之后的修改、删除和已同步回收项的恢复或清理会同步。原件上传和计时转交由你手动发起。草稿仅留本机。请确认两台设备使用同一账号。',
     confirmText:'开启同步'
   })) setSyncEnabled(true)
 }
@@ -205,7 +205,7 @@ onMounted(refreshCloudDevices)
             <button v-if="active" class="zh-btn-primary sync-now" :disabled="busy" @click="syncNow()">立即同步</button>
             <button :class="active?'zh-btn-soft':'zh-btn-primary'" class="enable-sync" :disabled="busy" @click="toggleSync">{{ active ? '关闭同步' : '开启同步' }}</button>
           </div>
-          <p>同步个人资料库、项目、收藏、计划、打卡、已保存用时和复盘。附件信息和阅读进度自动同步。原件可在阅读器按需上传或下载，计时可暂停并转交。</p>
+          <p>同步个人资料库、项目、收藏、计划、打卡、已保存用时和复盘。已同步的资料可跨设备恢复。原件按需传输，阅读进度自动同步，计时可暂停并转交。</p>
         </div>
         <p v-if="failure" role="alert">{{ failure }}</p>
       </template>

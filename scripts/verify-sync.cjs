@@ -275,7 +275,11 @@ async function main(){
     await a.p.goto(origin)
     b=ui(await browser.newPage({viewport:{width:390,height:860}}),true)
     await b.p.goto(origin)
-    if (process.argv.includes('--continuity')) {
+    if (process.argv.includes('--storage')) {
+      await require('./verify-storage.cjs')(a,b,{capture})
+    } else if (process.argv.includes('--recovery')) {
+      await require('./verify-recovery.cjs')(a,b,{capture})
+    } else if (process.argv.includes('--continuity')) {
       await require('./verify-continuity.cjs')(a,b,{saved,capture})
     } else {
       await journey(a,b)

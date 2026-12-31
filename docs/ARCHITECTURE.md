@@ -4,6 +4,10 @@
 
 当前分支的 `reading_progress` 记录以设备和文件身份区分，`sync/pull` 同时返回待接收计时摘要。独立接口 `POST /api/v1/timer-transfer` 负责提交、领取和确认。领取锁定接收设备，本机持久化完成后才清空服务端正文，重试复用转交 ID。见[计时接续](../src/services/sync/timerTransfer.ts)。
 
+`soft_delete` 可携带已同步版本的回收项。发送前先比对本机资料与已确认摘要，忽略旧回收项和草稿。恢复按原 ID 发送 `upsert`。用户明确确认清理后才排队 `purge`，不通过本机缺少文件推断永久删除。清理并不擦除历史日志或云端原件。详见[回收项处理](../src/services/sync/trash.ts)。
+
+笔记草稿保存在本机，按资料空间和笔记 ID 区分，保留编辑起点的字段摘要。重叠用时的待确认状态在各端[按片段推导](../src/utils/timeOverlaps.ts)，同步和备份只传原始记录及确认结果。
+
 原件使用 [originals 路由](../server/src/routes/originals.ts)按账号查验访问范围，单份最多 256 MiB。GET 查询状态和分片，POST 上传。服务端与接收端都校验完整内容。已上传原件和未完成的分片独立于资料记录，删除资料不会自动回收这些文件。
 
 ---

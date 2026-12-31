@@ -7,6 +7,11 @@
 
 ---
 
+## 笔记草稿、误删恢复和用时核对 · 2027-01-01
+
+- 本轮[双端测试和保留事项](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)以 Chrome 和 Medium_Phone 测试包为准。长文复盘、项目表单的并发编辑，以及持续多天的实体设备测试仍待完成。
+- 在[本机联调环境](README.md#本机联调与回归)依次运行 `node scripts/verify-sync.cjs --recovery` 和 `node scripts/verify-sync.cjs --storage`。新脚本使用临时账号、测试文件和内存数据库。
+
 ## 跨设备继续计时与阅读 · 2026-12-31
 
 - [本轮实测](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)覆盖 Chrome、Medium_Phone 独立包和本地同步服务。详见[换设备继续用](docs/PRODUCT_MANUAL.md#换设备继续用)。替换客户端前先升级服务端，旧服务缺少原件分片、进度和转交支持。

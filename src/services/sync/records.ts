@@ -41,6 +41,10 @@ export function collections(store: Store) {
 
 export function portable(kind: Kind, row: Row): Row {
   const data = safeClone(row)
+  if (kind==='focus_session' && data.localOverlap) {
+    delete data.localOverlap
+    delete data.conflictPending
+  }
   if (kind === 'note') {
     delete data.syncState
     delete data.lastViewedAt
@@ -74,6 +78,7 @@ export function validRow(kind:Kind, id:string, row:Record<string, unknown> | nul
     case 'todo_habit': return str('title') && str('startDate') && !!row.completedDates && typeof row.completedDates === 'object'
     case 'task': return str('text') && typeof row.done === 'boolean'
     case 'focus_session': return str('date') && str('taskText') && Number.isFinite(row.effectiveSeconds) && Number.isFinite(row.startedAt)
+      && (row.countAlongside===undefined || (Array.isArray(row.countAlongside) && row.countAlongside.every(s=>typeof s==='string')))
       && Number.isFinite(row.endedAt) && (row.segments === undefined || (Array.isArray(row.segments)
         && row.segments.every(seg=>seg && Number.isFinite(seg.start) && Number.isFinite(seg.end) && seg.start<=seg.end)))
     case 'bookmark': return str('name') && str('url') && arrays('tags')

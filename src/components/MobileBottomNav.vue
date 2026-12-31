@@ -19,7 +19,7 @@ const tabs: { id: NavPage; label: string; icon: ZhIconName }[] = [
 ]
 
 const isMineActive = computed(() =>
-  ['mine', 'analytics', 'bookmarks', 'attachments', 'trash', 'account', 'settings'].includes(
+  ['mine', 'analytics', 'bookmarks', 'attachments', 'trash', 'storage', 'account', 'settings'].includes(
     store.activePage.value
   )
 )

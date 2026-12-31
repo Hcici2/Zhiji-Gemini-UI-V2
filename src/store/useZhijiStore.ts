@@ -33,6 +33,7 @@ import {
   getWeekStartStr
 } from '../utils/date'
 import { byDay, segmentMs, summarize } from '../utils/planTime'
+import { timeOverlaps, timeSignature } from '../utils/timeOverlaps'
 import { reflectionSections, type DayReflection } from '../utils/reviewDay'
 import { getWeekdayIso } from '../utils/lunarCalendar'
 import { useKnowledgeWorkspace, WORKSPACE_OPTIONS } from './useKnowledgeWorkspace'
@@ -149,6 +150,19 @@ dataSourceMode.value = initial.dataSourceMode
 const reviews = ref<ReviewEntry[]>(initial.reviews)
 const standaloneTasks = ref<ActionItem[]>(initial.standaloneTasks)
 const focusSessions = ref<FocusSessionLog[]>(initial.focusSessions)
+const overlaps = computed(()=>timeOverlaps(focusSessions.value))
+watch(overlaps,rows=>{
+  const pending = new Set(rows.map(row=>row.log.id))
+  for (const log of focusSessions.value) {
+    if (pending.has(log.id)) {
+      log.localOverlap=true
+      log.conflictPending=true
+    } else if (log.localOverlap) {
+      delete log.localOverlap
+      delete log.conflictPending
+    }
+  }
+},{immediate:true})
 const todoHabits = ref<TodoHabitItem[]>(initial.todoHabits)
 const activeTimer = ref<ActiveTimerState>(initial.activeTimer)
 const timerTransfer = ref<PersistedWorkspace['timerTransfer']>(initial.timerTransfer)
@@ -643,29 +657,30 @@ function correctFocusSession(sessionId: string, newStartMs: number, newEndMs: nu
   return true
 }
 
-function resolveFocusSessionConflict(
-  sessionId: string,
-  strategy: 'keep-both' | 'discard-overlap' | 'mark-deduped'
-) {
-  const idx = focusSessions.value.findIndex(s => s.id === sessionId)
-  if (idx < 0) return
-  if (strategy === 'discard-overlap') {
-    focusSessions.value.splice(idx, 1)
-    showToast('已放弃重复计时的远端重叠区间，统计已重新校准', 'success')
-    return
+function resolveFocusSessionConflict(signature:string, strategy:'keep-both'|'discard-overlap'|'mark-deduped') {
+  const conflict=overlaps.value.find(row=>row.signature===signature)
+  if (!conflict) return showToast('记录已更新，请重新核对','warning')
+  const {log,prior,exact,remaining,seconds}=conflict
+  const before=safeClone(log)
+  if (strategy==='keep-both') {
+    log.countAlongside=[...new Set([...(log.countAlongside ?? []),...prior.map(timeSignature)])]
+    log.correctionReason='确认两段工作分别计时'
+  } else {
+    if (!exact && strategy==='mark-deduped') return showToast('旧记录缺少暂停位置，无法准确扣除','warning')
+    log.beforeOverlap ??= {effectiveSeconds:log.effectiveSeconds,segments:log.segments,pausedSeconds:log.pausedSeconds}
+    log.segments=strategy==='mark-deduped' ? remaining : []
+    log.effectiveSeconds=strategy==='mark-deduped' ? seconds : 0
+    log.pausedSeconds=Math.max(0,Math.floor((log.endedAt-log.startedAt)/1000)-log.effectiveSeconds)
+    log.correctionReason=strategy==='mark-deduped' ? '仅统计未重叠的工作片段' : '保留成果，此条不计用时'
   }
-  const target = focusSessions.value[idx]
-  target.conflictPending = false
-  target.correctionReason =
-    strategy === 'mark-deduped'
-      ? '跨端重叠计时裁决：仅保留非重叠有效时段'
-      : '跨端重叠计时裁决：确认为独立执行段并保留'
-  target.correctedAt = formatDateTimeShort(Date.now())
-  if (strategy === 'mark-deduped') {
-    delete target.segments
-    target.effectiveSeconds = Math.max(60, Math.round(target.effectiveSeconds / 2))
+  log.correctedAt=formatDateTimeShort(Date.now())
+  delete log.localOverlap
+  delete log.conflictPending
+  if (!persistWorkspace()) {
+    focusSessions.value[focusSessions.value.findIndex(r=>r.id===log.id)]=before
+    return showToast('未能保存，已保留待确认记录','warning')
   }
-  showToast('已完成跨端重叠计时裁决', 'success')
+  showToast('已更新用时统计','success')
 }
 
 function resetTimer(minutes = 25, mode: TimerMode = 'countdown') {
@@ -756,7 +771,7 @@ const weekFocusMinutes = computed(() => Math.floor(weekFocusSeconds.value / 60))
 const monthFocusMinutes = computed(() => Math.floor(monthFocusSeconds.value / 60))
 
 const todayFocusSessionsCount = computed(
-  () => focusSessions.value.filter(s => s.date === todayStr.value).length
+  () => focusSessions.value.filter(s => s.date === todayStr.value && !s.conflictPending && s.effectiveSeconds>0).length
 )
 
 const allReviewTemplates = computed(() => [...knowledgeWs.customTemplates.value, ...reviewTemplates])
@@ -856,7 +871,7 @@ function pushBrowserBackState(page: NavPage) {
 function defaultParentFor(page: NavPage): NavPage {
   if (page === 'note-detail') return 'knowledge'
   if (page === 'detail' || page === 'review-editor') return 'reviews'
-  if (['analytics', 'bookmarks', 'attachments', 'trash', 'account', 'settings'].includes(page)) {
+  if (['analytics', 'bookmarks', 'attachments', 'trash', 'storage', 'account', 'settings'].includes(page)) {
     return 'mine'
   }
   return 'home'
@@ -1060,10 +1075,6 @@ function switchWorkspaceWithGuard(ws: WorkspaceId) {
 }
 
 function convertReviewToNote(entry: ReviewEntry): boolean {
-  if (knowledgeWs.noteDraftMeta.value && knowledgeWs.noteDraftMeta.value.body.trim()) {
-    showToast('检测到知识库存在未保存的新建草稿，已保护草稿，请先处理后再转换', 'warning')
-    return false
-  }
   const bodyLines: string[] = []
   if (entry.insight) bodyLines.push(`> 核心洞察：${entry.insight}`, '')
   for (const sec of entry.sections) {
@@ -1250,12 +1261,31 @@ function removeStandaloneTask(id: string, sourceReviewId?: string | null) {
 }
 
 function restoreTrashEntry(trashId: string) {
+  const original=knowledgeWs.trashItems.value.find(t=>t.id===trashId)
+  if (!original) return
+  const records={review:reviews.value,task:standaloneTasks.value,note:knowledgeWs.knowledgeNotes.value,attachment:knowledgeWs.attachments.value}
+  if (records[original.kind].some(r=>r.id===original.originalId)) {
+    showToast('原记录已存在，未重复恢复或覆盖','warning')
+    return
+  }
+  const before = safeClone({notes:knowledgeWs.knowledgeNotes.value,attachments:knowledgeWs.attachments.value})
   const item = knowledgeWs.takeTrashItemForRestore(trashId)
   if (!item) return
   if (item.kind === 'review') {
     reviews.value.unshift(safeClone(item.payload as ReviewEntry))
   } else if (item.kind === 'task') {
     standaloneTasks.value.unshift(safeClone(item.payload as ActionItem))
+  }
+  if (!persistWorkspace() || !knowledgeWs.persistKnowledgeSpace()) {
+    if (item.kind==='review') reviews.value.shift()
+    if (item.kind==='task') standaloneTasks.value.shift()
+    knowledgeWs.knowledgeNotes.value=before.notes
+    knowledgeWs.attachments.value=before.attachments
+    knowledgeWs.trashItems.value.unshift(item)
+    persistWorkspace()
+    knowledgeWs.persistKnowledgeSpace()
+    showToast('恢复未完成，请检查本机存储空间后重试','warning')
+    return
   }
   showToast(`已恢复「${item.title}」`, 'success')
 }
@@ -1599,6 +1629,7 @@ export function useZhijiStore() {
     monthFocusMinutes,
     todayFocusSessionsCount,
     pendingFocusConflictsCount,
+    overlaps,
     allReviewTemplates,
     topicCounts,
     periodCounts,

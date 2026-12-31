@@ -35,6 +35,7 @@ const groups = computed<{ name:string; rows:Link[] }[]>(() => [
   { name:'资料管理',rows:[
     {name:'网站与工具',icon:'globe',page:'bookmarks',info:store.bookmarks.value.length},
     {name:'附件管理',icon:'paperclip',page:'attachments',info:store.attachments.value.length},
+    {name:'存储空间',icon:'layers',page:'storage'},
     {name:'回收站',icon:'trash',page:'trash',info:store.trashItems.value.length}
   ]},
   { name:'数据与偏好',rows:[

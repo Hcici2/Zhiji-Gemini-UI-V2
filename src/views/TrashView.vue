@@ -4,6 +4,7 @@ import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import type { TrashEntry } from '../types'
+import { syncState, queueTrashPurge, sharedTrashIds } from '../services/sync/autoSyncEngine'
 
 const store = useZhijiStore()
 
@@ -63,8 +64,9 @@ async function executePurge() {
   const count = confirmPurgeIds.value.length
   const ids = confirmPurgeIds.value
   confirmPurgeIds.value = null
-  if (!await store.permanentlyDeleteTrashItems(ids)) {
-    store.showToast('未能清除，请检查本机存储后重试','error')
+  if (syncState.busy.value) return store.showToast('同步中，请稍后再试','info')
+  if (!await store.permanentlyDeleteTrashItems(ids,queueTrashPurge)) {
+    store.showToast('清理未完成，请检查账号同步、待确认版本及本机存储','error')
     return
   }
   selectedIds.value = selectedIds.value.filter(id => !ids.includes(id))
@@ -81,7 +83,7 @@ async function executePurge() {
       <div class="policy-note">
         <ZhIcon name="info" :size="14" />
         <span>
-          本机回收站保留至手动清理。永久删除前，请先核对附件和关联记录。
+          {{ syncState.active.value ? '已同步的记录可以在其他设备恢复。仅留本机的内容不会上传。' : '回收站保留至手动清理。' }}
         </span>
       </div>
     </header>
@@ -119,7 +121,7 @@ async function executePurge() {
     <section v-if="confirmPurgeIds" class="zh-card purge-guard" role="alertdialog">
       <div>
         <strong>确认永久删除这 {{ confirmPurgeIds.length }} 项内容？</strong>
-        <p>永久删除后将无法找回原正文或附件文件；若只是误触，点击“取消”即可完整保留。</p>
+        <p>清理后无法从回收站恢复。已同步的项目也会从其他设备的回收站移除。服务器原件需另行管理。</p>
       </div>
       <div style="display: flex; gap: 8px;">
         <button type="button" class="zh-btn-soft sm-btn" @click="confirmPurgeIds = null">取消保留</button>
@@ -148,7 +150,7 @@ async function executePurge() {
               {{ kindBadge(item.kind) }}
             </span>
             <span class="policy-tag">
-              {{ item.retentionRule === 'manual-only' ? '仅手动永久删除' : '遵循笔记保留策略' }}
+              {{ sharedTrashIds.has(item.id) ? '已同步' : '本机' }}
             </span>
           </div>
           <p class="trash-summary">{{ item.summary }}</p>

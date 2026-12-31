@@ -564,6 +564,34 @@ try {
     assert.equal(previewBackup(store,sample).duplicate,4)
     console.log('CROSS-COLLECTION BACKUP / PARTIAL WRITE ROLLBACK / RETRY PASSED')
   }
+  {
+    const {timeOverlaps}=await vite.ssrLoadModule('/src/utils/timeOverlaps.ts')
+    const sample=(id,ranges)=>({
+      id,startedAt:ranges[0][0]*1000,endedAt:ranges.at(-1)[1]*1000,
+      effectiveSeconds:ranges.reduce((s,[start,end])=>s+end-start,0),
+      segments:ranges.map(([start,end])=>({start:start*1000,end:end*1000}))
+    })
+    const first=sample('a',[[0,10],[16,20]])
+    const paused=sample('b',[[10,16]])
+    const last=sample('c',[[9,23]])
+    assert.equal(timeOverlaps([paused,first]).length,0)
+    assert.equal(timeOverlaps([last,first])[0].seconds,9)
+    assert.equal(timeOverlaps([last,paused,first])[0].seconds,3)
+    assert.equal(timeOverlaps([first,{...last,segments:undefined,effectiveSeconds:10}])[0].exact,false)
+    const full=sample('d',[[5,8]])
+    store.focusSessions.value=[full,first]
+    await Promise.resolve()
+    assert.ok(store.focusSessions.value[0].conflictPending)
+    store.resolveFocusSessionConflict(store.overlaps.value[0].signature,'keep-both')
+    assert.equal(store.overlaps.value.length,0)
+    store.focusSessions.value=[sample('d',[[5,8]]),first]
+    await Promise.resolve()
+    store.resolveFocusSessionConflict(store.overlaps.value[0].signature,'mark-deduped')
+    assert.equal(store.focusSessions.value[0].effectiveSeconds,0)
+    assert.equal(store.focusSessions.value[0].beforeOverlap.effectiveSeconds,3)
+    assert.equal(store.overlaps.value.length,0)
+    console.log('OVERLAP / PAUSE GAPS / KEEP BOTH / FULL DEDUCTION PASSED')
+  }
 } finally {
   await vite.close()
 }

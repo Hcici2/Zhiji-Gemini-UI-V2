@@ -148,7 +148,7 @@ function savedItem(item: TodoHabitItem) {
       <div v-show="!detail" v-if="page === 'stats'">
         <div class="todo-segment stats-switch">
           <button :aria-pressed="!timeStats" @click="timeStats = false">打卡统计</button>
-          <button :aria-pressed="timeStats" @click="timeStats = true">时间统计</button>
+          <button :aria-pressed="timeStats" @click="timeStats = true">时间统计{{ store.overlaps.value.length ? ' · 待核对' : '' }}</button>
         </div>
         <PlanStats v-if="timeStats" @select="detail = $event"/>
         <TodoStats v-else/>

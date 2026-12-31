@@ -14,16 +14,33 @@ import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import { countRealCharacters } from '../utils/date'
+import { fingerprint } from '../services/sync/records'
 
 const store = useZhijiStore()
 
-const creating = computed(() => store.selectedNoteId.value === '')
-const note = computed<KnowledgeNote|null>(() => creating.value ? {
-  id:'', title:'', body:'', excerpt:'', category:'收集箱', tags:[], archiveDate:store.todayStr.value,
-  createdAt:'',updatedAt:'',wordCount:0,readMinutes:0,pinned:false,linkedNoteIds:[],attachmentIds:[],versions:[]
-} : store.selectedNote.value)
+const creating = computed(() => !store.selectedNoteId.value)
+const currentDraft = computed(()=>store.readNoteDraft(store.selectedNoteId.value || null))
+const missingOriginal = computed(()=>!creating.value && !store.selectedNote.value)
+const note = computed<KnowledgeNote|null>(() => {
+  if (store.selectedNote.value) return store.selectedNote.value
+  const draft = currentDraft.value
+  if (!creating.value && !draft) return null
+  return {
+    id:store.selectedNoteId.value, title:'', body:'', excerpt:'', category:'收集箱', tags:[],
+    archiveDate:store.todayStr.value,createdAt:'',updatedAt:'',wordCount:0,readMinutes:0,pinned:false,
+    linkedNoteIds:draft?.linkedNoteIds ?? [],attachmentIds:draft?.attachmentIds ?? [],versions:[]
+  }
+})
+// 只比较编辑表单包含的字段。阅读、置顶或添加标记不会使草稿过期。
+const currentDigest = computed(()=>{
+  const n=store.selectedNote.value
+  return n ? fingerprint({id:n.id,title:n.title,body:n.body,tags:n.tags,category:n.category,
+    archiveDate:n.archiveDate,sourceUrl:n.sourceUrl ?? ''}) : ''
+})
+const baseDigest = ref('')
 const draftSaved = ref(true)
 const editing = ref(false)
+const changed = computed(()=>editing.value && !creating.value && (missingOriginal.value || baseDigest.value!==currentDigest.value))
 const focusWriting = ref(false)
 const showVersions = ref(false)
 const showReadFind = ref(false)
@@ -86,6 +103,7 @@ const newTaskDueDate = ref(store.todayStr.value)
 
 function syncFromNote() {
   if (!note.value) return
+  baseDigest.value = currentDigest.value
   editTitle.value = note.value.title
   editBody.value = note.value.body
   editCategory.value = note.value.category
@@ -96,12 +114,12 @@ function syncFromNote() {
 }
 
 watch(
-  () => note.value?.id,
+  [store.selectedNoteId,store.currentWorkspace],
   () => {
     syncFromNote()
-    const pending = creating.value ? store.readNewDraft() : store.noteDraftMeta.value
-    const draft = pending && pending.editingId === (note.value?.id || null) ? pending : null
+    const draft = currentDraft.value
     if (draft) {
+      baseDigest.value=draft.baseDigest ?? ''
       editTitle.value=draft.title
       editBody.value=draft.body
       editCategory.value=draft.category
@@ -123,15 +141,19 @@ watch(
   { immediate: true }
 )
 
+watch(currentDigest,()=>{
+  // 输入法仍在组词时可能尚未触发 input，编辑中不替换表单内容。
+  if (!editing.value) syncFromNote()
+})
 watch([editTitle, editBody, editCategory, editTagsInput, editArchiveDate, editSourceUrl], () => {
   if (!editing.value || !note.value) return
   const n=note.value
-  isDirty.value=editTitle.value!==n.title || editBody.value!==n.body ||
+  isDirty.value=missingOriginal.value || editTitle.value!==n.title || editBody.value!==n.body ||
     editCategory.value!==n.category || editArchiveDate.value!==n.archiveDate ||
     editTagsInput.value!==n.tags.join('，') || editSourceUrl.value!==(n.sourceUrl ?? '')
   if (!isDirty.value) { store.clearNoteDraft(n.id || null); return }
   draftSaved.value=store.saveNoteDraft({
-    editingId: n.id || null,
+    editingId: n.id || null, baseDigest:baseDigest.value,
     title: editTitle.value,
     body: editBody.value,
     category: editCategory.value,
@@ -289,6 +311,7 @@ const linkedPlans = computed(() => store.todoHabits.value.filter(t =>
 
 function saveChanges() {
   if (!note.value) return
+  const asCopy=changed.value
   const originalId=note.value.id
   if (!editTitle.value.trim() && !editBody.value.trim() && !editSourceUrl.value.trim() && !note.value.attachmentIds.length && !note.value.marks?.length) {
     store.showToast('先写点内容或填个标题再保存','info')
@@ -304,22 +327,23 @@ function saveChanges() {
     return
   }
   const saved = store.commitNote({
-    id: note.value.id,
-    title: editTitle.value,
+    id: asCopy ? null : originalId,
+    title: asCopy ? (editTitle.value.trim() || '未命名笔记') + '（副本）' : editTitle.value,
     body: editBody.value,
     category: editCategory.value,
     tags,
     archiveDate: editArchiveDate.value,
     sourceUrl: editSourceUrl.value.trim(),
-    linkedNoteIds: note.value.linkedNoteIds,
-    attachmentIds: note.value.attachmentIds
+    linkedNoteIds: asCopy ? note.value.linkedNoteIds.filter(id=>store.knowledgeNotes.value.some(n=>n.id===id)) : note.value.linkedNoteIds,
+    attachmentIds: asCopy ? note.value.attachmentIds.filter(id=>store.attachments.value.some(a=>a.id===id)) : note.value.attachmentIds
   })
   if (!saved) { store.showToast('未保存，请检查存储空间或笔记冲突','warning');return }
   store.clearNoteDraft(originalId || null)
-  if (!originalId) store.markLastReadNote(saved.id)
+  if (!originalId || asCopy) store.markLastReadNote(saved.id)
   isDirty.value = false
   editing.value = false
   focusWriting.value = false
+  if (asCopy) {store.showToast('已另存副本，原记录保持不变','success');return}
   if (!originalId) {store.showToast('笔记已保存','success');return}
   if (prevCat !== editCategory.value) {
     store.showToast(`已保存并移至分类「${editCategory.value}」（旧版本已自动归档）`, 'success')
@@ -338,8 +362,9 @@ async function cancelEdit() {
     })
     if (!ok) return
   }
-  store.clearNoteDraft(note.value?.id || null)
-  if (creating.value) {store.goBackNoteHistory();return}
+  const leave=creating.value || missingOriginal.value
+  store.clearNoteDraft(store.selectedNoteId.value || null)
+  if (leave) {store.goBackNoteHistory();return}
   syncFromNote()
   editing.value = false
   focusWriting.value = false
@@ -533,12 +558,24 @@ function downloadNoteMd() {
             <span>{{ focusWriting ? '退出专注' : '专注模式' }}</span>
           </button>
           <button type="button" class="zh-btn-soft" @click="cancelEdit">取消</button>
-          <button type="button" class="zh-btn-primary" @click="saveChanges">保存更改</button>
+          <button type="button" class="zh-btn-primary" @click="saveChanges">{{ changed ? '另存副本' : '保存更改' }}</button>
         </template>
       </div>
     </header>
 
-    <!-- 跨设备冲突裁决面板（支持并发编辑与删除对修改两类冲突） -->
+    <section v-if="changed" class="draft-change zh-card" role="status">
+      <strong>{{ missingOriginal ? '原笔记已移除，草稿仍在本机' : '原笔记已更新，草稿仍在本机' }}</strong>
+      <p>继续编辑后可另存副本。取消编辑会放弃这份草稿。</p>
+      <details v-if="!missingOriginal">
+        <summary>查看新版原文</summary>
+        <div class="draft-original">
+          <b>{{ note.title || '未命名笔记' }}</b>
+          <p>{{ note.archiveDate }} · {{ note.category }} {{ note.tags.join('、') }}</p>
+          <p v-if="note.sourceUrl">{{ note.sourceUrl }}</p>
+          <div>{{ note.body }}</div>
+        </div>
+      </details>
+    </section>
     <section v-if="note.conflict" class="zh-card conflict-card" role="alert">
       <div class="conflict-head">
         <div>
@@ -792,7 +829,7 @@ function downloadNoteMd() {
         <button type="button" class="zh-btn-soft" @click="cancelEdit">取消</button>
         <button type="button" class="zh-btn-primary thumb-primary" @click="saveChanges">
           <ZhIcon name="check" :size="15" />
-          <span>保存笔记</span>
+          <span>{{ changed ? '另存副本' : '保存笔记' }}</span>
         </button>
       </template>
     </div>
@@ -883,6 +920,10 @@ function downloadNoteMd() {
 .char-count { font-size: 12px; color: var(--zh-muted); }
 
 .conflict-card { padding: 16px; border-color: rgba(217, 119, 6, 0.45); background: rgba(245, 158, 11, 0.08); display: flex; flex-direction: column; gap: 12px; }
+.draft-change { padding:14px 18px; font-size:14px; line-height:1.7; overflow-wrap:anywhere; }
+.draft-change p { margin:2px 0; color:var(--zh-muted); }
+.draft-change summary { cursor:pointer; padding:6px 0; color:var(--zh-accent-deep); }
+.draft-original { max-height:28dvh; overflow:auto; background:var(--zh-field); padding:12px; border-radius:12px; white-space:pre-wrap; }
 .conflict-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .conflict-head p { margin-top: 4px; font-size: 12.5px; color: var(--zh-ink-secondary); }
 .conflict-btns { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -20,7 +20,7 @@ import type {
 import { createKnowledgeSeedData } from '../services/mock/knowledgeSeedService'
 import { fileKey, removeFiles, storeFile, makeCover, classify, type ReadingPosition } from '../services/localFiles'
 import { linkPlan, linkRecord, recordOf } from '../utils/project'
-import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
+import { activeStorageAdapter, readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
 import { countRealCharacters, estimateReadMinutes, formatDateTimeShort, getLocalTodayStr } from '../utils/date'
 
 const WORKSPACE_META_KEY = 'zhiji-active-workspace-v2'
@@ -119,9 +119,8 @@ function markLastReadNote(id: string | null) {
 const lastReadNote = computed(() =>
   lastReadNoteId.value ? knowledgeNotes.value.find(n => n.id === lastReadNoteId.value) ?? null : null
 )
-const noteDraftMeta = ref<NoteEditorDraft | null>(
-  readStorageJson<NoteEditorDraft>(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`).data
-)
+const noteDrafts = ref<NoteEditorDraft[]>(readDrafts(currentWorkspace.value))
+const noteDraftMeta = computed(() => noteDrafts.value.find(d=>d.editingId!==null) ?? null)
 const lastStorageError = ref<string | null>(null)
 const simulatedReadError = ref<string | null>(null)
 
@@ -233,7 +232,7 @@ const currentWorkspaceInfo = computed(
 )
 
 const selectedNote = computed(
-  () => knowledgeNotes.value.find(n => n.id === selectedNoteId.value) ?? knowledgeNotes.value[0] ?? null
+  () => knowledgeNotes.value.find(n => n.id === selectedNoteId.value) ?? null
 )
 
 const inboxNotesCount = computed(() => knowledgeNotes.value.filter(n => n.category === '收集箱').length)
@@ -261,7 +260,7 @@ function switchWorkspace(ws: WorkspaceId, todayStr: string) {
   lastReadNoteId.value =
     readStorageJson<{ id: string | null }>(`zhiji-last-read-v2:${ws}`).data?.id ?? null
   noteNavTrail.value = []
-  noteDraftMeta.value = readStorageJson<NoteEditorDraft>(`${NOTE_DRAFT_PREFIX}${ws}`).data
+  noteDrafts.value = readDrafts(ws)
 }
 
 function getNoteDisplayTitle(note: Pick<KnowledgeNote, 'title' | 'body' | 'excerpt'>): string {
@@ -271,21 +270,42 @@ function getNoteDisplayTitle(note: Pick<KnowledgeNote, 'title' | 'body' | 'excer
   return raw ? `无标题 · ${raw.slice(0, 26)}${raw.length > 26 ? '…' : ''}` : '无标题速记'
 }
 
-// 新建草稿单独保存，避免编辑已有资料时覆盖还未命名的笔记。
-function newDraftKey() { return NOTE_DRAFT_PREFIX + currentWorkspace.value + ':new' }
-function readNewDraft() { return readStorageJson<NoteEditorDraft>(newDraftKey()).data }
-function saveNoteDraft(draft: NoteEditorDraft): boolean {
-  if (draft.editingId === null) return writeStorageJson(newDraftKey(),draft).ok
-  noteDraftMeta.value = safeClone(draft)
-  const res = writeStorageJson(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`, draft)
-  return res.ok
+// 每篇独立落盘，旧版的单篇草稿在下一次成功写入后迁移。草稿不加入同步或备份。
+function draftKey(ws: WorkspaceId, id: string|null) {
+  return NOTE_DRAFT_PREFIX + ws + (id === null ? ':new' : ':note:' + id)
 }
-
-function clearNoteDraft(id?: string | null) {
-  if (id === null || id === undefined) removeStorageKey(newDraftKey())
-  if (id === null || (id && noteDraftMeta.value?.editingId !== id)) return
-  noteDraftMeta.value = null
-  removeStorageKey(`${NOTE_DRAFT_PREFIX}${currentWorkspace.value}`)
+function readDrafts(ws: WorkspaceId) {
+  const prefix = NOTE_DRAFT_PREFIX + ws
+  const keys = [prefix,draftKey(ws,null),...activeStorageAdapter.keys(prefix+':note:')]
+  const entries = new Map<string|null,NoteEditorDraft>()
+  for (const key of keys) {
+    const row = readStorageJson<NoteEditorDraft>(key).data
+    if (row && (typeof row.editingId==='string' || row.editingId===null) &&
+        typeof row.body==='string' && typeof row.title==='string') entries.set(row.editingId,row)
+  }
+  return [...entries.values()].sort((a,b)=>b.savedAt-a.savedAt)
+}
+function readNoteDraft(id:string|null) {
+  return noteDrafts.value.find(d=>d.editingId===id) ?? null
+}
+function readNewDraft() { return readNoteDraft(null) }
+function removeLegacyDraft(id?:string|null) {
+  const oldKey = NOTE_DRAFT_PREFIX + currentWorkspace.value
+  if (id===undefined || readStorageJson<NoteEditorDraft>(oldKey).data?.editingId===id) removeStorageKey(oldKey)
+}
+function saveNoteDraft(draft: NoteEditorDraft): boolean {
+  const id=draft.editingId
+  const saved=writeStorageJson(draftKey(currentWorkspace.value,id),draft).ok
+  noteDrafts.value=[safeClone(draft),...noteDrafts.value.filter(d=>d.editingId!==id)]
+  if (saved) removeLegacyDraft(id)
+  return saved
+}
+function clearNoteDraft(id?:string|null) {
+  for (const d of noteDrafts.value) {
+    if (id===undefined || d.editingId===id) removeStorageKey(draftKey(currentWorkspace.value,d.editingId))
+  }
+  removeLegacyDraft(id)
+  noteDrafts.value=noteDrafts.value.filter(d=>id!==undefined && d.editingId!==id)
 }
 
 type NoteInput = {
@@ -928,12 +948,17 @@ function localKeys(items: TrashEntry[], active: AttachmentFile[] = []) {
     .filter(a=>a?.localCopy).map(a=>fileKey(currentWorkspace.value,a.id))
 }
 
-async function permanentlyDeleteTrashItems(ids: string[]) {
+async function permanentlyDeleteTrashItems(ids: string[], queuePurge?: (ids:string[])=>boolean) {
   const set = new Set(ids)
   const before = trashItems.value
-  const keys = localKeys(before.filter(item=>set.has(item.id)))
+  const keys = localKeys(before.filter(item=>set.has(item.id) && !attachments.value.some(a=>a.id===item.originalId)))
   trashItems.value = trashItems.value.filter(item => !set.has(item.id))
   if (!persistKnowledgeSpace()) { trashItems.value = before; return false }
+  if (queuePurge && !queuePurge(ids)) {
+    trashItems.value=before
+    persistKnowledgeSpace()
+    return false
+  }
   try { await removeFiles(keys); return true }
   catch {
     if (keys[0]?.startsWith(currentWorkspace.value + ':')) {
@@ -1039,7 +1064,7 @@ export function useKnowledgeWorkspace() {
     lastReadNote,
     markLastReadNote,
     noteNavTrail,
-    noteDraftMeta,
+    noteDraftMeta, noteDrafts, readNoteDraft,
     lastStorageError,
     simulatedReadError,
     triggerSimulatedReadError,

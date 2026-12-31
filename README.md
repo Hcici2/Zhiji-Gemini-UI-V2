@@ -79,6 +79,8 @@ adb -s emulator-5554 reverse tcp:8787 tcp:8787
 
 网页和模拟器均在「我的 → 账号与同步」使用 `http://127.0.0.1:8787`。真实手机不使用此地址，需单独配置可访问服务。测试时在能加载 Playwright 和 Chrome 的环境运行 `node scripts/verify-ui.cjs`、`node scripts/verify-sync.cjs` 和 `node scripts/verify-sync.cjs --continuity`。最后一项验证计时转交、分片上传下载和阅读位置。后两项需依次运行，使用独立浏览器、内存数据库和 18887 测试端口。
 
+按需另跑 `node scripts/verify-sync.cjs --recovery` 测试草稿、回收站和重叠用时，以及 `node scripts/verify-sync.cjs --storage` 测试清理中断下载和重新下载。两者也用同一个测试端口，需逐个运行。见[恢复操作](docs/PRODUCT_MANUAL.md#草稿误删与重叠用时)。
+
 ## 后续工作
 
 见[按优先级核对的产品清单](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。旧版部署文档、原型和构建脚本不能作为客户端已上架或生产环境已验证的证明。

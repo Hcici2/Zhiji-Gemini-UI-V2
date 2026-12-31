@@ -22,7 +22,8 @@ const activeSlice = ref<Slice>('all')
 const filter = computed(() => activeSlice.value in extra ? extra[activeSlice.value as keyof typeof extra] : '')
 const modal = ref<HTMLDialogElement>()
 const importer = ref<InstanceType<typeof MaterialImport>>()
-const panel = ref<'add'|'more'|'project'>('add')
+const panel = ref<'add'|'more'|'project'|'drafts'>('add')
+const panelTitle = computed(()=>({add:'新增',more:'更多',project:'新建项目',drafts:'本机草稿'})[panel.value])
 const projectName = ref('')
 const projectError = ref(false)
 const nameInput = ref<HTMLInputElement>()
@@ -294,10 +295,10 @@ async function batchMoveToTrash() {
       </article>
     </div>
 
-    <dialog ref="modal" class="library-dialog" :aria-label="panel==='add'?'新增':panel==='more'?'更多':'新建项目'" @click.self="modal?.close()">
+    <dialog ref="modal" class="library-dialog" :aria-label="panelTitle" @click.self="modal?.close()">
       <div class="sheet">
         <header>
-          <h2>{{ panel==='add'?'新增':panel==='more'?'更多':'新建项目' }}</h2>
+          <h2>{{ panelTitle }}</h2>
           <button class="zh-icon-btn" aria-label="关闭" @click="modal?.close()"><ZhIcon name="close"/></button>
         </header>
         <form v-if="panel==='project'" class="project-create" @submit.prevent="createProject">
@@ -305,6 +306,14 @@ async function batchMoveToTrash() {
           <p v-if="projectError" role="alert">无法保存，请检查本机可用空间。</p>
           <button class="zh-btn-primary" :disabled="!projectName.trim()">创建项目</button>
         </form>
+        <template v-else-if="panel==='drafts'">
+          <button v-for="draft in store.noteDrafts.value" :key="draft.editingId ?? 'new'" class="draft-row"
+            @click="modal?.close();store.openNoteDetail(draft.editingId,false)">
+            <ZhIcon name="pen"/>
+            <span>{{ draft.title.trim() || draft.body.trim().slice(0,50) || '未命名笔记' }}</span>
+            <small v-if="draft.editingId && !store.knowledgeNotes.value.some(n=>n.id===draft.editingId)">原文已移除</small>
+          </button>
+        </template>
         <template v-else-if="panel==='add'">
           <button @click="newNote"><ZhIcon name="pen"/>新建笔记</button>
           <button @click="modal?.close();importer?.show()"><ZhIcon name="link"/>存链接</button>
@@ -318,6 +327,7 @@ async function batchMoveToTrash() {
           <div v-if="!mobile" class="options" aria-label="布局">
             <button v-for="(label,key) in layouts" :key="key" :aria-pressed="viewMode===key" @click="viewMode=key;modal?.close()">{{ label }}</button>
           </div>
+          <button v-if="store.noteDrafts.value.length" @click="panel='drafts'"><ZhIcon name="pen"/>本机草稿 · {{ store.noteDrafts.value.length }}</button>
           <button @click="choose('inbox')"><ZhIcon name="inbox"/>收集箱</button>
           <button @click="choose('pinned')"><ZhIcon name="pin"/>已置顶</button>
           <button v-if="hasBlankNotes" @click="choose('blank')"><ZhIcon name="file-text"/>空白笔记</button>
@@ -330,6 +340,8 @@ async function batchMoveToTrash() {
 </template>
 
 <style scoped>
+.draft-row span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; }
+.draft-row small { color:var(--zh-muted); }
 .library { margin:auto;max-width:1120px;padding-bottom:40px; }
 .library-head,.actions,.context,.lookup,.aside,.sheet header,.sheet>button { display:flex;align-items:center;gap:12px }
 .library-head { position:sticky;top:var(--zh-topbar-height);z-index:5;background:var(--zh-bg);margin-bottom:0;padding-bottom:20px }
