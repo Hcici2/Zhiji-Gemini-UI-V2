@@ -25,7 +25,7 @@ const pageMetaMap: Record<NavPage, { group: string; title: string }> = {
   analytics: { group: '个人成长', title: '成长数据' },
   trash: { group: '系统', title: '回收站' },
   settings: { group: '系统', title: '设置中心' },
-  account: { group: '账号与同步', title: '个人账号' },
+  account: { group: '我的', title: '账号与同步' },
   mine: { group: '知己空间', title: '我的' }
 }
 

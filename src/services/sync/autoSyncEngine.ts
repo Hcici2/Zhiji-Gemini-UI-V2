@@ -1,236 +1,346 @@
-import { watch, type WatchStopHandle } from 'vue'
-import { readStorageJson, safeClone, syncQueue, writeStorageJson } from '../storageService'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../storageService'
 import {
-  connectCloudSyncWs,
-  getSavedCloudSession,
-  pullCloudSyncChanges,
-  pushCloudSyncOps
+  connectCloudSyncWs, getSavedCloudSession, pullCloudSyncChanges, pushCloudSyncOps, type CloudAuthSession
 } from '../api/zhijiApiClient'
-import type { SyncEntityType } from '../storage/types'
+import type { SyncOperation, SyncPullChange } from '../storage/types'
 import { formatDateTimeShort } from '../../utils/date'
-import type { useZhijiStore } from '../../store/useZhijiStore'
+import {
+  collections, fingerprint, isExample, keyOf, kinds, labels, portable, replaceRecord, validRow,
+  type Kind, type Row, type Store
+} from './records'
 
-type ZhijiStore = ReturnType<typeof useZhijiStore>
-
-const VERSIONS_KEY_PREFIX = 'zhiji-sync-versions-v1:'
-
-type VersionMap = Record<string, number>
-
-function versionKey(entityType: SyncEntityType, entityId: string) {
-  return `${entityType}:${entityId}`
+// 本机仍是写入源。只保存已确认版本的摘要和待裁决的对端副本，重启后可重建差异。
+// 旧队列与游标没有账号标识，不能交给可能不同的账号，首次连接按实体重新核对。
+const INDEX = 'zhiji-personal-sync-v2'
+const SPACE = 'local'
+type Entry = { version:number; digest:string; conflict?:Row|null; removed?:boolean }
+type Index = { owner:string; enabled:boolean; seq:number; time:string; entries:Record<string,Entry> }
+const ownerOf = (s:CloudAuthSession) => JSON.stringify([s.serverUrl,s.user.id])
+const fresh = (owner:string):Index => ({ owner, enabled:true, seq:0, time:'', entries:{} })
+const readIndex = () => readStorageJson<Index>(INDEX).data
+const cloud = shallowRef<CloudAuthSession|null>(null)
+const index = shallowRef<Index|null>(null)
+const active = ref(false)
+const busy = ref(false)
+const connected = ref(false)
+const failure = ref('')
+const summary = ref('')
+const changes = ref(0)
+const blocked = computed(()=>!!(cloud.value && index.value && index.value.owner !== ownerOf(cloud.value)))
+const conflicts = computed(()=>Object.entries(index.value?.entries ?? {}).flatMap(([key,e])=>
+  e.conflict !== undefined ? [{ key, label:labels[split(key)[0]], remote:e.conflict }] : []))
+function split(key:string):[Kind,string] {
+  const i = key.indexOf(':')
+  return [key.slice(0,i) as Kind,key.slice(i+1)]
 }
 
-function loadVersions(spaceId: string): VersionMap {
-  return readStorageJson<VersionMap>(`${VERSIONS_KEY_PREFIX}${spaceId}`).data ?? {}
-}
+export const syncState = { cloud, index, active, busy, connected, failure, summary, changes, blocked, conflicts }
+export let syncNow = async () => {}
+export let setSyncEnabled = (_enabled:boolean) => {}
+export let resolveSyncConflict = (_key:string,_useRemote:boolean) => {}
+export let resetSyncForLocalClear = () => false
 
-function saveVersions(spaceId: string, map: VersionMap): void {
-  writeStorageJson(`${VERSIONS_KEY_PREFIX}${spaceId}`, map)
-}
-
-function snapshotCollection<T extends { id: string }>(items: T[]): Map<string, string> {
-  const map = new Map<string, string>()
-  for (const item of items) {
-    map.set(item.id, JSON.stringify(safeClone(item)))
+function readLocal(store:Store) {
+  const rows = collections(store)
+  const records = new Map<string,Row>()
+  for (const kind of kinds) for (const row of rows[kind]) {
+    if (isExample(kind,row.id)) continue
+    if (kind === 'todo_habit' && row.sourceNote && (row.sourceNote as Row).workspace !== SPACE) continue
+    records.set(keyOf(kind,row.id),portable(kind,row))
   }
-  return map
+  return records
 }
 
-/**
- * 全实体无感自动同步引擎（Offline-First）
- * - 监听 5 类核心资产：knowledgeNotes / reviews / standaloneTasks / focusSessions / bookmarks
- * - 本地任意页面发生增删改 → 自动入队 `syncQueue`（同实体自动合并）→ 2 秒防抖无感 Push + Pull
- * - 收到 WebSocket 唤醒或网络恢复（online 事件）→ 自动增量 Pull 并无感合并到本地 Store
- */
-export function startAutoSyncEngine(store: ZhijiStore): () => void {
-  let isApplyingRemote = false
-  let syncing = false
-  let debounceTimer: number | null = null
-  let disconnectWs: (() => void) | null = null
-  const stopHandles: WatchStopHandle[] = []
-
-  const snapshots: Record<SyncEntityType, Map<string, string>> = {
-    note: snapshotCollection(store.knowledgeNotes.value),
-    review: snapshotCollection(store.reviews.value),
-    task: snapshotCollection(store.standaloneTasks.value),
-    focus_session: snapshotCollection(store.focusSessions.value),
-    bookmark: snapshotCollection(store.bookmarks.value),
-    attachment: new Map(),
-    template: new Map(),
-    saved_filter: new Map()
+function pending(store:Store, state:Index, session:CloudAuthSession) {
+  const local = readLocal(store)
+  const ops:SyncOperation[] = []
+  for (const key of new Set([...local.keys(), ...Object.keys(state.entries)])) {
+    const base = state.entries[key]
+    if (base?.conflict !== undefined) continue
+    const payload = local.get(key) ?? null
+    if (!payload && !base?.removed) continue
+    if (fingerprint(payload) === (base?.digest ?? '')) continue
+    const [entityType,entityId] = split(key)
+    ops.push({ entityType,entityId,deviceId:session.deviceId,spaceId:SPACE,
+      opId:crypto.randomUUID(),createdAt:new Date().toISOString(),
+      op:payload ? 'upsert' : 'soft_delete',baseVersion:base?.version ?? 0,payload })
   }
+  return ops
+}
 
-  function scheduleAutoSync() {
-    if (debounceTimer !== null) window.clearTimeout(debounceTimer)
-    debounceTimer = window.setTimeout(() => {
-      debounceTimer = null
-      void runSyncCycle()
-    }, 2000)
+function merge(store:Store,state:Index,incoming:SyncPullChange[]) {
+  const rows = collections(store)
+  const local = readLocal(store)
+  // 按最终版本合并，避免新设备将历史版本短暂显示为最新内容。
+  const latest = new Map<string,SyncPullChange>()
+  for (const ch of incoming) {
+    if (!kinds.includes(ch.entityType as Kind) || isExample(ch.entityType as Kind,ch.entityId)) continue
+    latest.set(keyOf(ch.entityType as Kind,ch.entityId),ch)
   }
+  let updated = 0
+  for (const [key,ch] of latest) {
+    const [kind,id] = split(key)
+    const base = state.entries[key]
+    if (base && ch.version <= base.version) continue
+    if (ch.op === 'upsert' && !validRow(kind,id,ch.payload)) throw new Error('收到格式不完整的' + labels[kind] + '，同步进度已保留')
+    const remote = ch.op === 'upsert' ? portable(kind,ch.payload as Row) : null
+    const here = local.get(key) ?? null
+    const current = fingerprint(here)
+    const digest = fingerprint(remote)
+    const entry:Entry = { version:ch.version, digest }
+    if (current !== digest) {
+      if (base?.conflict !== undefined || current !== (base?.digest ?? '')) {
+        // 本机改动或删除尚未确认时，不能用远端内容直接覆盖。
+        entry.conflict = remote
+      } else {
+        replaceRecord(rows[kind],kind,id,remote)
+        updated++
+      }
+    }
+    state.entries[key] = entry
+  }
+  return updated
+}
 
-  function diffAndEnqueue<T extends { id: string }>(entityType: SyncEntityType, nextItems: T[]) {
-    if (isApplyingRemote) return
+export function startAutoSyncEngine(store: Store) {
+  let generation = 0
+  let timer = 0
+  let rerun = false
+  let retry = 0
+  let disconnect: (()=>void)|undefined
+  let context = ''
+  let previousIds = new Set<string>()
+  // 请求发出后仍可编辑。在途新增随后又被删除时，应把删除带入下一次同步。
+  const removedDuringSync = new Set<string>()
+  const ids = () => new Set(kinds.flatMap(k=>collections(store)[k].map(row=>keyOf(k,row.id))))
+  function save(data:Index) {
+    const saved = writeStorageJson(INDEX,data)
+    if (!saved.ok) throw new Error('无法保存同步进度，请检查本机剩余空间')
+    index.value = data
+  }
+  function persist() {
+    if (!store.persistWorkspace() || !store.persistKnowledgeSpace()) throw new Error('本机写入失败，已暂停本轮同步')
+  }
+  function schedule(delay=900) {
+    if (!active.value) return
+    window.clearTimeout(timer)
+    timer = window.setTimeout(()=>void syncNow(),delay)
+  }
+  function refresh() {
     const session = getSavedCloudSession()
-    if (!session) return
-
-    const spaceId = store.currentWorkspace.value
-    const prevMap = snapshots[entityType]
-    const nextMap = snapshotCollection(nextItems)
-    const versions = loadVersions(spaceId)
-    let changed = false
-
-    for (const item of nextItems) {
-      const nextSerialized = nextMap.get(item.id)!
-      const prevSerialized = prevMap.get(item.id)
-      if (prevSerialized !== nextSerialized) {
-        const baseVersion = versions[versionKey(entityType, item.id)] ?? 0
-        syncQueue.enqueue({
-          spaceId,
-          deviceId: session.deviceId,
-          entityType,
-          entityId: item.id,
-          op: 'upsert',
-          baseVersion,
-          payload: JSON.parse(nextSerialized) as Record<string, unknown>
-        })
-        changed = true
-      }
-    }
-
-    for (const oldId of prevMap.keys()) {
-      if (!nextMap.has(oldId)) {
-        const baseVersion = versions[versionKey(entityType, oldId)] ?? 1
-        syncQueue.enqueue({
-          spaceId,
-          deviceId: session.deviceId,
-          entityType,
-          entityId: oldId,
-          op: 'soft_delete',
-          baseVersion,
-          payload: null
-        })
-        changed = true
-      }
-    }
-
-    snapshots[entityType] = nextMap
-    if (changed) {
-      store.accountSync.value.pendingChangesCount = syncQueue.listPending(spaceId).length
-      scheduleAutoSync()
-    }
-  }
-
-  function applyRemoteEntity(
-    entityType: SyncEntityType,
-    entityId: string,
-    op: 'upsert' | 'soft_delete' | 'purge',
-    payload: Record<string, unknown> | null
-  ) {
-    const applyToArray = <T extends { id: string }>(arr: T[]) => {
-      const idx = arr.findIndex(item => item.id === entityId)
-      if (op === 'upsert' && payload) {
-        if (idx >= 0) arr[idx] = payload as unknown as T
-        else arr.unshift(payload as unknown as T)
-      } else if (op === 'soft_delete' || op === 'purge') {
-        if (idx >= 0) arr.splice(idx, 1)
-      }
-    }
-
-    if (entityType === 'note') applyToArray(store.knowledgeNotes.value)
-    else if (entityType === 'review') applyToArray(store.reviews.value)
-    else if (entityType === 'task') applyToArray(store.standaloneTasks.value)
-    else if (entityType === 'focus_session') applyToArray(store.focusSessions.value)
-    else if (entityType === 'bookmark') applyToArray(store.bookmarks.value)
-  }
-
-  async function runSyncCycle() {
-    const session = getSavedCloudSession()
-    if (!session || syncing || (typeof navigator !== 'undefined' && !navigator.onLine)) return
-
-    syncing = true
-    const spaceId = store.currentWorkspace.value
+    const saved = readIndex()
+    cloud.value = session
+    const next = JSON.stringify([session?.deviceId,session && ownerOf(session),store.currentWorkspace.value,saved?.enabled,saved?.owner])
+    if (context === next) return
+    context = next
+    ++generation
+    removedDuringSync.clear()
+    window.clearTimeout(timer)
+    disconnect?.()
+    connected.value = false
+    active.value = false
+    summary.value = failure.value = ''
+    retry = changes.value = 0
+    index.value = saved
+    if (!session || !saved?.enabled || blocked.value || store.currentWorkspace.value !== SPACE) return
+    active.value = true
+    previousIds = ids()
+    const token = generation
+    schedule(0)
     try {
-      const versions = loadVersions(spaceId)
-      const pending = syncQueue.listPending(spaceId)
-      if (pending.length > 0) {
-        const pushRes = await pushCloudSyncOps(spaceId, pending)
-        for (const acc of pushRes.accepted) {
-          versions[versionKey(acc.entityType, acc.entityId)] = acc.newVersion
-        }
-        syncQueue.acknowledge(
-          spaceId,
-          pushRes.accepted.map(a => a.opId)
-        )
-        if (pushRes.conflicts.length > 0) {
-          store.showToast(`同步检测到 ${pushRes.conflicts.length} 条多端并发冲突，请前往知识库裁决`, 'warning')
-        }
-      }
-
-      const cursor = syncQueue.getCursor(spaceId, session.deviceId)
-      const pullRes = await pullCloudSyncChanges(spaceId, cursor.lastSyncSeq, 200)
-      if (pullRes.changes.length > 0) {
-        isApplyingRemote = true
-        try {
-          for (const ch of pullRes.changes) {
-            versions[versionKey(ch.entityType, ch.entityId)] = ch.version
-            if (ch.sourceDeviceId === session.deviceId) continue
-            applyRemoteEntity(ch.entityType, ch.entityId, ch.op, ch.payload)
-          }
-          // 刷新快照避免远端合并被再次识别为本地变更
-          snapshots.note = snapshotCollection(store.knowledgeNotes.value)
-          snapshots.review = snapshotCollection(store.reviews.value)
-          snapshots.task = snapshotCollection(store.standaloneTasks.value)
-          snapshots.focus_session = snapshotCollection(store.focusSessions.value)
-          snapshots.bookmark = snapshotCollection(store.bookmarks.value)
-        } finally {
-          isApplyingRemote = false
-        }
-      }
-
-      saveVersions(spaceId, versions)
-      const nowLabel = formatDateTimeShort(Date.now())
-      syncQueue.setCursor({
-        deviceId: session.deviceId,
-        spaceId,
-        lastSyncSeq: Math.max(cursor.lastSyncSeq, pullRes.nextSeq),
-        lastSyncedAt: nowLabel
+      disconnect = connectCloudSyncWs(session,{
+        onStatusChange:status=>{
+          if (token !== generation) return
+          connected.value = status === 'connected'
+          if (connected.value) schedule(150)
+        },
+        onSyncWake:msg=>{ if (token === generation && msg.spaceId === SPACE) schedule(120) },
+        onDeviceRevoked:()=>store.showToast('设备授权已撤销，已停止同步','warning')
       })
-      store.accountSync.value.lastSuccessAt = nowLabel
-      store.accountSync.value.pendingChangesCount = syncQueue.listPending(spaceId).length
     } catch {
-      // 网络离线或服务暂不可达时静默保留本地队列，待恢复后自动重试
-    } finally {
-      syncing = false
+      // 受限网络无法建立实时连接时仍可使用 HTTP 双向同步。
     }
   }
-
-  stopHandles.push(
-    watch(() => store.knowledgeNotes.value, v => diffAndEnqueue('note', v), { deep: true }),
-    watch(() => store.reviews.value, v => diffAndEnqueue('review', v), { deep: true }),
-    watch(() => store.standaloneTasks.value, v => diffAndEnqueue('task', v), { deep: true }),
-    watch(() => store.focusSessions.value, v => diffAndEnqueue('focus_session', v), { deep: true }),
-    watch(() => store.bookmarks.value, v => diffAndEnqueue('bookmark', v), { deep: true })
-  )
-
-  const onOnline = () => {
-    void runSyncCycle()
+  setSyncEnabled = enabled=>{
+    if (busy.value || !cloud.value || blocked.value || store.currentWorkspace.value !== SPACE) return
+    try {
+      const data = index.value ?? fresh(ownerOf(cloud.value))
+      save({ ...data,enabled })
+      refresh()
+    } catch (err) { failure.value = String(err) }
   }
-  window.addEventListener('online', onOnline)
+  resetSyncForLocalClear = ()=>{
+    if (busy.value) return false
+    if (!removeStorageKey(INDEX).ok) return false
+    refresh()
+    return true
+  }
 
-  const initialSession = getSavedCloudSession()
-  if (initialSession) {
-    disconnectWs = connectCloudSyncWs(initialSession, {
-      onSyncWake: () => {
-        void runSyncCycle()
+  resolveSyncConflict = (key,useRemote)=>{
+    if (busy.value || !active.value || !index.value) return
+    const data = safeClone(index.value)
+    const entry = data.entries[key]
+    if (entry?.conflict === undefined) return
+    const [kind,id] = split(key)
+    const rows = collections(store)[kind]
+    try {
+      if (useRemote) replaceRecord(rows,kind,id,entry.conflict)
+      else if (!rows.some(row=>row.id === id)) entry.removed = true
+      delete entry.conflict
+      persist()
+      save(data)
+      schedule(0)
+    } catch (err) { failure.value = String(err) }
+  }
+
+  syncNow = async ()=>{
+    if (!active.value || !index.value || !cloud.value) return
+    if (busy.value) { rerun = true; return }
+    window.clearTimeout(timer)
+    const token = generation
+    const session = cloud.value
+    const state = safeClone(index.value)
+    const check = ()=>{
+      const login = getSavedCloudSession()
+      if (token !== generation || store.currentWorkspace.value !== SPACE || !login ||
+          ownerOf(login) !== state.owner || login.deviceId !== session.deviceId ||
+          !readIndex()?.enabled) throw new Error('登录或同步范围已变化')
+    }
+    busy.value = true
+    const beforeConflicts = conflicts.value.length
+    function rememberDeletes() {
+      for (const key of removedDuringSync) {
+        if (state.entries[key]?.digest) state.entries[key].removed = true
       }
-    })
-    void runSyncCycle()
+    }
+    try {
+      check()
+      if (!navigator.onLine) throw new Error('网络已断开，恢复后自动重试')
+      // 只有实际观察到本地删除才发出删除操作。存储丢失不应清空另一台设备。
+      const localIds = ids()
+      for (const [key,entry] of Object.entries(state.entries)) {
+        if (entry.digest && !entry.removed && entry.conflict === undefined && !localIds.has(key)) {
+          delete state.entries[key]
+          state.seq = 0
+        }
+      }
+      let downloaded = 0
+      let uploaded = 0
+      async function pull() {
+        const incoming:SyncPullChange[] = []
+        let cursor = state.seq
+        for (;;) {
+          check()
+          const page = await pullCloudSyncChanges(SPACE,cursor,200)
+          check()
+          if (page.hasMore && page.nextSeq <= cursor) throw new Error('服务器未返回新的同步进度')
+          incoming.push(...page.changes)
+          cursor = page.nextSeq
+          if (!page.hasMore) break
+        }
+        if (incoming.length) {
+          downloaded += merge(store,state,incoming)
+          previousIds = ids()
+          rememberDeletes()
+          persist()
+          state.seq = cursor
+          save(safeClone(state))
+        }
+      }
+      await pull()
+      check()
+      const ops = pending(store,state,session)
+      changes.value = ops.length
+      if (ops.length) persist()
+      for (let i=0;i<ops.length;i+=200) {
+        check()
+        const batch = ops.slice(i,i+200)
+        const res = await pushCloudSyncOps(SPACE,batch)
+        check()
+        for (const accepted of res.accepted) {
+          const op = batch.find(item=>item.opId === accepted.opId)!
+          const key = keyOf(op.entityType as Kind,op.entityId)
+          state.entries[key] = { version:accepted.newVersion, digest:fingerprint(op.payload as Row|null) }
+          uploaded++
+        }
+        if (res.conflicts.length) rerun = true
+      }
+      if (ops.length) await pull()
+      check()
+      rememberDeletes()
+      state.time = formatDateTimeShort(Date.now())
+      save(state)
+      removedDuringSync.clear()
+      const count = conflicts.value.length
+      changes.value = pending(store,state,session).length
+      if (changes.value) rerun = true
+      if (uploaded || downloaded) summary.value = '最近一次变更 · 发出 ' + uploaded + ' 条，收到 ' + downloaded + ' 条'
+      if (count > beforeConflicts) store.showToast('有不同版本待确认，请查看「账号与同步」','warning')
+      failure.value = ''
+      retry = 0
+    } catch (err) {
+      if (token === generation) {
+        failure.value = (err instanceof Error ? err.message : '同步失败') + '。本机记录保留，可重试'
+        schedule(Math.min(60000,3000 * 2 ** retry++))
+      }
+    } finally {
+      busy.value = false
+      if (rerun) { rerun=false; schedule(450) }
+    }
   }
-
-  return () => {
-    if (debounceTimer !== null) window.clearTimeout(debounceTimer)
-    window.removeEventListener('online', onOnline)
-    disconnectWs?.()
-    for (const stop of stopHandles) stop()
+  const stopWorkspace = watch(store.currentWorkspace,refresh)
+  const stopRecords = watch([store.knowledgeNotes,store.todoHabits,store.reviews,store.focusSessions,
+    store.standaloneTasks,store.bookmarks,store.attachments],()=>{
+    if (!active.value || !index.value || store.currentWorkspace.value !== SPACE) return
+    const current = ids()
+    let removed = false
+    for (const key of previousIds) {
+      if (!current.has(key) && busy.value) removedDuringSync.add(key)
+      if (!current.has(key) && index.value.entries[key]?.digest) {
+        index.value.entries[key].removed = true
+        removed = true
+      }
+    }
+    for (const key of removedDuringSync) if (current.has(key)) removedDuringSync.delete(key)
+    previousIds = current
+    if (removed) {
+      try { save(safeClone(index.value)) } catch (err) { failure.value = String(err) }
+    }
+    if (!busy.value) {
+      changes.value = Math.max(changes.value,1)
+      schedule()
+    } else rerun = true
+  },{deep:true})
+  const wake = ()=>{ if (document.visibilityState !== 'hidden') schedule(100) }
+  const otherTab = (event:StorageEvent)=>{
+    if (event.key === INDEX || event.key === 'zhiji-cloud-session-v1' || !event.key) {
+      refresh()
+      if (event.key === INDEX && active.value) {
+        // 其他标签页完成了同步，本页的内存快照可能过时，不能据此回写。
+        ++generation
+        active.value = false
+        disconnect?.()
+        failure.value = '另一窗口已更新同步记录，请刷新本页再继续'
+      }
+    }
+  }
+  window.addEventListener('zhiji-session',refresh)
+  window.addEventListener('storage',otherTab)
+  window.addEventListener('online',wake)
+  document.addEventListener('visibilitychange',wake)
+  const periodic = window.setInterval(()=>{ if (!busy.value && !retry) wake() },45000)
+  refresh()
+  return ()=>{
+    generation++
+    window.clearInterval(periodic)
+    window.clearTimeout(timer)
+    stopWorkspace()
+    stopRecords()
+    window.removeEventListener('zhiji-session',refresh)
+    window.removeEventListener('storage',otherTab)
+    window.removeEventListener('online',wake)
+    document.removeEventListener('visibilitychange',wake)
+    disconnect?.()
   }
 }

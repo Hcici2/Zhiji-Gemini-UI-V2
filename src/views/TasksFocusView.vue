@@ -26,7 +26,7 @@ const dayMenu = ref<HTMLDialogElement>()
 const detail = ref<TodoHabitItem>()
 const timeStats = ref(false)
 watch(store.todoHabits, items => {
-  if (detail.value && !items.includes(detail.value)) detail.value = undefined
+  if (detail.value && !items.includes(detail.value)) detail.value = items.find(item=>item.id===detail.value?.id)
 }, { deep: true })
 watch(detail, () => scroller.value?.scrollTo(0, 0))
 const editing = ref<TodoHabitItem | null | undefined>()

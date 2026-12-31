@@ -19,30 +19,20 @@
 
 ---
 
-## 核心特性
+## 当前可用功能
 
-- **总览首页**：动态月历联动当日复盘与笔记、一键速记进收集箱、今日待办与成长概览。
-- **我的知识库**：支持全部 / 收集箱 / 已置顶 / 近 7 天 / 冲突多维切片；卡片 / 分栏 / 列表三种布局；自研所见即所得编辑器 `ZhRichEditor`（支持干净撤销/回撤、大纲目录、正文查找替换与任务/书签双向联动）。
-- **个人复盘**：内置每日微复盘、GRAI 周度复盘、读书复盘与月度总结模板（支持自定义模板与 JSON 导入导出），复盘行动项一键闭环同步至待办清单。
-- **待办与专注**：多维度待办筛选、60 刻度森林绿精密计时器（倒计时 / 正计时）、时间重叠检测与裁决。
-- **成长数据**：真实动态计算的 53 周年度热力图与连续写作/任务达成统计。
-- **网站与工具 & 附件管理**：高频网站收藏分类检索；附件关联状态追踪，严格区分「移除引用 / 移入回收站 / 永久删除」。
-- **回收站 & 数据主权**：笔记/任务/附件支持批量恢复与二次确认彻底清除；支持加密备份口令校验与全量导出。
-- **浅深双主题与无障碍**：森林绿浅色 / 深色双主题无缝切换、`Ctrl+K` 全局跨模块搜索、`?` 快捷键帮助面板。
+- **今天与计划**　速记、当日安排、月历、周历和全年视图、待办与重复打卡、正倒计时、用时记录与补录。
+- **知识库**　资料、项目和成果，支持文本、图片、PDF 和兼容音视频的阅读笔记。项目可以整理资料、写下一步、关联计划和回看用时。
+- **复盘与成长**　选择足迹生成当日回顾，按月查看投入和进展，按年查找复盘记录。
+- **互通与恢复**　个人记录按账号显式开启双向同步，冲突可选版本。加密备份先预览再合并，另行保留附件原件。见[使用手册](docs/PRODUCT_MANUAL.md)和[实测与待办](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。
 
----
+## 工程现状
 
-## 全端软件架构（已锁定）
-
-| 层级 | 技术选型 | 说明 |
-|---|---|---|
-| **前端核心** | Vue 3 + TypeScript + Vite 6 + 原生 `--zh-*` CSS Token | 零外部 UI 框架绑架，浅深双主题与全站自研组件库 |
-| **电脑端软件** | Tauri 2.0（Windows / macOS） | 轻量化安装包（~10–15MB）、本地 SQLite + FTS5、系统托盘、全局快捷键 |
-| **手机端 App** | Capacitor 7（iOS / Android） | 复用 90%+ 核心 UI，原生离线 SQLite、系统分享剪藏、后台精准计时通知、生物识别锁 |
-| **后端与同步** | TypeScript + Fastify + Prisma + PostgreSQL + Redis + S3/OSS | Offline-First 增量 Cursor Pull/Push + WebSocket 实时唤醒 + 三方冲突裁决 |
-| **部署方式** | Docker Compose | 一键部署至云服务器或个人私有化自托管 |
-
----
+| 层级 | 当前代码 | 验证范围 |
+| --- | --- | --- |
+| 客户端 | Vue 3、TypeScript、Vite 6，记录保存在 localStorage，文件副本在 IndexedDB | 电脑 Chrome 与 Android 模拟器 |
+| 原生壳 | Tauri 2 工程、Capacitor 9 Android 工程 | 调试 APK 通过，原生桌面与 iOS 待验 |
+| 服务端 | Fastify、Node SQLite、WebSocket 与 HTTP 增量同步 | 同机回环服务，实体手机和生产服务待验 |
 
 ## 快速开始（前端开发与验证）
 
@@ -53,7 +43,7 @@ npm install
 # 2. 启动本地开发服务器
 npm run dev
 
-# 3. 运行核心算法自动化测试（5/5 套件）
+# 3. 运行核心算法自动化测试
 npm run test:core
 
 # 4. TypeScript 类型检查与生产构建
@@ -73,10 +63,22 @@ npm run build
 
 ---
 
-## 研发路线图
+## 本机联调与回归
 
-- [x] **V2.0 前端全模块闭环与视觉打磨**（12 视图 + 自研组件库 + 12/12 浏览器 E2E 实测通过）
-- [x] **Phase 1**：前端底座收口（`ZhConfirmDialog` / `StorageAdapter` / 真 `AES-256-GCM` 加密备份）+ 后端服务（Fastify + SQLite/PostgreSQL + 增量同步 + WebSocket + 附件秒传去重）
-- [x] **Phase 2**：Tauri 2.0 电脑端软件（Windows `.exe` / macOS `.dmg` + 系统托盘 + 全局快捷键 + GitHub Actions 自动打包）
-- [x] **Phase 3**：Capacitor 7 手机端 App（独立全屏「我的」+ 底部 5 Tab + Android 原生工程 + `Medium_Phone` 模拟器真机联调通过）
-- [x] **Phase 4**：生产一键上线 Docker 编排、定时备份运维脚本与全平台上架发布指南（`v2.1.0-release-ready`）
+使用带 node:sqlite 的 Node.js，本轮使用 Node 24。另开终端执行以下命令。在 Android 模拟器调试时可用 ADB 映射同步端口。不要将开发服务直接暴露在公网。
+
+```sh
+npm --prefix server install
+npm --prefix server test
+npm --prefix server run local
+```
+
+```sh
+adb -s emulator-5554 reverse tcp:8787 tcp:8787
+```
+
+网页和模拟器均在「我的 → 账号与同步」使用 `http://127.0.0.1:8787`。真实手机不使用此地址，需单独配置可访问服务。测试时在能加载 Playwright 和 Chrome 的环境运行 `node scripts/verify-ui.cjs` 和 `node scripts/verify-sync.cjs`。后者使用独立浏览器、内存数据库和 18887 测试端口。
+
+## 后续工作
+
+见[按优先级核对的产品清单](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。旧版部署文档、原型和构建脚本不能作为客户端已上架或生产环境已验证的证明。

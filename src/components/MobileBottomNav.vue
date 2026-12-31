@@ -46,6 +46,7 @@ function isTabActive(id: NavPage) {
 function handleTabClick(id: NavPage) {
   quickSheetOpen.value = false
   if (id === 'knowledge' && store.activePage.value === id && store.currentProject.value) return store.closeProject(true)
+  if (id === 'knowledge' && store.currentProject.value) return store.openLibrary()
   if (store.activePage.value === id) return
   store.navigateTo(id)
 }

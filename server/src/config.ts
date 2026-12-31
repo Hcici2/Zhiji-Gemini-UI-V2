@@ -7,7 +7,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   CORS_ORIGIN: z
     .string()
-    .default('http://127.0.0.1:5174,http://localhost:5173,http://localhost:5174'),
+    .default('http://127.0.0.1:5173,http://127.0.0.1:5174,http://localhost:5173,http://localhost:5174'),
   JWT_SECRET: z.string().min(16).default('dev-only-zhiji-jwt-secret-change-in-production'),
   DB_DRIVER: z.enum(['sqlite', 'postgres']).default('sqlite'),
   SQLITE_PATH: z.string().default('./data/zhiji-dev.db'),

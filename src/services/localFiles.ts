@@ -1,5 +1,6 @@
 import type { AttachmentFile, AttachmentKind, WorkspaceId } from '../types'
 import { readStorageJson } from './storageService'
+import { sha256 } from '@noble/hashes/sha2.js'
 
 export const kindLabels: Record<AttachmentKind,string> = {
   image:'图片', video:'视频', audio:'音频', pdf:'PDF', doc:'文档', other:'文件'
@@ -34,7 +35,6 @@ export function webLink(value?:string) {
 }
 
 export async function digestFile(file: Blob) {
-  const { sha256 } = await import('@noble/hashes/sha2.js')
   const hash = sha256.create()
   const step = 2 * 1024 ** 2
   for (let i=0; i<file.size; i+=step) {

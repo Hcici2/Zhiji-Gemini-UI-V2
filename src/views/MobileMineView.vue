@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import ZhIcon, { type ZhIconName } from '../components/ZhIcon.vue'
 import GrowthBars from '../components/GrowthBars.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
-import { getSavedCloudSession } from '../services/api/zhijiApiClient'
+import { syncState } from '../services/sync/autoSyncEngine'
 import { useGrowth } from '../composables/useGrowth'
 import { hasNoteContent } from '../utils/today'
 import type { NavPage, SettingsPanel } from '../types'
 
 const store = useZhijiStore()
-const loggedIn = ref(false)
-// 账号页返回后重新读取登录状态，资料空间由独立的空间选择决定。
-watch(store.activePage,page=>{
-  if (page === 'mine') loggedIn.value = !!getSavedCloudSession()
-},{immediate:true})
+const accountStatus = computed(()=>{
+  if (!syncState.cloud.value) return '未登录'
+  if (syncState.failure.value) return '需检查'
+  if (!syncState.active.value) return '同步未开启'
+  if (syncState.conflicts.value.length) return '有版本待确认'
+  if (syncState.busy.value || syncState.changes.value) return '同步中'
+  return syncState.index.value?.time ? '已同步' : '待同步'
+})
 const name = computed(() => store.preferences.value.userName.trim() || '知己用户')
 const stats = computed(() => {
   const notes = store.knowledgeNotes.value.filter(n=>!n.project && hasNoteContent(n)).length
@@ -35,7 +38,7 @@ const groups = computed<{ name:string; rows:Link[] }[]>(() => [
     {name:'回收站',icon:'trash',page:'trash',info:store.trashItems.value.length}
   ]},
   { name:'数据与偏好',rows:[
-    {name:'账号与同步',icon:'cloud',page:'account',info:loggedIn.value ? '已登录' : '未登录'},
+    {name:'账号与同步',icon:'cloud',page:'account',info:accountStatus.value},
     {name:'备份与恢复',icon:'archive',page:'settings',panel:'backup'},
     {name:'外观与阅读',icon:'sun',page:'settings',panel:'appearance',info:store.preferences.value.theme==='dark'?'深色':'浅色'}
   ]}

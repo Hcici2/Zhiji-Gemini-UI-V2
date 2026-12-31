@@ -40,6 +40,7 @@ export type SyncEntityType =
   | 'note'
   | 'review'
   | 'task'
+  | 'todo_habit'
   | 'focus_session'
   | 'bookmark'
   | 'attachment'

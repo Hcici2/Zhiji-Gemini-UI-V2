@@ -42,9 +42,9 @@ interface PersistedKnowledgeSpace {
 }
 
 export const WORKSPACE_OPTIONS: { id: WorkspaceId; label: string; subtitle: string; modeLabel: string }[] = [
-  { id: 'local', label: '本机资料空间', subtitle: '纯本地离线存储 · 不自动上传', modeLabel: '本机模式' },
-  { id: 'account-linmu', label: '林木 · 个人同步账号', subtitle: 'linmu@zhiji.example · 跨端协同原型', modeLabel: '账号空间' },
-  { id: 'account-research', label: '林木 · 课题研究空间', subtitle: 'research@zhiji.example · 独立隔离空间', modeLabel: '账号空间' }
+  { id: 'local', label: '本机资料空间', subtitle: '可选择开启双端同步', modeLabel: '个人' },
+  { id: 'account-linmu', label: '林木 · 个人资料', subtitle: '旧版独立知识库', modeLabel: '仅本机' },
+  { id: 'account-research', label: '林木 · 课题研究', subtitle: '旧版独立知识库', modeLabel: '仅本机' }
 ]
 
 const savedWs = readStorageJson<{ workspace: WorkspaceId }>(WORKSPACE_META_KEY).data?.workspace
@@ -76,11 +76,11 @@ function loadSpaceData(ws: WorkspaceId, todayStr: string): PersistedKnowledgeSpa
     schemaVersion: 2,
     initialized: true,
     categories: seed.categories,
-    knowledgeNotes: seed.knowledgeNotes,
-    bookmarks: seed.bookmarks,
-    attachments: seed.attachments,
-    trashItems: seed.trashItems,
-    savedFilters: seed.savedFilters,
+    knowledgeNotes: ws === 'local' ? [] : seed.knowledgeNotes,
+    bookmarks: ws === 'local' ? [] : seed.bookmarks,
+    attachments: ws === 'local' ? [] : seed.attachments,
+    trashItems: ws === 'local' ? [] : seed.trashItems,
+    savedFilters: ws === 'local' ? [] : seed.savedFilters,
     customTemplates: [],
     accountSync: seed.accountSync,
     lanSync: seed.lanSync
@@ -730,6 +730,8 @@ async function importMaterial(file:File, checksum:string, target:ImportTarget, w
     if (currentWorkspace.value !== ws) throw new Error('资料空间已切换，导入已取消。')
     if (old) {
       if (!attachments.value.includes(old)) throw new Error('目标附件已移出。')
+      old.syncStatus = 'ready'
+      old.hasCover = !!cover
       return {fileId:id,noteId:''}
     }
     const item: AttachmentFile = {
@@ -1009,6 +1011,7 @@ function clearKnowledgeSpace() {
 
 export function useKnowledgeWorkspace() {
   return {
+    persistKnowledgeSpace,
     mergeBackupNotes,
     currentWorkspace,
     currentWorkspaceInfo,

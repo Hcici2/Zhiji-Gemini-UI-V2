@@ -83,6 +83,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<{
       'note',
       'review',
       'task',
+      'todo_habit',
       'focus_session',
       'bookmark',
       'attachment',

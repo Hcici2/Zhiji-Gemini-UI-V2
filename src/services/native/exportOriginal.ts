@@ -13,10 +13,10 @@ export async function exportOriginal(name:string, file:Blob) {
     link.download = name
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-    return
+    return true
   }
-  const result = await exporter.choose({ name, type:file.type || 'application/octet-stream' })
-  if (result.cancelled) return
+  const result = await exporter.choose({ name, type:file.type.split(';')[0] || 'application/octet-stream' })
+  if (result.cancelled) return false
   try {
     const step = 256 * 1024
     for (let i=0; i<file.size; i+=step) {
@@ -26,4 +26,5 @@ export async function exportOriginal(name:string, file:Blob) {
       await exporter.append({chunk:btoa(block)})
     }
   } finally { await exporter.finish() }
+  return true
 }

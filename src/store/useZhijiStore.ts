@@ -36,6 +36,7 @@ import { byDay, segmentMs, summarize } from '../utils/planTime'
 import { reflectionSections, type DayReflection } from '../utils/reviewDay'
 import { getWeekdayIso } from '../utils/lunarCalendar'
 import { useKnowledgeWorkspace, WORKSPACE_OPTIONS } from './useKnowledgeWorkspace'
+import { exportOriginal } from '../services/native/exportOriginal'
 
 const STORAGE_KEY = 'zhiji-workspace-v2'
 const DRAFT_KEY = 'zhiji-editor-draft-v2'
@@ -59,7 +60,7 @@ const defaultPreferences: UserPreferences = {
   readingDensity: 'comfortable',
   readingMaxWidth: 'standard',
   sidebarCollapsed: false,
-  userName: '林木',
+  userName: '知己用户',
   userSubtitle: '本机资料空间',
   closeWindowBehavior: 'tray-keep-timer',
   autoPurgeTrashNotes30d: true,
@@ -118,16 +119,15 @@ function loadInitialWorkspace(): PersistedWorkspace {
     }
   }
 
-  // 首次启动：写入合成演示数据并立即标记 initialized = true
-  const seed = createDemoSeedData(todayStr.value)
+  // 首次使用从空白开始，旧记录保持原样。演示数据只在设置中手动载入。
   const fresh: PersistedWorkspace = {
     schemaVersion: 2,
     initialized: true,
-    dataSourceMode: 'demo',
-    reviews: seed.reviews,
-    standaloneTasks: seed.standaloneTasks,
-    focusSessions: seed.focusSessions,
-    todoHabits: seed.todoHabits,
+    dataSourceMode: 'user',
+    reviews: [],
+    standaloneTasks: [],
+    focusSessions: [],
+    todoHabits: [],
     activeTimer: createIdleTimer(),
     preferences: { ...defaultPreferences }
   }
@@ -1468,7 +1468,10 @@ function downloadMarkdown(entry: ReviewEntry) {
   showToast(`已导出 ${entry.date}-${entry.slug}.md`, 'success')
 }
 
-function exportAllJsonBackup() {
+async function exportAllJsonBackup() {
+  const settings = safeClone(preferences.value)
+  settings.localLockEnabled = false
+  settings.localLockPasscode = ''
   const blob = new Blob(
     [
       JSON.stringify(
@@ -1480,7 +1483,7 @@ function exportAllJsonBackup() {
           standaloneTasks: safeClone(standaloneTasks.value),
           focusSessions: safeClone(focusSessions.value),
           todoHabits: safeClone(todoHabits.value),
-          preferences: safeClone(preferences.value)
+          preferences: settings
         },
         null,
         2
@@ -1488,13 +1491,9 @@ function exportAllJsonBackup() {
     ],
     { type: 'application/json;charset=utf-8' }
   )
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `zhiji-backup-${todayStr.value}.json`
-  a.click()
-  URL.revokeObjectURL(url)
-  showToast('完整 JSON 数据备份已下载', 'success')
+  try {
+    if (await exportOriginal(`zhiji-backup-${todayStr.value}.json`,blob)) showToast('已导出计划、用时与复盘 JSON', 'success')
+  } catch { showToast('导出失败，请检查保存位置后重试','error') }
 }
 
 function clearAllData() {
@@ -1528,6 +1527,7 @@ function resetDemoData() {
 
 export function useZhijiStore() {
   return {
+    persistWorkspace,
     todayStr,
     storageError,
     dataSourceMode,

@@ -81,8 +81,7 @@ async function executePurge() {
       <div class="policy-note">
         <ZhIcon name="info" :size="14" />
         <span>
-          笔记与复盘：{{ store.preferences.value.autoPurgeTrashNotes30d ? '已开启满 30 天自动清除' : '当前为手动永久删除' }} ·
-          附件：始终保留至手动永久删除
+          本机回收站保留至手动清理。永久删除前，请先核对附件和关联记录。
         </span>
       </div>
     </header>

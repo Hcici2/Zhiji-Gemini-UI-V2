@@ -28,6 +28,9 @@ globalThis.document = {
 try {
   const { useZhijiStore } = await vite.ssrLoadModule('/src/store/useZhijiStore.ts')
   const store = useZhijiStore()
+  for (const rows of [store.reviews, store.focusSessions, store.todoHabits, store.knowledgeNotes, store.attachments, store.bookmarks]) {
+    assert.equal(rows.value.length, 0, '新用户不应自动载入演示记录')
+  }
   const today = store.todayStr.value
   const yesterday = shiftDateStr(today, -1)
   const tomorrow = shiftDateStr(today, 1)
@@ -199,6 +202,8 @@ try {
   assert.equal(reloaded.activeTimer.paused,false)
   assert.equal(store.saveManualTime(plan2,log.startedAt,log.startedAt+61000,log.id),'')
   assert.equal(store.focusSessions.value.find(x => x.id === log.id).outcome,'完成初选')
+  const { createKnowledgeSeedData } = await vite.ssrLoadModule('/src/services/mock/knowledgeSeedService.ts')
+  store.attachments.value.push(createKnowledgeSeedData(today).attachments[0])
   const file = store.attachments.value[0]
   const project = store.commitNote({title:'摄影', body:'', category:'项目', tags:[], archiveDate:today,
     project:{noteIds:[],todoIds:[]}})
@@ -528,6 +533,36 @@ try {
     assert.equal(store.knowledgeNotes.value.length,before.length+1)
     assert.equal(store.knowledgeNotes.value.at(-1).title,item.title)
     console.log('BACKUP MERGE / ROLLBACK / RETRY PASSED')
+  }
+  {
+    const {backupContent,previewBackup,restoreBackup} = await vite.ssrLoadModule('/src/services/backupRecords.ts')
+    const original = backupContent(store)
+    assert.ok(!('preferences' in original) && !('activeTimer' in original))
+    const sample = {
+      knowledgeNotes:[{...original.knowledgeNotes[0],id:'backup-second-note'}],
+      todoHabits:[{...original.todoHabits[0],id:'backup-second-plan'}],
+      focusSessions:[{...original.focusSessions[0],id:'backup-first-time'}],
+      reviews:[{...original.reviews[0],id:'backup-first-review'}]
+    }
+    assert.throws(()=>previewBackup(store,{...sample,reviews:[{id:'invalid'}]}),/未合并/)
+    const batch = previewBackup(store,sample)
+    assert.equal(batch.additions.length,4)
+    const count = store.knowledgeNotes.value.length
+    const plans = store.todoHabits.value.length
+    let reject = true
+    window.localStorage.setItem = (key,value) => {
+      if (key==='zhiji-workspace-v2' && reject) { reject=false; return full() }
+      write(key,value)
+    }
+    assert.throws(()=>restoreBackup(store,batch),/已回退/)
+    window.localStorage.setItem = write
+    assert.equal(store.knowledgeNotes.value.length,count)
+    assert.equal(store.todoHabits.value.length,plans)
+    assert.equal(JSON.parse(data.get('zhiji-knowledge-v2:local')).knowledgeNotes.length,count)
+    assert.equal(restoreBackup(store,batch),4)
+    assert.equal(restoreBackup(store,batch),0)
+    assert.equal(previewBackup(store,sample).duplicate,4)
+    console.log('CROSS-COLLECTION BACKUP / PARTIAL WRITE ROLLBACK / RETRY PASSED')
   }
 } finally {
   await vite.close()

@@ -50,11 +50,13 @@ export function getSavedCloudSession(): CloudAuthSession | null {
 }
 
 export function saveCloudSession(session: CloudAuthSession): void {
-  writeStorageJson(SESSION_KEY, session)
+  if (!writeStorageJson(SESSION_KEY, session).ok) throw new Error('无法保存登录信息，请检查本机存储空间')
+  window.dispatchEvent(new Event('zhiji-session'))
 }
 
 export function clearCloudSession(): void {
   removeStorageKey(SESSION_KEY)
+  window.dispatchEvent(new Event('zhiji-session'))
 }
 
 export function detectClientPlatform(): 'web' | 'windows' | 'macos' | 'ios' | 'android' {
@@ -200,12 +202,15 @@ async function refreshAccessToken(session: CloudAuthSession): Promise<CloudAuthS
       accessToken: String(data.accessToken),
       refreshToken: String(data.refreshToken)
     }
+    if (getSavedCloudSession()?.refreshToken !== session.refreshToken) return null
     saveCloudSession(updated)
     return updated
   } catch {
     return null
   }
 }
+
+let refreshing: { token: string; request: Promise<CloudAuthSession | null> } | undefined
 
 async function authedFetch(
   path: string,
@@ -226,9 +231,18 @@ async function authedFetch(
 
   let res = await doReq(session.accessToken)
   if (res.status === 401) {
-    const refreshed = await refreshAccessToken(session)
+    const current = getSavedCloudSession()
+    if (!current || current.deviceId !== session.deviceId || current.serverUrl !== session.serverUrl ||
+        current.user.id !== session.user.id) throw new Error('账号已切换')
+    if (current.refreshToken === session.refreshToken && refreshing?.token !== session.refreshToken) {
+      const token = session.refreshToken
+      refreshing = { token, request: refreshAccessToken(session).finally(() => {
+        if (refreshing?.token === token) refreshing = undefined
+      }) }
+    }
+    const refreshed = current.refreshToken !== session.refreshToken ? current : await refreshing?.request
     if (!refreshed) {
-      clearCloudSession()
+      if (getSavedCloudSession()?.refreshToken === session.refreshToken) clearCloudSession()
       throw new Error('登录授权已过期或当前设备已被撤销，请重新登录')
     }
     session = refreshed
@@ -352,13 +366,16 @@ export function connectCloudSyncWs(session: CloudAuthSession, handlers: SyncWsHa
 
   function open() {
     if (closedByUser) return
-    const latest = getSavedCloudSession() ?? session
+    const latest = getSavedCloudSession()
+    if (!latest || latest.deviceId !== session.deviceId || latest.serverUrl !== session.serverUrl ||
+        latest.user.id !== session.user.id) return
     ws = new WebSocket(`${wsBase}/api/v1/sync/ws?token=${encodeURIComponent(latest.accessToken)}`)
     ws.onopen = () => {
       attempt = 0
       handlers.onStatusChange?.('connected')
     }
     ws.onmessage = evt => {
+      if (closedByUser) return
       try {
         const msg = JSON.parse(String(evt.data)) as Record<string, unknown>
         if (msg.type === 'sync_wake') {
@@ -384,6 +401,7 @@ export function connectCloudSyncWs(session: CloudAuthSession, handlers: SyncWsHa
       }
     }
     ws.onclose = () => {
+      if (closedByUser) return
       handlers.onStatusChange?.('disconnected')
       if (!closedByUser) {
         const delay = Math.min(15000, 1500 * Math.pow(2, attempt++))

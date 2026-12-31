@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import ZhSelect from '../components/ZhSelect.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
+import { backupContent, previewBackup, restoreBackup } from '../services/backupRecords'
+import { exportOriginal } from '../services/native/exportOriginal'
+import { isDesktopRuntime } from '../services/native/desktopBridge'
+import { resetSyncForLocalClear, syncState } from '../services/sync/autoSyncEngine'
 import { askConfirm } from '../composables/useConfirmDialog'
 import {
   decryptBackupPayload,
@@ -37,11 +41,13 @@ const closeBehaviorOptions = [
 
 const importQueue = ref<{ name: string; content: string }[]>([])
 const passcodeInput = ref('')
-const updateState = ref<'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error'>('idle')
 const backupPassphrase = ref('')
 const restorePassphrase = ref('')
 const pendingBackupRaw = ref<string | null>(null)
 const pendingBackupEncrypted = ref(false)
+const preview = shallowRef<ReturnType<typeof previewBackup>>()
+const checking = ref(false)
+const exporting = ref(false)
 const restoreError = ref('')
 const screenLocked = ref(false)
 const unlockInput = ref('')
@@ -63,32 +69,22 @@ async function exportEncryptedBackup() {
     return
   }
   try {
-    const innerPayload = {
-      exportedAt: new Date().toISOString(),
-      workspace: store.currentWorkspace.value,
-      knowledgeNotes: store.knowledgeNotes.value,
-      reviews: store.reviews.value,
-      bookmarks: store.bookmarks.value
-    }
-    const envelope = await encryptBackupPayload(innerPayload, pass)
-    const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `zhiji-encrypted-backup-${store.todayStr.value}.zhiji-backup.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    exporting.value = true
+    const envelope = await encryptBackupPayload(backupContent(store), pass)
+    const blob = new Blob([JSON.stringify(envelope)], { type: 'application/json' })
+    if (!await exportOriginal(`zhiji-encrypted-backup-${store.todayStr.value}.zhiji-backup.json`,blob)) return
     backupPassphrase.value = ''
     store.showToast('已导出加密备份', 'success')
   } catch (err) {
     store.showToast(err instanceof Error ? err.message : '加密备份导出失败', 'error')
-  }
+  } finally { exporting.value = false }
 }
 
 async function onSelectBackupFile(e: Event) {
   const input = e.target as HTMLInputElement
   const f = input.files?.[0]
   if (!f) return
+  preview.value = undefined
   restoreError.value = ''
   try {
     const raw = await f.text()
@@ -104,8 +100,11 @@ async function onSelectBackupFile(e: Event) {
   input.value = ''
 }
 
-async function confirmMergeRestore() {
-  if (!pendingBackupRaw.value) return
+async function checkBackup() {
+  if (!pendingBackupRaw.value || checking.value) return
+  const raw = pendingBackupRaw.value
+  const ws = store.currentWorkspace.value
+  checking.value = true
   restoreError.value = ''
   try {
     let parsed = JSON.parse(pendingBackupRaw.value)
@@ -129,20 +128,27 @@ async function confirmMergeRestore() {
         return
       }
     }
-    if (!Array.isArray(parsed?.knowledgeNotes)) {
-      restoreError.value = '这份文件没有可合并的知识库资料。原资料已保留。'
-      return
-    }
-    const result = store.mergeBackupNotes(parsed.knowledgeNotes)
-    if (result.error) {
-      restoreError.value = result.error
-      return
-    }
-    pendingBackupRaw.value = null
+    if (raw !== pendingBackupRaw.value || ws !== store.currentWorkspace.value) return
+    preview.value = previewBackup(store, parsed)
     restorePassphrase.value = ''
-    store.showToast(result.count ? `已合并 ${result.count} 条知识库资料，已有记录已保留` : '没有需要新增的资料', 'success')
-  } catch {
-    restoreError.value = '备份文件解析失败，原资料未受影响。'
+  } catch (error) {
+    restoreError.value = error instanceof Error ? error.message : '备份文件解析失败，原资料未受影响。'
+  } finally { checking.value = false }
+}
+
+function cancelRestore() {
+  pendingBackupRaw.value = null
+  restoreError.value = restorePassphrase.value = ''
+  preview.value = undefined
+}
+function confirmMergeRestore() {
+  if (!preview.value || syncState.busy.value) return
+  try {
+    const count = restoreBackup(store,preview.value)
+    cancelRestore()
+    store.showToast(count ? '已合并 '+count+' 条记录，原资料已保留' : '没有需要新增的记录','success')
+  } catch (error) {
+    restoreError.value = error instanceof Error ? error.message : '恢复失败，请检查存储空间'
   }
 }
 
@@ -161,7 +167,7 @@ function normalizeAttachmentNames() {
   )
 }
 
-function downloadFullNotesAndAttachmentsPack() {
+async function downloadFullNotesAndAttachmentsPack() {
   const payload = {
     type: 'zhiji-full-notes-and-attachments-pack',
     exportedAt: new Date().toISOString(),
@@ -179,13 +185,9 @@ function downloadFullNotesAndAttachmentsPack() {
     }))
   }
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `zhiji-full-pack-${store.todayStr.value}.json`
-  a.click()
-  URL.revokeObjectURL(url)
-  store.showToast('已打包下载笔记与附件完整备份清单', 'success')
+  try {
+    if (await exportOriginal(`zhiji-full-pack-${store.todayStr.value}.json`,blob)) store.showToast('已导出笔记与附件清单','success')
+  } catch { store.showToast('导出失败，请检查保存位置','error') }
 }
 
 function attemptUnlock() {
@@ -244,7 +246,7 @@ function confirmImportNotes() {
   store.showToast(`已导入 ${count} 份文档至知识库收集箱`, 'success')
 }
 
-function exportLibraryFormat(fmt: 'md' | 'doc' | 'csv') {
+async function exportLibraryFormat(fmt: 'md' | 'doc' | 'csv') {
   const notes = store.knowledgeNotes.value
   let content = ''
   let mime = 'text/plain;charset=utf-8'
@@ -266,13 +268,9 @@ function exportLibraryFormat(fmt: 'md' | 'doc' | 'csv') {
     mime = 'text/csv;charset=utf-8'
   }
   const blob = new Blob([content], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `zhiji-knowledge-${store.todayStr.value}.${ext}`
-  a.click()
-  URL.revokeObjectURL(url)
-  store.showToast(`已导出 ${notes.length} 条知识记录（.${ext}）`, 'success')
+  try {
+    if (await exportOriginal(`zhiji-knowledge-${store.todayStr.value}.${ext}`,blob)) store.showToast(`已导出 ${notes.length} 条知识记录（.${ext}）`,'success')
+  } catch { store.showToast('导出失败，请检查保存位置','error') }
 }
 
 function saveLocalPasscode() {
@@ -287,28 +285,16 @@ function saveLocalPasscode() {
   store.showToast('已更新本机访问保护口令', 'success')
 }
 
-function simulateCheckUpdate() {
-  updateState.value = 'checking'
-  window.setTimeout(() => {
-    updateState.value = 'available'
-  }, 450)
-}
-
-function simulateDownloadUpdate() {
-  updateState.value = 'downloading'
-  window.setTimeout(() => {
-    updateState.value = 'ready'
-  }, 600)
-}
 
 async function handleClearAll() {
   const ok = await askConfirm({
     title: '清空全部本地数据',
-    message: '确定清空全部复盘、待办与计时记录吗？清空后刷新页面将保持真实空状态，不会自动恢复演示数据。',
+    message: '清空当前知识库和本机全部计划、复盘与用时，并关闭同步。尚未上传的修改将丢失。服务器上的记录保留，重新开启后可再次下载。',
     confirmText: '确认清空',
     tone: 'danger'
   })
   if (ok) {
+    if (!resetSyncForLocalClear()) return store.showToast('同步尚未结束或本机写入失败，请稍后重试','warning')
     store.clearAllData()
   }
 }
@@ -316,11 +302,12 @@ async function handleClearAll() {
 async function handleResetDemo() {
   const ok = await askConfirm({
     title: '恢复初始演示数据',
-    message: '确定恢复初始合成演示数据吗？当前本地记录将被替换为演示集。',
+    message: '将关闭同步，并用演示数据替换本机记录。尚未上传的修改将丢失，服务器上的记录保留。',
     confirmText: '恢复演示数据',
     tone: 'danger'
   })
   if (ok) {
+    if (!resetSyncForLocalClear()) return store.showToast('同步尚未结束或本机写入失败，请稍后重试','warning')
     store.resetDemoData()
   }
 }
@@ -429,43 +416,11 @@ async function handleResetDemo() {
       <section v-if="panel==='system'" class="setting-group">
         <h2 class="setting-group-title">系统偏好</h2>
         <div class="zh-card setting-list">
-          <label class="setting-row switch-row">
-            <span class="setting-label">回收站满 30 天自动清理</span>
-            <input v-model="store.preferences.value.autoPurgeTrashNotes30d" type="checkbox" />
-          </label>
-
-          <label class="setting-row switch-row">
-            <span class="setting-label">启动时自动检查更新</span>
-            <input v-model="store.preferences.value.autoCheckUpdates" type="checkbox" />
-          </label>
-
-          <div class="setting-row">
+          <div v-if="isDesktopRuntime()" class="setting-row">
             <span class="setting-label">桌面关闭行为</span>
             <div class="setting-control-select">
               <ZhSelect v-model="store.preferences.value.closeWindowBehavior" :options="closeBehaviorOptions" size="sm" min-width="148px" />
             </div>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-label-stack">
-              <span class="setting-label">版本与更新</span>
-              <span class="setting-sub tnum">
-                {{
-                  updateState === 'idle'
-                    ? '当前版本 v2.1.0'
-                    : updateState === 'checking'
-                      ? '正在检查可用版本…'
-                      : updateState === 'available'
-                        ? '发现新版本 v2.1.1'
-                        : updateState === 'downloading'
-                          ? '正在下载并校验…'
-                          : '更新已就绪，可稍后安装'
-                }}
-              </span>
-            </div>
-            <button v-if="updateState === 'idle'" type="button" class="setting-inline-btn" @click="simulateCheckUpdate">检查更新</button>
-            <button v-else-if="updateState === 'available'" type="button" class="setting-inline-btn primary" @click="simulateDownloadUpdate">下载更新</button>
-            <button v-else-if="updateState === 'ready'" type="button" class="setting-inline-btn" @click="updateState = 'idle'; store.showToast('已推迟至下次空闲时安装', 'info')">稍后安装</button>
           </div>
 
           <div class="setting-row">
@@ -513,7 +468,7 @@ async function handleResetDemo() {
       </section>
       <section v-if="panel==='backup'" class="setting-group">
         <h2 class="setting-group-title">备份与恢复</h2>
-        <p class="scope">加密导出包含知识库、复盘和网站收藏。恢复时仅合并新增的知识库资料。请单独保留附件原件。</p>
+        <p class="scope">加密备份包含当前知识库、项目、附件信息、收藏，以及本机的计划、打卡、任务、已保存用时与复盘。请单独保留附件原件。恢复前可预览，已有记录按 ID 保留。</p>
         <div class="zh-card setting-list">
           <div class="setting-form-block">
             <label class="form-field">
@@ -526,7 +481,7 @@ async function handleResetDemo() {
               />
             </label>
             <div class="form-btn-pair">
-              <button type="button" class="zh-btn-primary" @click="exportEncryptedBackup">导出加密备份</button>
+              <button type="button" class="zh-btn-primary" :disabled="exporting" @click="exportEncryptedBackup">导出加密备份</button>
               <label class="zh-btn-soft import-file-btn">
                 <ZhIcon name="upload" :size="14" />
                 <span>选择备份</span>
@@ -534,18 +489,20 @@ async function handleResetDemo() {
               </label>
             </div>
             <div v-if="pendingBackupRaw" class="import-preview">
-              <p>{{ pendingBackupEncrypted ? '输入口令后合并新增的知识库资料。' : '将合并新增的知识库资料，保留现有内容。' }}</p>
-              <input
-                v-if="pendingBackupEncrypted"
-                v-model="restorePassphrase"
-                type="password"
-                class="zh-input"
-                style="margin-top: 8px; width: 100%;"
-                placeholder="输入备份口令…"
-              />
-              <div class="form-btn-pair" style="margin-top: 8px;">
-                <button type="button" class="zh-btn-primary" @click="confirmMergeRestore">确认合并恢复</button>
-                <button type="button" class="zh-btn-soft" @click="pendingBackupRaw = null; restoreError = ''">取消</button>
+              <template v-if="preview">
+                <p>将向{{ store.currentWorkspaceInfo.value.label }}合并 {{ preview.additions.length }} 条记录，跳过 {{ preview.duplicate }} 条同 ID 记录。</p>
+                <p v-if="preview.details">{{ preview.details }}</p>
+                <p v-if="syncState.active.value">同步已开启，新增记录也会传到另一端。</p>
+              </template>
+              <template v-else>
+                <p>先核对文件内容，确认后才写入。偏好和运行中的计时保持不变。</p>
+                <input v-if="pendingBackupEncrypted" v-model="restorePassphrase" type="password" class="zh-input"
+                  placeholder="输入备份口令…" @keydown.enter="checkBackup" />
+              </template>
+              <div class="form-btn-pair" style="margin-top:8px">
+                <button v-if="!preview" class="zh-btn-primary" :disabled="checking" @click="checkBackup">预览备份</button>
+                <button v-else-if="preview.additions.length" class="zh-btn-primary" :disabled="syncState.busy.value" @click="confirmMergeRestore">确认合并恢复</button>
+                <button class="zh-btn-soft" @click="cancelRestore">{{ preview && !preview.additions.length ? '完成' : '取消' }}</button>
               </div>
             </div>
             <p v-if="restoreError" class="err-line">{{ restoreError }}</p>
