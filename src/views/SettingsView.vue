@@ -294,6 +294,7 @@ async function handleClearAll() {
     tone: 'danger'
   })
   if (ok) {
+    if (store.timerTransfer.value || store.claimingTimer.value) return store.showToast('请先在「今天」完成计时转交','warning')
     if (!resetSyncForLocalClear()) return store.showToast('同步尚未结束或本机写入失败，请稍后重试','warning')
     store.clearAllData()
   }
@@ -307,6 +308,7 @@ async function handleResetDemo() {
     tone: 'danger'
   })
   if (ok) {
+    if (store.timerTransfer.value || store.claimingTimer.value) return store.showToast('请先在「今天」完成计时转交','warning')
     if (!resetSyncForLocalClear()) return store.showToast('同步尚未结束或本机写入失败，请稍后重试','warning')
     store.resetDemoData()
   }
@@ -468,7 +470,7 @@ async function handleResetDemo() {
       </section>
       <section v-if="panel==='backup'" class="setting-group">
         <h2 class="setting-group-title">备份与恢复</h2>
-        <p class="scope">加密备份包含当前知识库、项目、附件信息、收藏，以及本机的计划、打卡、任务、已保存用时与复盘。请单独保留附件原件。恢复前可预览，已有记录按 ID 保留。</p>
+        <p class="scope">加密备份包含当前知识库、项目、附件信息、阅读进度、收藏，以及本机的计划、打卡、任务、已保存用时与复盘。请单独保留附件原件。恢复前可预览，已有记录按 ID 保留。</p>
         <div class="zh-card setting-list">
           <div class="setting-form-block">
             <label class="form-field">

@@ -5,12 +5,10 @@ import ZhSelect from '../components/ZhSelect.vue'
 import MaterialCover from '../components/MaterialCover.vue'
 import MaterialReader from '../components/MaterialReader.vue'
 import MaterialImport from '../components/MaterialImport.vue'
-import { readOriginal } from '../services/localFiles'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import { useBatchOutsideDismiss } from '../composables/useMobileOutsideClose'
-import { getSavedCloudSession, uploadCloudAttachment } from '../services/api/zhijiApiClient'
 import type { AttachmentFile, AttachmentKind } from '../types'
 
 const store = useZhijiStore()
@@ -193,25 +191,6 @@ function noteTitle(id: string) {
   return n ? store.getNoteDisplayTitle(n) : '已移出笔记'
 }
 
-const uploading = ref(false)
-async function uploadFile(att:AttachmentFile) {
-  const workspace = store.currentWorkspace.value
-  if (!getSavedCloudSession() || uploading.value || !await askConfirm({
-    title:'上传原件', message:'将「'+att.fileName+'」发送到当前登录的云端账户？',confirmText:'上传'
-  })) return
-  uploading.value = true
-  try {
-    const file = await readOriginal(workspace,att)
-    if (!file || file.size > 15 * 1024 * 1024) throw new Error()
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    let bin = ''
-    for (let i=0; i<bytes.length; i+=0x8000) bin += String.fromCharCode(...bytes.subarray(i,i+0x8000))
-    if (workspace !== store.currentWorkspace.value) return
-    await uploadCloudAttachment({fileName:att.fileName,mimeType:att.mimeType,dataBase64:btoa(bin)})
-    store.showToast('原件已上传','success')
-  } catch { store.showToast('未能上传，请检查原件与云端连接','warning') }
-  finally { uploading.value = false }
-}
 
 function bindPreviewToNote() {
   if (!previewItem.value || !linkTargetNoteId.value) return
@@ -395,7 +374,6 @@ async function handleCleanupOrphans() {
           </p>
         </div>
         <div style="display: flex; gap: 8px;">
-          <button v-if="previewItem.localCopy && previewItem.sizeBytes<=15*1024*1024 && getSavedCloudSession()" class="zh-btn-soft sm-btn" :disabled="uploading" @click="uploadFile(previewItem)">上传到云端</button>
           <button type="button" class="zh-btn-soft sm-btn" @click="previewItem = null">关闭预览</button>
         </div>
       </div>

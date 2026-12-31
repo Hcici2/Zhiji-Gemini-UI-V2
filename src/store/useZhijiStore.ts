@@ -50,6 +50,9 @@ interface PersistedWorkspace {
   focusSessions: FocusSessionLog[]
   todoHabits: TodoHabitItem[]
   activeTimer: ActiveTimerState
+  timerTransfer?: {id:string; owner:string; device:string} & (
+    {phase:'send';timer:ActiveTimerState} | {phase:'receipt'}
+  )
   preferences: UserPreferences
 }
 
@@ -115,6 +118,7 @@ function loadInitialWorkspace(): PersistedWorkspace {
       focusSessions: Array.isArray(res.data.focusSessions) ? res.data.focusSessions : [],
       todoHabits: Array.isArray(res.data.todoHabits) ? res.data.todoHabits : fallbackHabits,
       activeTimer: res.data.activeTimer ? { ...createIdleTimer(), ...res.data.activeTimer } : createIdleTimer(),
+      timerTransfer: res.data.timerTransfer,
       preferences: { ...defaultPreferences, ...(res.data.preferences ?? {}) }
     }
   }
@@ -147,6 +151,8 @@ const standaloneTasks = ref<ActionItem[]>(initial.standaloneTasks)
 const focusSessions = ref<FocusSessionLog[]>(initial.focusSessions)
 const todoHabits = ref<TodoHabitItem[]>(initial.todoHabits)
 const activeTimer = ref<ActiveTimerState>(initial.activeTimer)
+const timerTransfer = ref<PersistedWorkspace['timerTransfer']>(initial.timerTransfer)
+const claimingTimer = ref(false)
 const preferences = ref<UserPreferences>(initial.preferences)
 
 // 全局导航与界面状态
@@ -270,6 +276,7 @@ function persistWorkspace(): boolean {
     focusSessions: focusSessions.value,
     todoHabits: todoHabits.value,
     activeTimer: activeTimer.value,
+    timerTransfer: timerTransfer.value,
     preferences: preferences.value
   }
   const result = writeStorageJson(STORAGE_KEY, payload)
@@ -336,7 +343,7 @@ if (typeof window !== 'undefined') {
 }
 
 watch(
-  [reviews, standaloneTasks, focusSessions, todoHabits, activeTimer, preferences, dataSourceMode],
+  [reviews, standaloneTasks, focusSessions, todoHabits, activeTimer, timerTransfer, preferences, dataSourceMode],
   () => {
     schedulePersistWorkspace()
   },
@@ -434,6 +441,10 @@ function startTimer(opts?: {
   todoId?: string
 }) {
   const t = activeTimer.value
+  if (timerTransfer.value?.phase==='send' || claimingTimer.value) {
+    showToast('请先在「今天」完成计时转交','info')
+    return false
+  }
   if (isTimerActive.value && opts) return false
   if (t.running) return true
   const now = Date.now()
@@ -1537,6 +1548,7 @@ export function useZhijiStore() {
     focusSessions,
     todoHabits,
     activeTimer,
+    timerTransfer, claimingTimer,
     preferences,
     activePage,
     previousPage,

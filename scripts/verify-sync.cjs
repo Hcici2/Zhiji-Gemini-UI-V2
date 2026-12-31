@@ -264,7 +264,9 @@ async function deletionAndOptOut(a,b) {
 }
 async function main(){
   const { buildServer } = await import('../server/dist/app.js')
-  const { app } = await buildServer({logger:false,sqlitePath:':memory:',config:{JWT_SECRET:randomUUID()}})
+  const fs=require('node:fs')
+  const blobDir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'zhiji-e2e-'))
+  const { app } = await buildServer({blobDir,logger:false,sqlitePath:':memory:',config:{JWT_SECRET:randomUUID()}})
   await app.listen({host:'127.0.0.1',port:18887})
   let browser,a,b
   try {
@@ -273,9 +275,13 @@ async function main(){
     await a.p.goto(origin)
     b=ui(await browser.newPage({viewport:{width:390,height:860}}),true)
     await b.p.goto(origin)
-    await journey(a,b)
-    await volume(a,b)
-    await deletionAndOptOut(a,b)
+    if (process.argv.includes('--continuity')) {
+      await require('./verify-continuity.cjs')(a,b,{saved,capture})
+    } else {
+      await journey(a,b)
+      await volume(a,b)
+      await deletionAndOptOut(a,b)
+    }
     assert.deepEqual(errors,[])
   } catch(err) {
     for (const [name,c] of [['a',a],['b',b]]) if(c) {
@@ -286,6 +292,7 @@ async function main(){
   } finally {
     await browser?.close()
     await app.close()
+    fs.rmSync(blobDir,{recursive:true,force:true})
   }
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

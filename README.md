@@ -24,7 +24,7 @@
 - **今天与计划**　速记、当日安排、月历、周历和全年视图、待办与重复打卡、正倒计时、用时记录与补录。
 - **知识库**　资料、项目和成果，支持文本、图片、PDF 和兼容音视频的阅读笔记。项目可以整理资料、写下一步、关联计划和回看用时。
 - **复盘与成长**　选择足迹生成当日回顾，按月查看投入和进展，按年查找复盘记录。
-- **互通与恢复**　个人记录按账号显式开启双向同步，冲突可选版本。加密备份先预览再合并，另行保留附件原件。见[使用手册](docs/PRODUCT_MANUAL.md)和[实测与待办](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。
+- **互通与恢复**　个人记录按账号显式开启双向同步，冲突可选版本。支持按需传输原件、交换阅读进度，以及暂停后跨设备接收计时。加密备份先预览再合并，另行保留附件原件。见[使用手册](docs/PRODUCT_MANUAL.md)和[实测与待办](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。
 
 ## 工程现状
 
@@ -77,7 +77,7 @@ npm --prefix server run local
 adb -s emulator-5554 reverse tcp:8787 tcp:8787
 ```
 
-网页和模拟器均在「我的 → 账号与同步」使用 `http://127.0.0.1:8787`。真实手机不使用此地址，需单独配置可访问服务。测试时在能加载 Playwright 和 Chrome 的环境运行 `node scripts/verify-ui.cjs` 和 `node scripts/verify-sync.cjs`。后者使用独立浏览器、内存数据库和 18887 测试端口。
+网页和模拟器均在「我的 → 账号与同步」使用 `http://127.0.0.1:8787`。真实手机不使用此地址，需单独配置可访问服务。测试时在能加载 Playwright 和 Chrome 的环境运行 `node scripts/verify-ui.cjs`、`node scripts/verify-sync.cjs` 和 `node scripts/verify-sync.cjs --continuity`。最后一项验证计时转交、分片上传下载和阅读位置。后两项需依次运行，使用独立浏览器、内存数据库和 18887 测试端口。
 
 ## 后续工作
 

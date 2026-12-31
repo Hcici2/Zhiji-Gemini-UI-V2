@@ -5,7 +5,7 @@ import { useZhijiStore } from '../store/useZhijiStore'
 import { duration } from '../utils/planTime'
 import { recentPreview } from '../utils/today'
 import { projectCounts } from '../utils/project'
-import { kindLabels, markLabel, savedPosition } from '../services/localFiles'
+import { kindLabels, markLabel, savedPosition, lastPosition } from '../services/localFiles'
 import MaterialCover from './MaterialCover.vue'
 import ReadingCover from './ReadingCover.vue'
 import ZhIcon from './ZhIcon.vue'
@@ -31,7 +31,7 @@ const rows = computed(() => props.notes.slice(0,counts.value.notes).map(note => 
     hint = kindLabels[file.fileType] || '附件'
     // 首页常驻 DOM。离开阅读器回到首页时，重新读取同一原件在当前资料空间的进度。
     const pos = store.activePage.value === 'home' && ['pdf','audio','video'].includes(file.fileType)
-      ? savedPosition(store.currentWorkspace.value,file.id) : 0
+      ? lastPosition(store.positions.value,file)?.value ?? savedPosition(store.currentWorkspace.value,file.id) : 0
     if (pos) hint += ' · ' + (file.fileType === 'pdf' ? '上次读到' + markLabel('page',pos) : '上次播放至 ' + markLabel('seconds',pos))
     else if (file.fileName !== title) hint += ' · ' + file.fileName
   } else {

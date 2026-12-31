@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { clock, duration } from '../utils/planTime'
 import { askConfirm } from '../composables/useConfirmDialog'
+import { canSendTimer, sendTimer, transferring } from '../services/sync/timerTransfer'
 import TodoGlyph from './TodoGlyph.vue'
 import ZhIcon from './ZhIcon.vue'
 import TimeOptions from './TimeOptions.vue'
@@ -168,6 +169,7 @@ async function discard() {
               <button class="secondary" @click="store.settleTimer()"><ZhIcon name="stop" :size="16"/> 结束</button>
               <button class="primary" @click="store.toggleStartOrPauseTimer()"><ZhIcon :name="t.running ? 'pause' : 'play'" :size="16"/>{{ t.running ? '暂停' : due ? '继续加时' : '继续' }}</button>
             </div>
+            <button v-if="canSendTimer(store)" class="plain transfer" :disabled="transferring" @click="sendTimer(store)">转到其他设备</button>
             <small class="desktop key-tip"><kbd>Space</kbd> 暂停 / 继续　<kbd>Esc</kbd> 收起</small>
           </template>
         </div>

@@ -4,6 +4,7 @@ import DailyReview from '../components/DailyReview.vue'
 import TodayRecent from '../components/TodayRecent.vue'
 import QuickCapture from '../components/QuickCapture.vue'
 import TimerActions from '../components/TimerActions.vue'
+import TimerTransferCard from '../components/TimerTransferCard.vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { readStorageJson, writeStorageJson, safeClone } from '../services/storageService'
@@ -122,6 +123,7 @@ const columns = computed(() => {
 
     <div class="columns">
       <div v-for="(column,i) in columns" :key="i" class="column">
+        <TimerTransferCard v-if="!i"/>
         <section v-if="!i && active" class="zh-card live" aria-label="当前计时">
           <button class="live-name" @click="store.openTimer()">
             <span>{{ timer.activeTaskText }}</span>

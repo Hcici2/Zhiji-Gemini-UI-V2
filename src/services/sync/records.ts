@@ -9,6 +9,7 @@ import type { SyncEntityType } from '../storage/types'
 export type Store = ReturnType<typeof useZhijiStore>
 export type Row = { id: string } & Record<string, unknown>
 export const labels = {
+  reading_progress:'阅读进度',
   note:'资料或项目', todo_habit:'计划', review:'复盘', focus_session:'用时', task:'任务', bookmark:'收藏', attachment:'附件信息'
 } satisfies Partial<Record<SyncEntityType, string>>
 export type Kind = keyof typeof labels
@@ -22,7 +23,7 @@ export function isExample(kind: Kind, id: string) {
     const plans = createDemoSeedData('2026-01-01')
     const kb = createKnowledgeSeedData('2026-01-01')
     examples = new Set<string>()
-    const samples = { note:kb.knowledgeNotes, attachment:kb.attachments, bookmark:kb.bookmarks,
+    const samples = { note:kb.knowledgeNotes, attachment:kb.attachments, bookmark:kb.bookmarks,reading_progress:[],
       todo_habit:plans.todoHabits, review:plans.reviews, task:plans.standaloneTasks, focus_session:plans.focusSessions }
     for (const type of kinds) for (const row of samples[type]) examples.add(keyOf(type,row.id))
   }
@@ -32,6 +33,7 @@ export function isExample(kind: Kind, id: string) {
 export function collections(store: Store) {
   return {
     note:store.knowledgeNotes.value, todo_habit:store.todoHabits.value, review:store.reviews.value,
+    reading_progress:store.positions.value,
     focus_session:store.focusSessions.value, task:store.standaloneTasks.value,
     bookmark:store.bookmarks.value, attachment:store.attachments.value
   } as unknown as Record<Kind,Row[]>
@@ -61,6 +63,8 @@ export function validRow(kind:Kind, id:string, row:Record<string, unknown> | nul
   const str = (key:string) => typeof row[key] === 'string'
   const arrays = (...keys:string[]) => keys.every(key=>Array.isArray(row[key]))
   switch (kind) {
+    case 'reading_progress': return str('fileId') && str('checksum') && typeof row.value==='number' &&
+      Number.isSafeInteger(row.value) && row.value>=0 && Number.isSafeInteger(row.updatedAt)
     case 'note': return str('title') && str('body') && str('archiveDate') && str('category') && str('createdAt') && str('updatedAt')
       && arrays('tags','attachmentIds','linkedNoteIds','versions')
       && ['tags','attachmentIds','linkedNoteIds'].every(key=>(row[key] as unknown[]).every(v=>typeof v==='string'))

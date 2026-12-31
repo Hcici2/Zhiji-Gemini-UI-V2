@@ -2,6 +2,10 @@
 
 > 本文保留早期目标架构。当前运行与待验范围以[产品记录](ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)为准。前端记录使用 localStorage，附件原件使用 IndexedDB，服务端运行 Node SQLite。PostgreSQL、Redis、端侧 SQLite、分块迁移和生产部署属于后续方案。
 
+当前分支的 `reading_progress` 记录以设备和文件身份区分，`sync/pull` 同时返回待接收计时摘要。独立接口 `POST /api/v1/timer-transfer` 负责提交、领取和确认。领取锁定接收设备，本机持久化完成后才清空服务端正文，重试复用转交 ID。见[计时接续](../src/services/sync/timerTransfer.ts)。
+
+原件使用 [originals 路由](../server/src/routes/originals.ts)按账号查验访问范围，单份最多 256 MiB。GET 查询状态和分片，POST 上传。服务端与接收端都校验完整内容。已上传原件和未完成的分片独立于资料记录，删除资料不会自动回收这些文件。
+
 ---
 
 ## 1. 四大核心技术决策（早期规划）

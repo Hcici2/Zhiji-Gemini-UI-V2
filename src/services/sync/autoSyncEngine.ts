@@ -3,7 +3,7 @@ import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '
 import {
   connectCloudSyncWs, getSavedCloudSession, pullCloudSyncChanges, pushCloudSyncOps, type CloudAuthSession
 } from '../api/zhijiApiClient'
-import type { SyncOperation, SyncPullChange } from '../storage/types'
+import type { SyncOperation, SyncPullChange, TimerOffer } from '../storage/types'
 import { formatDateTimeShort } from '../../utils/date'
 import {
   collections, fingerprint, isExample, keyOf, kinds, labels, portable, replaceRecord, validRow,
@@ -35,6 +35,9 @@ function split(key:string):[Kind,string] {
   return [key.slice(0,i) as Kind,key.slice(i+1)]
 }
 
+export const timerOffer = shallowRef<TimerOffer|null>(null)
+// 配套服务即使没有待转交计时也会返回 transfer: null。旧服务无法接受进度实体。
+export const supportsContinuity = ref(false)
 export const syncState = { cloud, index, active, busy, connected, failure, summary, changes, blocked, conflicts }
 export let syncNow = async () => {}
 export let setSyncEnabled = (_enabled:boolean) => {}
@@ -62,6 +65,7 @@ function pending(store:Store, state:Index, session:CloudAuthSession) {
     if (!payload && !base?.removed) continue
     if (fingerprint(payload) === (base?.digest ?? '')) continue
     const [entityType,entityId] = split(key)
+    if (entityType==='reading_progress' && !supportsContinuity.value) continue
     ops.push({ entityType,entityId,deviceId:session.deviceId,spaceId:SPACE,
       opId:crypto.randomUUID(),createdAt:new Date().toISOString(),
       op:payload ? 'upsert' : 'soft_delete',baseVersion:base?.version ?? 0,payload })
@@ -140,6 +144,8 @@ export function startAutoSyncEngine(store: Store) {
     disconnect?.()
     connected.value = false
     active.value = false
+    timerOffer.value = null
+    supportsContinuity.value = false
     summary.value = failure.value = ''
     retry = changes.value = 0
     index.value = saved
@@ -234,6 +240,8 @@ export function startAutoSyncEngine(store: Store) {
           check()
           const page = await pullCloudSyncChanges(SPACE,cursor,200)
           check()
+          timerOffer.value = page.transfer ?? null
+          supportsContinuity.value = page.transfer !== undefined
           if (page.hasMore && page.nextSeq <= cursor) throw new Error('服务器未返回新的同步进度')
           incoming.push(...page.changes)
           cursor = page.nextSeq
@@ -291,7 +299,7 @@ export function startAutoSyncEngine(store: Store) {
   }
   const stopWorkspace = watch(store.currentWorkspace,refresh)
   const stopRecords = watch([store.knowledgeNotes,store.todoHabits,store.reviews,store.focusSessions,
-    store.standaloneTasks,store.bookmarks,store.attachments],()=>{
+    store.standaloneTasks,store.bookmarks,store.attachments,store.positions],()=>{
     if (!active.value || !index.value || store.currentWorkspace.value !== SPACE) return
     const current = ids()
     let removed = false

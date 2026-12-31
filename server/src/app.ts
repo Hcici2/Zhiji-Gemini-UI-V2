@@ -10,6 +10,7 @@ import { SyncRealtimeHub } from './ws/syncHub.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerSyncRoutes } from './routes/sync.js'
 import { registerAttachmentRoutes } from './routes/attachments.js'
+import { registerOriginalRoutes } from './routes/originals.js'
 
 export interface BuildServerOptions {
   config?: Partial<AppConfig>
@@ -87,6 +88,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<{
       'focus_session',
       'bookmark',
       'attachment',
+      'reading_progress',
       'template',
       'saved_filter'
     ]
@@ -100,6 +102,7 @@ export async function buildServer(opts: BuildServerOptions = {}): Promise<{
       ? path.join(os.tmpdir(), 'zhiji-test-blobs')
       : path.resolve('./data/blobs'))
   registerAttachmentRoutes(app, { store, jwtSecret: config.JWT_SECRET, blobDir })
+  registerOriginalRoutes(app, { store, jwtSecret: config.JWT_SECRET, blobDir })
 
   return { app, config, store, hub }
 }

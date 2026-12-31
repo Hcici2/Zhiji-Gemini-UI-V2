@@ -1,7 +1,12 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { buildServer } from '../dist/app.js'
 
-const { app } = await buildServer({ logger: false, sqlitePath: ':memory:' })
+const blobDir=mkdtempSync(join(tmpdir(),'zhiji-verify-'))
+const { app } = await buildServer({ blobDir, logger: false, sqlitePath: ':memory:' })
 
 try {
   // 1. Health & Meta
@@ -184,6 +189,59 @@ try {
   assert.equal(pullDelta.json().changes.length, 2) // op_3 + op_5
   assert.equal(pullDelta.json().changes[1].op, 'soft_delete')
 
+  // A paused timer has one recipient, even if an acknowledgement or the offer response is lost.
+  const request=(token,url,payload)=>app.inject({
+    method:payload?'POST':'GET',url,headers:{authorization:'Bearer '+token},payload
+  })
+  const path='/api/v1/timer-transfer'
+  const id=randomUUID()
+  const timer={activeTaskText:'核对访谈',activeTaskId:null,mode:'stopwatch',targetMinutes:10,sessionStartedAt:5000,
+    running:false,paused:true,segmentStartedAt:null,pauseStartedAt:10000,accumulatedSec:5,segments:[{start:5000,end:10000}]}
+  const offer={id,action:'offer',timer}
+  const poll=async token=>(await request(token,'/api/v1/sync/pull?spaceId=local')).json().transfer
+  assert.equal((await request(tokenA,path,{...offer,timer:{...timer,running:true}})).statusCode,400)
+  assert.equal((await request(tokenA,path,offer)).statusCode,200)
+  assert.equal((await request(tokenA,path,{...offer,id:randomUUID()})).statusCode,409)
+  assert.equal((await poll(tokenB)).seconds,5)
+  const other=(await app.inject({method:'POST',url:'/api/v1/auth/register',payload:{
+    email:'other@example.test',password:'another-password',displayName:'其他账号',deviceId:'dev_other_03',deviceName:'其他电脑',platform:'web'
+  }})).json().accessToken
+  assert.ok(other)
+  assert.equal(await poll(other),null)
+  const claim={id,action:'claim'}
+  assert.equal((await request(other,path,claim)).statusCode,409)
+  const devices=[tokenA,tokenB]
+  const attempts=await Promise.all(devices.map(t=>request(t,path,claim)))
+  assert.deepEqual(attempts.map(r=>r.statusCode).sort(),[200,409])
+  const won=attempts.findIndex(r=>r.statusCode===200)
+  assert.deepEqual((await request(devices[won],path,claim)).json().timer,timer)
+  const ack={id,action:'ack'}
+  assert.equal((await request(devices[1-won],path,ack)).statusCode,409)
+  for (let i=0;i<2;i++) assert.equal((await request(devices[won],path,ack)).statusCode,200)
+  assert.equal((await request(tokenA,path,offer)).statusCode,200)
+  assert.equal(await poll(tokenB),null)
+  assert.equal((await request(tokenA,path,claim)).statusCode,409)
+
+  // A partial upload must not be downloadable. Resume from the last completed chunk and verify bytes.
+  const chunk=4*1024*1024
+  const contents=Buffer.concat([Buffer.alloc(chunk,13),Buffer.from('声音记录')])
+  const sha=createHash('sha256').update(contents).digest('hex')
+  const root='/api/v1/originals'
+  const get=root+'/'+sha
+  const upload=(offset,data)=>request(tokenA,root,{sha,offset,size:contents.length,data:data.toString('base64'),name:'录音.wav',mime:'audio/wav'})
+  assert.deepEqual((await upload(0,contents.subarray(0,chunk))).json(),{ready:false,size:chunk})
+  assert.deepEqual((await request(tokenB,get)).json(),{ready:false,size:chunk})
+  assert.equal((await request(tokenB,get+'?offset=0')).statusCode,404)
+  assert.equal((await upload(chunk,Buffer.alloc(contents.length-chunk))).statusCode,422)
+  assert.equal((await request(tokenA,get)).json().size,0)
+  await upload(0,contents.subarray(0,chunk))
+  assert.deepEqual((await upload(chunk,contents.subarray(chunk))).json(),{ready:true,size:contents.length})
+  assert.equal((await request(other,get+'?offset=0')).statusCode,404)
+  for (const offset of [0,chunk]) {
+    const bytes=(await request(tokenB,get+'?offset='+offset)).rawPayload
+    assert.ok(bytes.equals(contents.subarray(offset,offset+chunk)))
+  }
+
   // 7. Refresh token rotation & remote device revocation
   const refA = await app.inject({
     method: 'POST',
@@ -245,7 +303,8 @@ try {
   assert.equal(dl.statusCode, 200)
   assert.equal(dl.body, sampleText)
 
-  console.log('ALL BACKEND SERVER INTEGRATION TESTS PASSED (8/8 suites)')
+  console.log('ALL BACKEND SERVER INTEGRATION TESTS PASSED (10/10 suites)')
 } finally {
   await app.close()
+  rmSync(blobDir,{recursive:true,force:true})
 }

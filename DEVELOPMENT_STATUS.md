@@ -7,6 +7,11 @@
 
 ---
 
+## 跨设备继续计时与阅读 · 2026-12-31
+
+- [本轮实测](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)覆盖 Chrome、Medium_Phone 独立包和本地同步服务。详见[换设备继续用](docs/PRODUCT_MANUAL.md#换设备继续用)。替换客户端前先升级服务端，旧服务缺少原件分片、进度和转交支持。
+- 运行 `npm --prefix server test` 核对分片、并发接收与账号隔离。前端运行 `node scripts/verify-sync.cjs --continuity`。上限、外网和实体设备仍待验证。
+
 ## 真实服务互通与恢复 · 2026-12-31
 
 - 见[当前能力和待办清单](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。已在 Chrome 与独立 Medium_Phone 包交换记录，并把 Android 导出的 465 条样例记录恢复到全新浏览器会话。旧版“全量恢复”和“上线就绪”的描述不作为当前验收依据。

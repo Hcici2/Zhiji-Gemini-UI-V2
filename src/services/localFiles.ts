@@ -77,6 +77,19 @@ export function savedPosition(ws:WorkspaceId, id:string) {
   const value = readStorageJson<number>(positionKey(ws,id)).data
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
 }
+
+// 同一份文件在不同设备上分别保留最后一次实际翻页或播放的位置。
+export interface ReadingPosition {
+  id:string
+  fileId:string
+  checksum:string
+  value:number
+  updatedAt:number
+}
+export function lastPosition(rows:ReadingPosition[],file:AttachmentFile) {
+  return rows.filter(r=>r.fileId===file.id && r.checksum===file.checksum)
+    .sort((a,b)=>b.updatedAt-a.updatedAt || a.id.localeCompare(b.id))[0]
+}
 export async function storeFile(key:string, file:Blob, cover?:Blob) {
   await copies('readwrite', store=>{
     if (cover) store.put(cover,key + ':cover')

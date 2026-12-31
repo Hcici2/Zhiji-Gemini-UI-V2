@@ -1,6 +1,7 @@
 import { collections, kinds, labels, portable, replaceRecord, validRow, type Kind, type Row, type Store } from './sync/records'
 
 const names = {
+  reading_progress:'positions',
   note:'knowledgeNotes',todo_habit:'todoHabits',task:'standaloneTasks',review:'reviews',
   focus_session:'focusSessions',bookmark:'bookmarks',attachment:'attachments'
 } as const

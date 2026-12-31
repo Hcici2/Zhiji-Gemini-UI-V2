@@ -44,6 +44,7 @@ export type SyncEntityType =
   | 'focus_session'
   | 'bookmark'
   | 'attachment'
+  | 'reading_progress'
   | 'template'
   | 'saved_filter'
 
@@ -111,7 +112,18 @@ export interface SyncPullChange {
   sourceDeviceId: string
 }
 
+export interface TimerOffer {
+  id:string
+  sender:string
+  deviceName?:string
+  title:string
+  todoId?:string
+  seconds:number
+  startedAt:number
+}
+
 export interface SyncPullResponse {
+  transfer?: TimerOffer | null
   changes: SyncPullChange[]
   nextSeq: number
   hasMore: boolean

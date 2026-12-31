@@ -212,7 +212,7 @@ async function refreshAccessToken(session: CloudAuthSession): Promise<CloudAuthS
 
 let refreshing: { token: string; request: Promise<CloudAuthSession | null> } | undefined
 
-async function authedFetch(
+export async function authedFetch(
   path: string,
   init: RequestInit = {}
 ): Promise<{ res: Response; session: CloudAuthSession }> {

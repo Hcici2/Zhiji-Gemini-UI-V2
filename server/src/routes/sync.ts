@@ -13,6 +13,7 @@ const entityTypes = [
   'focus_session',
   'bookmark',
   'attachment',
+  'reading_progress',
   'template',
   'saved_filter'
 ] as const
@@ -37,6 +38,21 @@ const pullQuerySchema = z.object({
   spaceId: z.string().min(1).max(80).default('default'),
   since: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(500).default(200)
+})
+
+const transferSchema = z.object({
+  id:z.string().uuid(),
+  action:z.enum(['offer','claim','ack']),
+  timer:z.object({
+    todoId:z.string().optional(),activeTaskText:z.string(),activeTaskId:z.string().nullable(),
+    mode:z.enum(['countdown','stopwatch']),targetMinutes:z.number().positive(),targetSeconds:z.number().positive().optional(),
+    sessionStartedAt:z.number().positive(),running:z.literal(false),paused:z.literal(true),
+    segmentStartedAt:z.null(),pauseStartedAt:z.number().nullable().optional(),
+    accumulatedSec:z.number().int().nonnegative(),pausedAccumulatedSec:z.number().nonnegative().optional(),
+    segments:z.array(z.object({start:z.number(),end:z.number()}).refine(s=>s.start<=s.end)).optional(),
+    duePromptDismissed:z.boolean().optional(),deviceLabel:z.string().optional(),
+    outcome:z.string().optional(),nextStep:z.string().optional()
+  }).optional()
 })
 
 export function registerSyncRoutes(
@@ -84,7 +100,25 @@ export function registerSyncRoutes(
       limit: parsed.data.limit
     })
 
-    return reply.send(result)
+    return reply.send({...result, transfer:parsed.data.spaceId==='local' ? store.pendingTimer(auth.userId,auth.deviceId) : null})
+  })
+
+  app.post('/api/v1/timer-transfer',async(req,reply)=>{
+    const auth=await requireAuth(req,reply)
+    if (!auth) return
+    const input=transferSchema.safeParse(req.body)
+    if (!input.success) return reply.code(400).send({error:'INVALID_TIMER'})
+    const {userId,deviceId}=auth
+    const {action,id,timer}=input.data
+    let result:unknown=true
+    if (action==='offer') {
+      if (!timer) return reply.code(400).send({error:'INVALID_TIMER'})
+      result=store.offerTimer(userId,deviceId,id,timer)
+    } else if (action==='claim') result=store.claimTimer(userId,deviceId,id)
+    else result=store.acknowledgeTimer(userId,deviceId,id)
+    if (!result) return reply.code(409).send({error:'TRANSFER_UNAVAILABLE'})
+    hub.broadcastSyncWake(userId,deviceId,'local',0)
+    return {ok:true,timer:action==='claim'?result:undefined}
   })
 
   // WebSocket 实时唤醒与跨端专注状态广播

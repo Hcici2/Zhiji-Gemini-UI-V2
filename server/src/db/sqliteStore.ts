@@ -12,6 +12,7 @@ export type SyncEntityType =
   | 'focus_session'
   | 'bookmark'
   | 'attachment'
+  | 'reading_progress'
   | 'template'
   | 'saved_filter'
 
@@ -176,11 +177,49 @@ export class ZhijiSqliteStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_att_blobs_user_sha ON attachment_blobs(user_id, sha256);
+
+      CREATE TABLE IF NOT EXISTS timer_transfers (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        sender TEXT NOT NULL,
+        receiver TEXT,
+        payload TEXT,
+        PRIMARY KEY (user_id,id)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_timer_pending ON timer_transfers(user_id) WHERE payload IS NOT NULL;
     `)
   }
 
   close(): void {
     this.db.close()
+  }
+
+  // 每个账号同一时刻最多有一项待接收。确认落盘后清除正文，仅保留已处理 ID，避免超时重试重复提交。
+  offerTimer(user:string,device:string,id:string,timer:unknown) {
+    this.db.prepare('INSERT OR IGNORE INTO timer_transfers(user_id,id,sender,payload) VALUES(?,?,?,?)')
+      .run(user,id,device,JSON.stringify(timer))
+    return !!this.db.prepare('SELECT 1 FROM timer_transfers WHERE user_id=? AND id=? AND sender=?').get(user,id,device)
+  }
+
+  pendingTimer(user:string,device:string) {
+    const row=this.db.prepare('SELECT id,sender,receiver,payload FROM timer_transfers WHERE user_id=? AND payload IS NOT NULL')
+      .get(user) as {id:string;sender:string;receiver:string|null;payload:string}|undefined
+    if (!row || (row.receiver && row.receiver!==device)) return null
+    const timer=JSON.parse(row.payload)
+    return { id:row.id, sender:row.sender, deviceName:this.findDeviceById(row.sender)?.deviceName,
+      title:timer.activeTaskText, todoId:timer.todoId, seconds:timer.accumulatedSec, startedAt:timer.sessionStartedAt }
+  }
+
+  claimTimer(user:string,device:string,id:string) {
+    const row=this.db.prepare(`UPDATE timer_transfers SET receiver=? WHERE user_id=? AND id=?
+      AND payload IS NOT NULL AND (receiver IS NULL OR receiver=?) RETURNING payload`)
+      .get(device,user,id,device) as {payload:string}|undefined
+    return row ? JSON.parse(row.payload) : null
+  }
+
+  acknowledgeTimer(user:string,device:string,id:string) {
+    return !!this.db.prepare('UPDATE timer_transfers SET payload=NULL WHERE user_id=? AND id=? AND receiver=? RETURNING id')
+      .get(user,id,device)
   }
 
   createUser(email: string, passwordHash: string, displayName: string): UserRecord {

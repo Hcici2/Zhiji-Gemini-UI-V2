@@ -18,7 +18,7 @@ import type {
   WorkspaceId
 } from '../types'
 import { createKnowledgeSeedData } from '../services/mock/knowledgeSeedService'
-import { fileKey, removeFiles, storeFile, makeCover, classify } from '../services/localFiles'
+import { fileKey, removeFiles, storeFile, makeCover, classify, type ReadingPosition } from '../services/localFiles'
 import { linkPlan, linkRecord, recordOf } from '../utils/project'
 import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
 import { countRealCharacters, estimateReadMinutes, formatDateTimeShort, getLocalTodayStr } from '../utils/date'
@@ -34,6 +34,7 @@ interface PersistedKnowledgeSpace {
   knowledgeNotes: KnowledgeNote[]
   bookmarks: WebBookmark[]
   attachments: AttachmentFile[]
+  positions: ReadingPosition[]
   trashItems: TrashEntry[]
   savedFilters: SavedSearchFilter[]
   customTemplates: ReviewTemplate[]
@@ -64,6 +65,7 @@ function loadSpaceData(ws: WorkspaceId, todayStr: string): PersistedKnowledgeSpa
       knowledgeNotes: Array.isArray(res.data.knowledgeNotes) ? res.data.knowledgeNotes : [],
       bookmarks: Array.isArray(res.data.bookmarks) ? res.data.bookmarks : [],
       attachments: Array.isArray(res.data.attachments) ? res.data.attachments : [],
+      positions: Array.isArray(res.data.positions) ? res.data.positions : [],
       trashItems: Array.isArray(res.data.trashItems) ? res.data.trashItems : [],
       savedFilters: Array.isArray(res.data.savedFilters) ? res.data.savedFilters : [],
       customTemplates: Array.isArray(res.data.customTemplates) ? res.data.customTemplates : [],
@@ -79,6 +81,7 @@ function loadSpaceData(ws: WorkspaceId, todayStr: string): PersistedKnowledgeSpa
     knowledgeNotes: ws === 'local' ? [] : seed.knowledgeNotes,
     bookmarks: ws === 'local' ? [] : seed.bookmarks,
     attachments: ws === 'local' ? [] : seed.attachments,
+    positions: [],
     trashItems: ws === 'local' ? [] : seed.trashItems,
     savedFilters: ws === 'local' ? [] : seed.savedFilters,
     customTemplates: [],
@@ -95,6 +98,7 @@ const knowledgeCategories = ref<string[]>(initSpace.categories)
 const knowledgeNotes = ref<KnowledgeNote[]>(initSpace.knowledgeNotes)
 const bookmarks = ref<WebBookmark[]>(initSpace.bookmarks)
 const attachments = ref<AttachmentFile[]>(initSpace.attachments)
+const positions = ref<ReadingPosition[]>(initSpace.positions)
 const trashItems = ref<TrashEntry[]>(initSpace.trashItems)
 const savedFilters = ref<SavedSearchFilter[]>(initSpace.savedFilters)
 const customTemplates = ref<ReviewTemplate[]>(initSpace.customTemplates)
@@ -152,6 +156,7 @@ function persistKnowledgeSpace(): boolean {
     knowledgeNotes: knowledgeNotes.value,
     bookmarks: bookmarks.value,
     attachments: attachments.value,
+    positions: positions.value,
     trashItems: trashItems.value,
     savedFilters: savedFilters.value,
     customTemplates: customTemplates.value,
@@ -216,7 +221,7 @@ if (typeof window !== 'undefined') {
 }
 
 watch(
-  [knowledgeCategories, knowledgeNotes, bookmarks, attachments, trashItems, savedFilters, customTemplates, accountSync, lanSync],
+  [knowledgeCategories, knowledgeNotes, bookmarks, attachments, positions, trashItems, savedFilters, customTemplates, accountSync, lanSync],
   () => {
     schedulePersistKnowledgeSpace()
   },
@@ -246,6 +251,7 @@ function switchWorkspace(ws: WorkspaceId, todayStr: string) {
   knowledgeNotes.value = next.knowledgeNotes
   bookmarks.value = next.bookmarks
   attachments.value = next.attachments
+  positions.value = next.positions
   trashItems.value = next.trashItems
   savedFilters.value = next.savedFilters
   customTemplates.value = next.customTemplates
@@ -987,6 +993,7 @@ function resetKnowledgeSpace(todayStr: string) {
   knowledgeNotes.value = seed.knowledgeNotes
   bookmarks.value = seed.bookmarks
   attachments.value = seed.attachments
+  positions.value = []
   trashItems.value = seed.trashItems
   if (persistKnowledgeSpace()) void removeFiles(keys).catch(()=>{ lastStorageError.value = '旧附件副本清理失败' })
   savedFilters.value = seed.savedFilters
@@ -1002,6 +1009,7 @@ function clearKnowledgeSpace() {
   knowledgeNotes.value = []
   bookmarks.value = []
   attachments.value = []
+  positions.value = []
   trashItems.value = []
   if (persistKnowledgeSpace()) void removeFiles(keys).catch(()=>{ lastStorageError.value = '旧附件副本清理失败' })
   savedFilters.value = []
@@ -1019,6 +1027,7 @@ export function useKnowledgeWorkspace() {
     knowledgeNotes,
     bookmarks,
     attachments,
+    positions,
     trashItems,
     savedFilters,
     customTemplates,
