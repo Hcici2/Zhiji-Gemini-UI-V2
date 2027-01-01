@@ -5,6 +5,7 @@ import ZhIcon, { type ZhIconName } from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { formatDateTimeShort } from '../utils/date'
 import { duration } from '../utils/planTime'
+import { materialCaptions } from '../utils/materialCaptions'
 import type { KnowledgeNote, ProjectFolderInfo } from '../types'
 import type { ProjectEvent, projectFeed } from '../utils/project'
 
@@ -62,6 +63,16 @@ const visibleFolders = computed(() => {
   return folders.value.filter(f => f.name.toLowerCase().includes(q))
 })
 const files = computed(() => new Map(store.attachments.value.map(file => [file.id, file])))
+const captions = computed(()=>materialCaptions(store.attachments.value,store.positions.value))
+function eventIcon(event:ProjectEvent):ZhIconName {
+  if (event.kind==='资料' && 'note' in event && event.note.attachmentIds.length===1) {
+    const kind = files.value.get(event.note.attachmentIds[0])?.fileType
+    if (kind==='audio') return 'play'
+    if (kind==='image' || kind==='video') return kind
+    if (kind==='pdf') return 'book'
+  }
+  return icons[event.kind]
+}
 function preview(note: KnowledgeNote) {
   return note.attachmentIds.map(id => files.value.get(id)).find(f =>
     f?.fileType === 'image' && (f.hasCover || f.previewDataUrl?.startsWith('data:image/')))
@@ -77,7 +88,9 @@ function description(event: ProjectEvent) {
     const n = event.note
     const body = n.body.trim()
     const rest = body.startsWith(n.title) ? body.slice(n.title.length).trim() : body
-    return rest.slice(0,180) || (n.attachmentIds.length ? n.attachmentIds.length + ' 个附件' : '')
+    if (rest) return rest.slice(0,180)
+    if (n.attachmentIds.length===1) return captions.value.get(n.attachmentIds[0]) ?? ''
+    return n.attachmentIds.length ? n.attachmentIds.length + ' 个附件' : ''
   }
   if (event.kind === '用时') return event.log.outcome
   const t = event.task
@@ -167,7 +180,7 @@ async function toggleSearch() {
     <p v-if="!entries.length && !visibleFolders.length" class="empty">{{ query || type ? '未找到匹配的记录' : folder ? '资料夹为空' : empty[tab] }}</p>
     <div v-else class="list" :class="{ line:tab === 'timeline' }">
       <article v-for="e in entries.slice(0,limit)" :key="e.key" class="event">
-        <span class="dot"><ZhIcon :name="icons[e.kind]" :size="16"/></span>
+        <span class="dot"><ZhIcon :name="eventIcon(e)" :size="16"/></span>
         <div class="content">
           <div class="meta">
             <b>{{ e.kind }}</b><span>{{ formatDateTimeShort(e.at).replace(store.todayStr.value,'今天') }}</span>

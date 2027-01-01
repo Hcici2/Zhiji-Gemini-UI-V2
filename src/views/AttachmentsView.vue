@@ -19,6 +19,16 @@ const linkFilter = ref<'all' | 'linked' | 'orphan'>('all')
 const sortBy = ref<'time' | 'name' | 'size'>('time')
 const displayMode = ref<'grid' | 'list'>('grid')
 const previewItem = ref<AttachmentFile | null>(null)
+const refsFor = (file:AttachmentFile) => store.attachmentReferences.value.get(file.id)
+const references = (file:AttachmentFile) => refsFor(file)?.active ?? []
+function referenceLabel(file:AttachmentFile) {
+  const count = references(file).length
+  return count ? count+' 篇引用' : refsFor(file)?.reserved ? '回收站笔记引用' : '未关联'
+}
+watch(store.attachments, list=>{
+  if (previewItem.value) previewItem.value = list.find(a=>a.id===previewItem.value?.id) ?? null
+  selectedAttIds.value = selectedAttIds.value.filter(id=>list.some(a=>a.id===id))
+},{deep:true})
 const previewPanel = ref<HTMLElement>()
 watch(store.currentWorkspace,()=>{ previewItem.value=null })
 watch(previewItem,async item=>{
@@ -110,6 +120,8 @@ function batchDownloadManifest() {
 
 async function batchMoveToTrash() {
   if (!selectedAttIds.value.length) return
+  const files = store.attachments.value.filter(a=>selectedAttIds.value.includes(a.id))
+  const move = prepareMove(files)
   const ok = await askConfirm({
     title: '批量移入附件回收站',
     message: `确定将选中的 ${selectedAttIds.value.length} 个附件移入附件回收站吗？可随时在回收站手动恢复。`,
@@ -117,13 +129,9 @@ async function batchMoveToTrash() {
     tone: 'danger'
   })
   if (!ok) return
-  const ids = [...selectedAttIds.value]
-  for (const id of ids) {
-    if (previewItem.value?.id === id) previewItem.value = null
-    store.moveAttachmentToTrash(id)
-  }
+  if (!move()) return
   selectedAttIds.value = []
-  store.showToast(`已将 ${ids.length} 个附件移入附件回收站`, 'info')
+  store.showToast(`已将 ${files.length} 个附件移入附件回收站`, 'info')
 }
 
 const kindOptions = [
@@ -153,8 +161,9 @@ const filteredAttachments = computed(() => {
   const q = keyword.value.trim().toLowerCase()
   const list = store.attachments.value.filter(a => {
     if (kindFilter.value !== 'all' && a.fileType !== kindFilter.value) return false
-    if (linkFilter.value === 'linked' && a.linkedNoteIds.length === 0) return false
-    if (linkFilter.value === 'orphan' && a.linkedNoteIds.length > 0) return false
+    const linked = references(a).length || refsFor(a)?.reserved
+    if (linkFilter.value === 'linked' && !linked) return false
+    if (linkFilter.value === 'orphan' && linked) return false
     if (q && !`${a.fileName} ${a.mimeType} ${a.checksum}`.toLowerCase().includes(q)) return false
     return true
   })
@@ -182,7 +191,7 @@ function statusLabel(att: AttachmentFile) {
   const status = att.syncStatus
   if (status === 'ready') return att.localCopy ? '本机副本' : '旧版记录'
   if (status === 'waiting-wifi') return '等待 Wi-Fi 传输'
-  if (status === 'missing') return '原件缺失'
+  if (status === 'missing') return '待下载'
   return '校验失败'
 }
 
@@ -199,9 +208,19 @@ function bindPreviewToNote() {
   store.showToast('已关联至目标笔记', 'success')
 }
 
+function prepareMove(files:AttachmentFile[]) {
+  const state = () => JSON.stringify(files.map(a=>[a.fileName,refsFor(a)]))
+  const before = state()
+  return () => {
+    if (state()===before && store.moveAttachmentsToTrash(files)) return true
+    store.showToast('未移入回收站，请核对最新引用和本机空间','warning')
+    return false
+  }
+}
 async function handleMoveToTrash(att: AttachmentFile) {
-  const hint = att.linkedNoteIds.length
-    ? `该文件当前被 ${att.linkedNoteIds.length} 篇笔记引用，移入回收站后引用将解除，但仍可在回收站手动恢复。`
+  const move = prepareMove([att])
+  const hint = references(att).length
+    ? `「${att.fileName}」被 ${references(att).length} 篇笔记引用。移入后暂时无法打开，恢复附件后重新关联。`
     : '确定将此文件移入附件回收站吗？附件回收站不会自动永久删除。'
   const ok = await askConfirm({
     title: '移入附件回收站',
@@ -210,13 +229,14 @@ async function handleMoveToTrash(att: AttachmentFile) {
     tone: 'danger'
   })
   if (!ok) return
-  if (previewItem.value?.id === att.id) previewItem.value = null
-  store.moveAttachmentToTrash(att.id)
+  if (!move()) return
   store.showToast('已移入附件回收站', 'info')
 }
 
 async function handleCleanupOrphans() {
-  const count = store.orphanAttachmentsCount.value
+  const files = store.orphanAttachments.value
+  const count = files.length
+  const move = prepareMove(files)
   if (count === 0) {
     store.showToast('当前没有未关联任何笔记的无引用附件', 'info')
     return
@@ -228,8 +248,7 @@ async function handleCleanupOrphans() {
     tone: 'danger'
   })
   if (!ok) return
-  const moved = store.cleanupOrphanAttachments()
-  store.showToast(`已将 ${moved} 个未关联附件移入附件回收站`, 'success')
+  if (move()) store.showToast(`已将 ${count} 个未关联附件移入附件回收站`, 'success')
 }
 </script>
 
@@ -382,12 +401,13 @@ async function handleCleanupOrphans() {
       <div class="preview-links">
         <div class="links-list">
           <strong>引用该附件的笔记：</strong>
-          <template v-if="previewItem.linkedNoteIds.length">
-            <span v-for="nid in previewItem.linkedNoteIds" :key="nid" class="link-chip">
+          <template v-if="references(previewItem).length">
+            <span v-for="nid in references(previewItem)" :key="nid" class="link-chip">
               <button type="button" @click="store.openNoteDetail(nid, false)">{{ noteTitle(nid) }}</button>
               <button type="button" title="仅解除引用（不删文件）" @click="store.unlinkAttachmentFromNote(previewItem.id, nid)">×</button>
             </span>
           </template>
+          <span v-else-if="refsFor(previewItem)?.reserved" class="muted">引用笔记在回收站，恢复后可打开。</span>
           <span v-else class="muted">
             当前无活跃引用{{ previewItem.historicalRefNoteTitle ? `（${previewItem.historicalRefNoteTitle}）` : '' }}
           </span>
@@ -433,8 +453,7 @@ async function handleCleanupOrphans() {
           <h3 class="att-name" :title="att.fileName">{{ att.fileName }}</h3>
           <div class="att-meta tnum">{{ formatSize(att.sizeBytes) }} · {{ att.uploadedAt }}</div>
           <div class="att-ref">
-            <span v-if="att.linkedNoteIds.length" class="zh-pill zh-pill-green">已关联 {{ att.linkedNoteIds.length }} 篇</span>
-            <span v-else class="zh-pill zh-pill-neutral">未关联</span>
+            <span class="zh-pill" :class="references(att).length ? 'zh-pill-green' : 'zh-pill-neutral'">{{ referenceLabel(att) }}</span>
           </div>
         </div>
 
@@ -464,9 +483,9 @@ async function handleCleanupOrphans() {
         <strong class="att-list-name" @click="previewItem = att">{{ att.fileName }}</strong>
         <span class="zh-pill zh-pill-neutral tnum">{{ formatSize(att.sizeBytes) }}</span>
         <span class="status-inline" :class="att.syncStatus">{{ statusLabel(att) }}</span>
-        <span class="muted tnum">{{ att.linkedNoteIds.length ? `${att.linkedNoteIds.length} 篇引用` : '未关联' }}</span>
+        <span class="muted tnum">{{ referenceLabel(att) }}</span>
         <button type="button" class="zh-btn-soft sm-btn" @click="previewItem = att">详情</button>
-        <button type="button" class="icon-del" @click="handleMoveToTrash(att)"><ZhIcon name="trash" :size="14" /></button>
+        <button type="button" class="icon-del" aria-label="移入附件回收站" @click="handleMoveToTrash(att)"><ZhIcon name="trash" :size="14" /></button>
       </div>
     </section>
   </div>

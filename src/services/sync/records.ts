@@ -84,18 +84,19 @@ export function validRow(kind:Kind, id:string, row:Record<string, unknown> | nul
       && Number.isFinite(row.endedAt) && (row.segments === undefined || (Array.isArray(row.segments)
         && row.segments.every(seg=>seg && Number.isFinite(seg.start) && Number.isFinite(seg.end) && seg.start<=seg.end)))
     case 'bookmark': return str('name') && str('url') && arrays('tags')
-    case 'attachment': return str('fileName') && str('checksum') && arrays('linkedNoteIds') && Number.isFinite(row.sizeBytes)
+    case 'attachment': return str('fileName') && str('checksum') && Array.isArray(row.linkedNoteIds)
+      && row.linkedNoteIds.every(id=>typeof id==='string') && Number.isFinite(row.sizeBytes)
   }
 }
 
-export function replaceRecord(rows:Row[], kind:Kind, id:string, data:Row | null) {
+export function replaceRecord(rows:Row[], kind:Kind, id:string, data:Row | null, recycled?:Row) {
   const i = rows.findIndex(r=>r.id === id)
   if (!data) {
     if (i >= 0) rows.splice(i,1)
     return
   }
   const row = portable(kind,data)
-  const old = rows[i]
+  const old = rows[i] ?? (recycled?.id===id ? recycled : undefined)
   if (kind === 'note') {
     row.syncState = 'synced'
     if (old?.lastViewedAt) row.lastViewedAt = old.lastViewedAt

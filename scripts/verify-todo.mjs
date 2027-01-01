@@ -439,6 +439,12 @@ try {
   assert.equal(await digestFile(original.slice()), digest)
   assert.notEqual(await digestFile(new Blob([bytes])), digest)
   const copy = { ...file, id:'material-1',localCopy:true,checksum:digest,linkedNoteIds:[] }
+  const {materialCaptions} = await vite.ssrLoadModule('/src/utils/materialCaptions.ts')
+  const label = (kind,rows) => materialCaptions([{...copy,fileType:kind,syncStatus:'ready'}],rows).get(copy.id)
+  const progress = {id:'phone',fileId:copy.id,checksum:digest,value:3,updatedAt:10}
+  assert.equal(label('pdf',[progress,{...progress,checksum:'old',value:8,updatedAt:11}]),'PDF · 第 3 页')
+  assert.equal(label('audio',[{...progress,value:26}]),'音频 · 上次播放至 00:26')
+  assert.ok(!label('video',[{...progress,value:0}]).includes('00:00'))
   store.attachments.value.unshift(copy)
   const first = store.reuseMaterial(copy.id,{})
   const linked = store.reuseMaterial(copy.id,{projectId:project.id})
@@ -452,7 +458,31 @@ try {
   assert.equal(find(first.noteId).marks[0].text,'读书笔记')
   store.takeTrashItemForRestore(store.trashItems.value.find(t=>t.originalId===copy.id).id)
   assert.ok(find(first.noteId).attachmentIds.includes(copy.id))
+  const binId = id => store.trashItems.value.find(t=>t.originalId===id).id
+  const liveCopy = () => store.attachments.value.find(f=>f.id===copy.id)
+  for (const fileFirst of [true,false]) for (const restoreFileFirst of [true,false]) {
+    const recycleFile = () => assert.ok(store.moveAttachmentToTrash(copy.id))
+    const recycleNote = () => assert.ok(store.moveNoteToTrash(first.noteId))
+    for (const remove of fileFirst ? [recycleFile,recycleNote] : [recycleNote,recycleFile]) remove()
+    const pair = [copy.id,first.noteId]
+    for (const id of restoreFileFirst ? pair : pair.reverse()) {
+      assert.ok(store.restoreTrashEntry(binId(id)))
+      if (id===copy.id && !find(first.noteId)) {
+        assert.ok(store.attachmentReferences.value.get(copy.id).reserved)
+        assert.ok(!store.orphanAttachments.value.includes(liveCopy()))
+      }
+    }
+    assert.deepEqual(find(first.noteId).attachmentIds,[copy.id])
+    assert.deepEqual(liveCopy().linkedNoteIds,[first.noteId])
+    assert.ok(find(project.id).project.noteIds.includes(first.noteId))
+    assert.equal(find(first.noteId).marks[0].position,8)
+  }
   window.localStorage.setItem = (key, value) => key.startsWith('zhiji-knowledge-v2:') ? full() : write(key, value)
+  const beforeBin = store.trashItems.value.length
+  assert.equal(store.moveAttachmentsToTrash([liveCopy(),store.attachments.value.find(a=>a.id===file.id)]),false)
+  assert.equal(store.trashItems.value.length,beforeBin)
+  assert.deepEqual(find(first.noteId).attachmentIds,[copy.id])
+  assert.ok(liveCopy())
   assert.equal(store.commitNote({ ...find(first.noteId), marks:[] }),null)
   assert.equal(find(first.noteId).marks[0].position,8)
   window.localStorage.setItem = write

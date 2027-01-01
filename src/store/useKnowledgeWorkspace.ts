@@ -242,7 +242,31 @@ const selectedNote = computed(
 const inboxNotesCount = computed(() => knowledgeNotes.value.filter(n => n.category === '收集箱').length)
 const pinnedNotesCount = computed(() => knowledgeNotes.value.filter(n => n.pinned).length)
 const conflictNotesCount = computed(() => knowledgeNotes.value.filter(n => !!n.conflict).length)
-const orphanAttachmentsCount = computed(() => attachments.value.filter(a => a.linkedNoteIds.length === 0).length)
+// 只把当前笔记计为活跃引用。回收站中的笔记仍可能需要原件，不能作为无引用文件清理。
+const attachmentReferences = computed(() => {
+  const refs = new Map(attachments.value.map(a => [a.id,{ active: [] as string[], reserved: false }]))
+  const removed = new Set<string>()
+  for (const item of trashItems.value) {
+    if (item.kind !== 'note') continue
+    removed.add(item.originalId)
+    for (const id of (item.payload as KnowledgeNote).attachmentIds ?? []) {
+      const info = refs.get(id)
+      if (info) info.reserved = true
+    }
+  }
+  for (const file of attachments.value) {
+    if (file.linkedNoteIds.some(id => removed.has(id))) refs.get(file.id)!.reserved = true
+  }
+  for (const note of knowledgeNotes.value) {
+    for (const id of new Set(note.attachmentIds)) refs.get(id)?.active.push(note.id)
+  }
+  return refs
+})
+const orphanAttachments = computed(() => attachments.value.filter(a => {
+  const refs = attachmentReferences.value.get(a.id)
+  return refs && !refs.active.length && !refs.reserved
+}))
+const orphanAttachmentsCount = computed(() => orphanAttachments.value.length)
 
 function switchWorkspace(ws: WorkspaceId, todayStr: string) {
   if (ws === currentWorkspace.value) return
@@ -725,13 +749,7 @@ function moveNoteToTrash(id:string) {
   return note && moveNotesToTrash([note]) ? note : null
 }
 
-function moveAttachmentToTrash(id: string): AttachmentFile | null {
-  const idx = attachments.value.findIndex(a => a.id === id)
-  if (idx < 0) return null
-  const [removed] = attachments.value.splice(idx, 1)
-  for (const n of knowledgeNotes.value) {
-    n.attachmentIds = n.attachmentIds.filter(aid => aid !== id)
-  }
+function recycleAttachment(removed: AttachmentFile) {
   pushTrashEntry({
     kind: 'attachment',
     originalId: removed.id,
@@ -742,7 +760,29 @@ function moveAttachmentToTrash(id: string): AttachmentFile | null {
     retentionRule: 'manual-only',
     payload: safeClone(removed)
   })
-  return removed
+}
+
+function moveAttachmentsToTrash(files:AttachmentFile[]) {
+  const ids = new Set(files.map(a=>a.id))
+  if (!ids.size || ids.size !== files.length || files.some(a=>!attachments.value.includes(a))) return false
+  const linked = knowledgeNotes.value.filter(n=>n.attachmentIds.some(id=>ids.has(id)))
+  if (linked.some(n=>n.conflict)) return false
+  const previous = attachments.value
+  const links = linked.map(n=>n.attachmentIds)
+  const count = trashItems.value.length
+  for (const file of files) recycleAttachment(file)
+  attachments.value = previous.filter(a=>!ids.has(a.id))
+  for (const n of linked) n.attachmentIds = n.attachmentIds.filter(id=>!ids.has(id))
+  if (persistKnowledgeSpace()) return true
+  attachments.value = previous
+  linked.forEach((n,i)=>{ n.attachmentIds = links[i] })
+  trashItems.value.splice(0,trashItems.value.length-count)
+  return false
+}
+
+function moveAttachmentToTrash(id:string) {
+  const file = attachments.value.find(a=>a.id === id)
+  return file && moveAttachmentsToTrash([file]) ? file : null
 }
 
 interface ImportTarget {
@@ -788,6 +828,7 @@ async function importMaterial(file:File, checksum:string, target:ImportTarget, w
   const key = fileKey(ws,id)
   const kind = classify(file.name,file.type)
   const cover = await makeCover(file,kind)
+  if (ws !== currentWorkspace.value || (old && !attachments.value.includes(old))) throw new Error('目标附件已变化，请重新打开。')
   await storeFile(key,file,cover)
   try {
     if (currentWorkspace.value !== ws) throw new Error('资料空间已切换，导入已取消。')
@@ -809,7 +850,8 @@ async function importMaterial(file:File, checksum:string, target:ImportTarget, w
     return saved
   } catch (error) {
     if (!old && currentWorkspace.value === ws) attachments.value = attachments.value.filter(a=>a.id !== id)
-    await removeFiles([key])
+    // 补回的是已有 ID 的已校验原件。并发删除可能已将其移入回收站。
+    if (!old) await removeFiles([key])
     throw error
   }
 }
@@ -827,14 +869,6 @@ function unlinkAttachmentFromNote(attachmentId: string, noteId: string) {
   const note = knowledgeNotes.value.find(n => n.id === noteId)
   if (att) att.linkedNoteIds = att.linkedNoteIds.filter(id => id !== noteId)
   if (note) note.attachmentIds = note.attachmentIds.filter(id => id !== attachmentId)
-}
-
-function cleanupOrphanAttachments(): number {
-  const orphans = attachments.value.filter(a => a.linkedNoteIds.length === 0)
-  for (const item of orphans) {
-    moveAttachmentToTrash(item.id)
-  }
-  return orphans.length
 }
 
 function saveBookmark(input: Omit<WebBookmark, 'id' | 'createdAt' | 'domain' | 'status'> & { id?: string }): WebBookmark {
@@ -1012,6 +1046,10 @@ function takeTrashItemForRestore(id: string): TrashEntry | null {
   const [item] = trashItems.value.splice(idx, 1)
   if (item.kind === 'note') {
     const note = safeClone(item.payload as KnowledgeNote)
+    // 附件先被移走、又先恢复时，唯一保留下来的关系在附件一侧。
+    for (const att of attachments.value) {
+      if (att.linkedNoteIds.includes(note.id) && !note.attachmentIds.includes(att.id)) note.attachmentIds.push(att.id)
+    }
     knowledgeNotes.value.unshift(note)
     syncAttachmentBackLinks(note.id, note.attachmentIds)
   } else if (item.kind === 'attachment') {
@@ -1020,7 +1058,10 @@ function takeTrashItemForRestore(id: string): TrashEntry | null {
     for (const n of knowledgeNotes.value) {
       if (att.linkedNoteIds.includes(n.id) && !n.attachmentIds.includes(att.id)) n.attachmentIds.push(att.id)
     }
-    att.linkedNoteIds = knowledgeNotes.value.filter(n=>n.attachmentIds.includes(att.id)).map(n=>n.id)
+    // 不按当前列表重建全部引用，仍在回收站的笔记要等其恢复后重新关联。
+    const links = new Set(att.linkedNoteIds)
+    for (const n of knowledgeNotes.value) if (n.attachmentIds.includes(att.id)) links.add(n.id)
+    att.linkedNoteIds = [...links]
   }
   return item
 }
@@ -1111,7 +1152,7 @@ export function useKnowledgeWorkspace() {
     inboxNotesCount,
     pinnedNotesCount,
     conflictNotesCount,
-    orphanAttachmentsCount,
+    attachmentReferences, orphanAttachments, orphanAttachmentsCount,
     switchWorkspace,
     getNoteDisplayTitle,
     readNewDraft,
@@ -1137,12 +1178,11 @@ export function useKnowledgeWorkspace() {
     batchUpdateNotes,
     pushTrashEntry,
     moveNoteToTrash,
-    moveAttachmentToTrash,
+    moveAttachmentToTrash, moveAttachmentsToTrash,
     importMaterial,
     reuseMaterial,
     linkAttachmentToNote,
     unlinkAttachmentFromNote,
-    cleanupOrphanAttachments,
     saveBookmark,
     deleteBookmark,
     togglePinBookmark,

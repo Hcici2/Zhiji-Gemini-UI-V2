@@ -81,6 +81,8 @@ adb -s emulator-5554 reverse tcp:8787 tcp:8787
 
 按需另跑 `node scripts/verify-sync.cjs --recovery` 测试草稿、回收站和重叠用时，以及 `node scripts/verify-sync.cjs --storage` 测试清理中断下载和重新下载。`node scripts/verify-sync.cjs --plan-recovery` 验证计划、打卡、用时和复盘恢复及长文草稿保护。`node scripts/verify-sync.cjs --project-cycle` 验证项目表单草稿、双端修改、归档、重开及误删恢复。这些脚本使用同一个测试端口，需逐个运行。见[恢复操作](docs/PRODUCT_MANUAL.md#草稿误删与重叠用时)。
 
+要检查附件与项目的相互恢复，安装 FFmpeg 并确保命令行能找到 `ffmpeg`，单独运行 `node scripts/verify-sync.cjs --materials`。脚本生成一份三页 PDF、WAV、WebM、PNG 和中文文本。它用两个独立浏览器环境验证断点续传、播放、阅读笔记和成果标记、误删恢复，再用全新的浏览器环境核对手动补回。详见[如何换设备](docs/PRODUCT_MANUAL.md#换设备继续用)。
+
 ## 后续工作
 
 见[按优先级核对的产品清单](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。旧版部署文档、原型和构建脚本不能作为客户端已上架或生产环境已验证的证明。

@@ -84,7 +84,9 @@ async function load(){
   loading.value=true
   try {
     const original=await readOriginal(workspace,props.file)
-    if (!active || !original) return
+    if (!active) return
+    if (props.file.localCopy) props.file.syncStatus = original ? 'ready' : 'missing'
+    if (!original) return
     blob.value=original
     if (media || kind==='image') url.value=URL.createObjectURL(original)
     else if (readableText(props.file)) body.value=await original.slice(0,maxText).text()

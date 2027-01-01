@@ -4,7 +4,7 @@ import ZhIcon, { type ZhIconName } from '../components/ZhIcon.vue'
 import ZhMarkdownView from '../components/ZhMarkdownView.vue'
 import MaterialCover from '../components/MaterialCover.vue'
 import MaterialImport from '../components/MaterialImport.vue'
-import { kindLabels, fileSize } from '../services/localFiles'
+import { materialCaptions } from '../utils/materialCaptions'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import type { KnowledgeViewMode, KnowledgeNote } from '../types'
@@ -101,6 +101,7 @@ const viewMode = computed({
 })
 
 const files = computed(() => new Map(store.attachments.value.map(a => [a.id,a])))
+const captions = computed(()=>materialCaptions(store.attachments.value,store.positions.value))
 function file(n: KnowledgeNote) {
   return files.value.get(n.attachmentIds[0])
 }
@@ -124,7 +125,7 @@ function caption(n: KnowledgeNote) {
     if (i >= 0) return (i>16?'…':'') + n.body.slice(Math.max(0,i-16), i+90)
   }
   const att = file(n)
-  return (n.body.trim() && n.excerpt) || n.sourceUrl || (att ? kindLabels[att.fileType] + ' · ' + fileSize(att.sizeBytes) : '')
+  return (n.body.trim() && n.excerpt) || n.sourceUrl || (att && captions.value.get(att.id)) || ''
 }
 const hasBlankNotes = computed(()=>store.knowledgeNotes.value.some(n=>!hasNoteContent(n)))
 const filtered = computed(() => {

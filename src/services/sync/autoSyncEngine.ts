@@ -97,6 +97,10 @@ function merge(store:Store,state:Index,incoming:SyncPullChange[]) {
     const here = local.get(key) ?? null
     const current = fingerprint(here)
     const digest = fingerprint(remote)
+    // 对端恢复附件时，先保留本机回收项中的副本、封面状态，再移除回收项。
+    const recycled = kind==='attachment' && remote && base?.trashId
+      ? store.trashItems.value.find(t=>t.id===base.trashId && t.kind===kind && t.originalId===id)?.payload as unknown as Row|undefined
+      : undefined
     const link=mergeTrash(store,kind,id,base,ch.op==='soft_delete'?ch.payload?.recycled:undefined,rows[kind].find(r=>r.id===id) ?? null)
     const entry:Entry = { version:ch.version, digest, ...link }
     if (current !== digest) {
@@ -104,7 +108,7 @@ function merge(store:Store,state:Index,incoming:SyncPullChange[]) {
         // 本机改动或删除尚未确认时，不能用远端内容直接覆盖。
         entry.conflict = remote
       } else {
-        replaceRecord(rows[kind],kind,id,remote)
+        replaceRecord(rows[kind],kind,id,remote,recycled)
         updated++
       }
     }

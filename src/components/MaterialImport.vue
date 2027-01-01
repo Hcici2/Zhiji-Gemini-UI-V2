@@ -18,6 +18,7 @@ const busy = ref(false)
 const error = ref('')
 const queue = shallowRef<File[]>([])
 const found = shallowRef<AttachmentFile>()
+const missingCopy = ref(false)
 const saved = ref(0)
 let checksum = ''
 let session = 0
@@ -69,16 +70,25 @@ async function run(action:'check' | 'copy' | 'reuse' | 'skip' = 'check') {
       const file = queue.value[0]
       if (action === 'check') {
         found.value = undefined
+        missingCopy.value = false
         checksum = await digestFile(file)
         if (current !== session) return
+        let missing:AttachmentFile|undefined
         for (const candidate of store.attachments.value) {
           if (!candidate.localCopy || candidate.checksum !== checksum) continue
           const exists = await readOriginal(ws,candidate)
           if (current !== session) return
           if (exists) { found.value = candidate; return }
+          missing ??= candidate
         }
+        if (missing) { found.value=missing; missingCopy.value=true; return }
       }
       if (action !== 'skip') {
+        if (action === 'reuse' && found.value && missingCopy.value) {
+          await store.importMaterial(file,checksum,{},ws,found.value.id)
+          if (current !== session) return
+          missingCopy.value=false
+        }
         const result = action === 'reuse' && found.value
           ? store.reuseMaterial(found.value.id,target)
           : await store.importMaterial(file,checksum,target,ws)
@@ -92,7 +102,7 @@ async function run(action:'check' | 'copy' | 'reuse' | 'skip' = 'check') {
       action = 'check'
     }
     if (saved.value) {
-      store.showToast('已保存 ' + saved.value + ' 份资料 · 仅本机','success')
+      store.showToast('已保存 ' + saved.value + ' 份资料 · 原件保存在本机','success')
       emit('finished')
     }
     reset()
@@ -129,10 +139,11 @@ defineExpose({ show, choose: () => selector.value?.click() })
             </div>
           </div>
           <template v-if="found">
-            <p>与「{{ found.fileName }}」的内容相同。使用已有文件可节省空间。</p>
+            <p v-if="missingCopy">「{{ found.fileName }}」已在知识库中。补回本机原件可沿用原有笔记和进度。</p>
+            <p v-else>与「{{ found.fileName }}」的内容相同。使用已有文件可节省空间。</p>
             <p v-if="folder">使用已有文件会将本项目里的这份资料移到「{{ folder.name }}」。</p>
             <div class="choices">
-              <button class="zh-btn-primary reuse" :disabled="busy" @click="run('reuse')">使用已有文件</button>
+              <button class="zh-btn-primary reuse" :disabled="busy" @click="run('reuse')">{{ missingCopy ? '补回并使用' : '使用已有文件' }}</button>
               <button class="zh-btn-soft" :disabled="busy" @click="run('copy')">另存一份</button>
               <button class="zh-btn-soft" :disabled="busy" @click="run('skip')">跳过</button>
             </div>

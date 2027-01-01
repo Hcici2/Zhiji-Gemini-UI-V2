@@ -1,5 +1,6 @@
 // 与 verify-sync 共用隔离浏览器、账号和内存数据库。用 node scripts/verify-sync.cjs --continuity 执行。
 const assert = require('node:assert/strict')
+const {silentWav,pages} = require('./material-samples.cjs')
 module.exports = async function verifyContinuity(a,b,{saved,capture}) {
   await a.auth(true)
   await b.auth()
@@ -76,41 +77,6 @@ module.exports = async function verifyContinuity(a,b,{saved,capture}) {
   console.log('Reverse stopwatch handoff, desktop end and save OK')
   await mediaJourney(a,b)
 
-  function silentWav() {
-    const data=Buffer.alloc(44+48000*2*52)
-    data.write('RIFF')
-    data.writeUInt32LE(data.length-8,4)
-    data.write('WAVEfmt ',8)
-    data.writeUInt32LE(16,16)
-    data.writeUInt16LE(1,20)
-    data.writeUInt16LE(1,22)
-    data.writeUInt32LE(48000,24)
-    data.writeUInt32LE(96000,28)
-    data.writeUInt16LE(2,32)
-    data.writeUInt16LE(16,34)
-    data.write('data',36)
-    data.writeUInt32LE(data.length-44,40)
-    return data
-  }
-  function pages() {
-    let result='%PDF-1.4\n'
-    const offsets=[]
-    function object(s) {
-      offsets.push(result.length)
-      result+=offsets.length+' 0 obj\n'+s+'\nendobj\n'
-    }
-    object('<< /Type /Catalog /Pages 2 0 R >>')
-    object('<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>')
-    for(let n=0;n<3;n++) object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 540] /Resources << /Font << /F1 6 0 R >> >> /Contents '+(7+n)+' 0 R >>')
-    object('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
-    for(let n=1;n<=3;n++) {
-      const body='BT /F1 24 Tf 42 450 Td (Field notes / '+n+') Tj ET\n'
-      object('<< /Length '+body.length+' >>\nstream\n'+body+'endstream')
-    }
-    const end=result.length
-    result+='xref\n0 10\n0000000000 65535 f \n'+offsets.map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')
-    return Buffer.from(result+'trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n'+end+'\n%%EOF\n')
-  }
 
   async function mediaJourney(a,b) {
     for (const c of [a,b]) { await c.p.reload(); await c.nav('知识库') }

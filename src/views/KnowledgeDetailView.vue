@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
-import type { KnowledgeNote } from '../types'
+import type { AttachmentFile, KnowledgeNote } from '../types'
 import ReadingNotes from '../components/ReadingNotes.vue'
 import MaterialReader from '../components/MaterialReader.vue'
 import MaterialImport from '../components/MaterialImport.vue'
@@ -286,6 +286,13 @@ const availableToLink = computed(() => {
 const attachedFiles = computed(() => {
   if (!note.value) return []
   return store.attachments.value.filter(a => note.value!.attachmentIds.includes(a.id))
+})
+const recycledFiles = computed(() => {
+  const id = note.value?.id
+  if (!id) return []
+  return store.trashItems.value.filter(t=>t.kind==='attachment' &&
+    (t.payload as AttachmentFile).linkedNoteIds?.includes(id) &&
+    !store.attachments.value.some(a=>a.id===t.originalId))
 })
 
 const detachedMarks = computed(() => note.value?.marks?.filter(m=>m.fileId &&
@@ -639,6 +646,11 @@ function downloadNoteMd() {
             </nav>
             <MaterialReader ref="reader" :file="displayedFile" :key="note.id + displayedFile.id" :date="source ? undefined : note.archiveDate"/>
           </div>
+          <div v-for="item in recycledFiles" :key="item.id" class="recycled-file">
+            <ZhIcon name="paperclip" :size="17"/>
+            <span>{{ item.title }} 已移入回收站</span>
+            <button class="zh-btn-soft" @click="store.restoreTrashEntry(item.id) && showFile(item.originalId)">恢复附件</button>
+          </div>
           <!-- 阅读态正文查找与命中切换条（点击顶栏查找图标展开） -->
           <details v-if="detachedMarks?.length" class="organize">
             <summary>已移出文件的标记 · {{ detachedMarks.length }}</summary>
@@ -902,6 +914,9 @@ function downloadNoteMd() {
 .file-tools { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
 .connections .side-add-row { flex-wrap:wrap }
 .reader-anchor { scroll-margin-top:90px;min-width:0 }
+.recycled-file { display:flex; align-items:center; gap:10px; margin-block:12px; font-size:14px; color:var(--zh-muted) }
+.recycled-file span { flex:1; min-width:0; overflow-wrap:anywhere }
+.recycled-file button { flex:none; min-height:42px; white-space:nowrap }
 .draft-status { display:none;color:var(--zh-muted) }
 .files { display:flex;gap:6px;overflow-x:auto }
 .files button { padding:10px 14px;max-width:200px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;flex:none;border-radius:16px;font-size:14px;border:0;color:var(--zh-muted);background:var(--zh-field) }

@@ -275,7 +275,14 @@ async function main(){
     await a.p.goto(origin)
     b=ui(await browser.newPage({viewport:{width:390,height:860}}),true)
     await b.p.goto(origin)
-    if (process.argv.includes('--project-cycle')) {
+    if (process.argv.includes('--materials')) {
+      const freshClient=async()=>{
+        const c=ui(await browser.newPage({viewport:{width:390,height:860}}),true)
+        await c.p.goto(origin)
+        return c
+      }
+      await require('./verify-materials.cjs')(a,b,{capture,saved,freshClient})
+    } else if (process.argv.includes('--project-cycle')) {
       await require('./verify-project-cycle.cjs')(a,b,{capture})
     } else if (process.argv.includes('--plan-recovery')) {
       await require('./verify-plan-recovery.cjs')(a,b,{capture})
