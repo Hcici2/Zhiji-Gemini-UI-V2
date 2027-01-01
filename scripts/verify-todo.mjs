@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { ref } from 'vue'
 import { shiftDateStr } from '../src/utils/date.ts'
 
 // 在内存中加载真实 Store，避免触碰浏览器和模拟器的工作区。
@@ -348,6 +349,72 @@ try {
     child.id,'资料',folder.id),null)
   assert.equal(store.knowledgeNotes.value.length,countBefore)
   console.log('PROJECT FOLDERS / ORIGINALS / UNDO / ROLLBACK TESTS PASSED')
+  {
+    const {isArchived,validClosures} = await vite.ssrLoadModule('/src/utils/project.ts')
+    const {createProjectDrafts} = await vite.ssrLoadModule('/src/store/projectDrafts.ts')
+    const ws = ref('local')
+    const drafts = createProjectDrafts(ws)
+    const target = {projectId:child.id,projectTitle:child.title,form:'step',text:'带上反光板',base:'试拍'}
+    assert.ok(drafts.save(target))
+    assert.ok(drafts.save({...target,projectId:project.id,text:'查看天气'}))
+    assert.ok(drafts.save({...target,form:'capture',kind:'决定',attachmentIds:['recording']}))
+    assert.equal(drafts.rows.value.length,3)
+    ws.value='account-research'
+    assert.equal(drafts.rows.value.length,0)
+    ws.value='local'
+    assert.equal(drafts.find(target).text,'带上反光板')
+    assert.deepEqual(drafts.find({...target,form:'capture'}).attachmentIds,['recording'])
+    assert.equal(drafts.find({...target,projectId:project.id}).text,'查看天气')
+    const original = find(child.id)
+    const countTrash = store.trashItems.value.length
+    window.localStorage.setItem=full
+    assert.equal(drafts.save({...target,text:'未落盘'}),false)
+    assert.ok(drafts.failed(target))
+    assert.equal(drafts.find(target).text,'未落盘')
+    assert.equal(store.closeProjectCycle(original,'失败'),false)
+    assert.equal(store.moveNotesToTrash([original,find(project.id)]),false)
+    assert.equal(store.trashItems.value.length,countTrash)
+    assert.ok(find(project.id) && !isArchived(find(child.id)))
+    window.localStorage.setItem=write
+    const totals = {materials:2,plans:1,results:1,seconds:61}
+    assert.ok(store.closeProjectCycle(find(child.id),'保留下次的拍摄参数',totals))
+    const closeout = brief(child).find(entry=>entry.source==='项目归档')
+    assert.ok(closeout.details.includes('保留下次的拍摄参数') && closeout.details.includes('1分1秒'))
+    assert.ok(!briefText(child.title,brief(child),['note-'+choice.id]).includes('保留下次的拍摄参数'))
+    assert.equal(store.moveNotesToTrash([original]),false)
+    assert.equal(store.closeProjectCycle(find(child.id),'重复'),false)
+    assert.ok(isArchived(find(child.id)))
+    assert.equal(feed().total,61)
+    assert.equal(feed().results.length,1)
+    assert.ok(store.reopenProject(find(child.id)))
+    assert.ok(!isArchived(find(child.id)))
+    assert.ok(store.closeProjectCycle(find(child.id),'第二轮'))
+    assert.ok(validClosures(childData().closures))
+    assert.equal(validClosures([{at:7,summary:'',totals:{seconds:-1}}]),false)
+    assert.equal(validClosures([{at:1,summary:'一'},{at:2,summary:'二'}]),false)
+    const archived = JSON.parse(JSON.stringify(childData()))
+    const {backupContent,previewBackup} = await vite.ssrLoadModule('/src/services/backupRecords.ts')
+    const snapshot = JSON.parse(JSON.stringify(backupContent(store)))
+    assert.ok(!JSON.stringify(snapshot).includes(target.text))
+    const exported = snapshot.knowledgeNotes.find(n=>n.id===child.id)
+    assert.deepEqual(exported.project.closures,archived.closures)
+    assert.ok(store.moveNotesToTrash([find(child.id)]))
+    assert.ok(!find(child.id) && find(choice.id))
+    const preview = previewBackup(store,{knowledgeNotes:[exported]})
+    assert.deepEqual(preview.additions[0].row.project.closures,archived.closures)
+    exported.project.closures[0].totals.seconds = -1
+    assert.throws(()=>previewBackup(store,{knowledgeNotes:[exported]}),/未合并/)
+    assert.ok(store.restoreTrashEntry(store.trashItems.value[0].id))
+    assert.deepEqual(JSON.parse(JSON.stringify(childData())),archived)
+    assert.equal(childData().closures.length,2)
+    assert.deepEqual(childData().closures[0].totals,totals)
+    assert.ok(childData().closures[0].reopenedAt)
+    assert.ok(store.reopenProject(find(child.id)))
+    assert.equal(feed().total,61)
+    drafts.reset()
+    assert.ok(![...data.keys()].some(k=>k.startsWith('zhiji-project-draft-v1:')))
+    console.log('PROJECT DRAFT ISOLATION / FULL STORAGE / REPEATED CLOSURE / RECYCLE PASSED')
+  }
 
   const { classify, fileKey, fileSize, markLabel, webLink, readOriginal, digestFile, positionKey, savedPosition } =
     await vite.ssrLoadModule('/src/services/localFiles.ts')

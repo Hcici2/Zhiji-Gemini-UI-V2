@@ -148,7 +148,7 @@ async function executePurge() {
           <div class="trash-title-row">
             <h3>{{ item.title }}</h3>
             <span class="zh-pill" :class="item.kind === 'attachment' ? 'zh-pill-amber' : 'zh-pill-green'">
-              {{ kindBadge(item.kind) }}
+              {{ item.kind === 'note' && 'project' in item.payload && item.payload.project ? '项目' : kindBadge(item.kind) }}
             </span>
             <span class="policy-tag">
               {{ sharedTrashIds.has(item.id) ? '已同步' : '本机' }}

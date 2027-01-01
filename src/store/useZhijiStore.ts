@@ -194,6 +194,9 @@ const parentProject = computed(() => {
 let libraryScroll = 0
 let parentScroll = 0
 watch(knowledgeWs.currentWorkspace, () => { projectId.value = '' })
+watch(currentProject, current => {
+  if (!current && projectId.value) projectId.value = ''
+})
 function openKnowledge(id: string) {
   const note = knowledgeWs.knowledgeNotes.value.find(n => n.id === id)
   if (!note) return

@@ -404,15 +404,20 @@ function handleDuplicate() {
 }
 
 async function handleMoveToTrash() {
-  if (!note.value) return
+  const original = store.selectedNote.value
+  if (!original) return
   const ok = await askConfirm({
     title: '移入回收站',
-    message: `确定将「${store.getNoteDisplayTitle(note.value)}」移入回收站吗？可在回收站完整恢复。`,
+    message: `确定将「${store.getNoteDisplayTitle(original)}」移入回收站吗？` +
+      (original.project ? '关联资料、计划和子项目会保留。' : '可在回收站恢复。'),
     confirmText: '移入回收站',
     tone: 'danger'
   })
   if (!ok) return
-  store.moveNoteToTrash(note.value.id)
+  if (!store.moveNotesToTrash([original])) {
+    store.showToast('未移入回收站，请核对最新内容和存储空间', 'warning')
+    return
+  }
   store.showToast('笔记已移入回收站', 'info')
   store.navigateTo('knowledge')
 }

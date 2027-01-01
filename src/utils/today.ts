@@ -1,4 +1,5 @@
 import type { KnowledgeNote, TodoHabitItem } from '../types'
+import { isArchived } from './project'
 
 export function hasNoteContent(note: KnowledgeNote) {
   return !!(note.title.trim() || note.body.trim() || note.sourceUrl?.trim() ||
@@ -7,7 +8,7 @@ export function hasNoteContent(note: KnowledgeNote) {
 
 // 沿用最近访问 / 保存顺序。旧库没有 progressAt 时，优先上次阅读的位置。
 export function recentNotes(notes: KnowledgeNote[], last?: KnowledgeNote | null) {
-  const list = notes.filter(hasNoteContent).sort((a,b) => {
+  const list = notes.filter(n => hasNoteContent(n) && !isArchived(n)).sort((a,b) => {
     if (a.progressAt || b.progressAt) return (b.progressAt ?? 0) - (a.progressAt ?? 0) || Number(!!b.project) - Number(!!a.project)
     return b.updatedAt.localeCompare(a.updatedAt)
   })

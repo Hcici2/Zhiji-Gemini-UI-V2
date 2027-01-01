@@ -15,6 +15,25 @@ const expanded = ref(false)
 const kinds: ProjectRecordKind[] = ['进展', '想法', '问题', '决定', '复盘']
 const kind = ref<ProjectRecordKind>('进展')
 const count = computed(() => selected.value.length)
+const drafts = store.projectDrafts
+const target = props.projectId ? {projectId:props.projectId, form:'capture' as const} : null
+const draft = target && drafts.find(target)
+if (draft) {
+  text.value = draft.text
+  selected.value = [...(draft.attachmentIds ?? [])]
+  kind.value = draft.kind ?? '进展'
+}
+const missingFiles = computed(() => selected.value.filter(id=>!store.attachments.value.some(file=>file.id===id)))
+const workspace = store.currentWorkspace.value
+watch([text,selected,kind], () => {
+  if (!target || workspace !== store.currentWorkspace.value) return
+  if (!text.value.trim() && !count.value) {
+    drafts.clear(target)
+    return
+  }
+  drafts.save({...target, projectTitle:store.currentProject.value?.title ?? '', base:'',
+    text:text.value, attachmentIds:selected.value, kind:kind.value})
+}, {flush:'sync',deep:true})
 watch([store.currentWorkspace, () => props.projectId], reset)
 function reset() {
   kind.value = '进展'
@@ -44,6 +63,13 @@ function submit() {
     <textarea v-model="text" aria-label="速记内容" class="zh-input" :rows="compact ? 1 : 2"
       :placeholder="projectId ? kind === '决定' ? '决定怎么做？为什么？' : '写下这次的' + kind + '…' : compact ? '记下此刻的想法…' : '记下想法、摘抄或链接…'"
       @keydown.ctrl.enter.prevent="!$event.isComposing && submit()" @keydown.meta.enter.prevent="!$event.isComposing && submit()"/>
+    <p v-if="target && drafts.find(target)" :role="drafts.failed(target)?'alert':'status'">
+      {{ drafts.failed(target) ? '暂存失败，离开前请先复制文字' : '草稿已存本机' }}
+    </p>
+    <p v-if="target && missingFiles.length" role="alert">
+      部分附件已移除，请先恢复附件或
+      <button type="button" class="zh-btn-soft" @click="selected=selected.filter(id=>!missingFiles.includes(id))">取消缺失的引用</button>
+    </p>
     <div v-if="!compact" class="capture-tools">
       <button type="button" class="zh-btn-soft" :aria-expanded="expanded" @click="expanded = !expanded">
         <ZhIcon name="paperclip" :size="15"/>已有附件{{ count ? ' · ' + count : '' }}

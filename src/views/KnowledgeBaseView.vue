@@ -8,7 +8,9 @@ import { kindLabels, fileSize } from '../services/localFiles'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { askConfirm } from '../composables/useConfirmDialog'
 import type { KnowledgeViewMode, KnowledgeNote } from '../types'
-import { isProject, projectCounts } from '../utils/project'
+import { isArchived, isProject, projectCounts } from '../utils/project'
+import ProjectDraftRows from '../components/ProjectDraftRows.vue'
+import { newProjectTarget } from '../store/projectDrafts'
 import { hasNoteContent } from '../utils/today'
 import { readStorageJson, writeStorageJson } from '../services/storageService'
 
@@ -26,6 +28,13 @@ const panel = ref<'add'|'more'|'project'|'drafts'>('add')
 const panelTitle = computed(()=>({add:'新增',more:'更多',project:'新建项目',drafts:'本机草稿'})[panel.value])
 const projectName = ref('')
 const projectError = ref(false)
+const drafts = store.projectDrafts
+const draftCount = computed(()=>store.noteDrafts.value.length + drafts.rows.value.length)
+function rememberName(event:Event) {
+  const text = (event.target as HTMLInputElement).value
+  if (!text.trim()) drafts.clear(newProjectTarget)
+  else drafts.save({...newProjectTarget, projectTitle:'', base:'',text})
+}
 const nameInput = ref<HTMLInputElement>()
 const search = ref<HTMLInputElement>()
 const searching = ref(false)
@@ -44,6 +53,9 @@ watch(sortKey,key=>{
 },{immediate:true})
 watch(sortBy,value=>{ writeStorageJson(sortKey.value,value) })
 const projects = computed(() => store.knowledgeNotes.value.filter(isProject))
+const archivedCount = computed(()=>projects.value.filter(isArchived).length)
+const showArchived = ref(false)
+watch(archivedCount, count=>{ if (!count) showArchived.value=false })
 const index = computed(() => {
   const notes = new Map(store.knowledgeNotes.value.map(n => [n.id,n]))
   const children = new Map<string,KnowledgeNote[]>()
@@ -102,6 +114,7 @@ function icon(n: KnowledgeNote): ZhIconName {
 }
 const query = computed(() => keyword.value.trim().toLowerCase())
 function caption(n: KnowledgeNote) {
+  if (n.project && isArchived(n)) return '已归档 · ' + (n.project.closures?.slice(-1)[0]?.summary || projectCaption(n) || '查看项目')
   if (n.project) return n.project.next?.text ? '下一步 · ' + n.project.next.text : projectCaption(n)
   const q = query.value
   if (q) {
@@ -122,7 +135,12 @@ const filtered = computed(() => {
       case 'inbox': if (n.category !== '收集箱' || n.project || !hasNoteContent(n)) return false; break
       case 'blank': if (hasNoteContent(n)) return false; break
       case 'projects':
-        if (!n.project || (!q && n.project.parentId && index.value.notes.get(n.project.parentId)?.project)) return false
+        if (!n.project) return false
+        if (!q) {
+          if (isArchived(n)!==showArchived.value) return false
+          const parent = n.project.parentId && index.value.notes.get(n.project.parentId)
+          if (!showArchived.value && parent && parent.project && !isArchived(parent)) return false
+        }
         break
       case 'results': if (!index.value.results.has(n.id)) return false; break
       case 'pinned': if (!n.pinned) return false; break
@@ -130,7 +148,7 @@ const filtered = computed(() => {
     }
     return !q || [n.title,n.body,n.category,...n.tags,n.sourceUrl,n.project?.next?.text,...n.project?.folders?.map(f=>f.name) ?? [],
       ...n.attachmentIds.map(id=>files.value.get(id)?.fileName),...n.marks?.map(m=>m.text) ?? [],
-      ...index.value.results.get(n.id)?.map(p=>p.title) ?? []].join(' ').toLowerCase().includes(q)
+      ...n.project?.closures?.map(c=>c.summary) ?? [], ...index.value.results.get(n.id)?.map(p=>p.title) ?? []].join(' ').toLowerCase().includes(q)
   })
   return list.sort((a,b) => Number(b.pinned) - Number(a.pinned) ||
     (sortBy.value === 'title' ? store.getNoteDisplayTitle(a).localeCompare(store.getNoteDisplayTitle(b),'zh-CN')
@@ -145,13 +163,14 @@ const cards = computed(() => displayed.value.map(note=>{
 }))
 const split = computed(() => viewMode.value === 'split' && !batch.value)
 const preview = computed(() => displayed.value.find(n=>n.id===previewId.value) ?? displayed.value[0])
-watch([activeSlice,query,sortBy],()=>{
+watch([activeSlice,query,sortBy,showArchived],()=>{
   limit.value=36
   selectedIds.value=[]
   if (store.activePage.value==='knowledge' && !store.currentProject.value) window.scrollTo(0,0)
 })
 function choose(tab:Slice) {
   activeSlice.value=tab
+  showArchived.value=false
   keyword.value=''
   searching.value=batch.value=false
   selectedIds.value=[]
@@ -169,7 +188,7 @@ watch(store.libraryRequest, tab=>{
 watch(store.currentWorkspace,()=>choose('all'))
 async function menu(which: typeof panel.value) {
   panel.value=which
-  projectName.value=''
+  projectName.value=drafts.find(newProjectTarget)?.text ?? ''
   projectError.value=false
   await nextTick()
   if (!modal.value?.open) modal.value?.showModal()
@@ -179,6 +198,7 @@ function createProject() {
   if (!projectName.value.trim()) return
   const created = store.createProject(projectName.value)
   if (!created) { projectError.value=true; return }
+  drafts.clear(newProjectTarget)
   choose('projects')
   store.openKnowledge(created.id)
 }
@@ -206,6 +226,7 @@ function toggleSelect(id: string) {
 
 async function batchMoveToTrash() {
   if (!selectedIds.value.length) return
+  const selection = store.knowledgeNotes.value.filter(n=>selectedIds.value.includes(n.id))
   const ok = await askConfirm({
     title: '批量移入回收站',
     message: `确定将选中的 ${selectedIds.value.length} 项移入回收站吗？移入后仍可在回收站恢复。`,
@@ -213,8 +234,9 @@ async function batchMoveToTrash() {
     tone: 'danger'
   })
   if (!ok) return
-  for (const id of [...selectedIds.value]) {
-    store.moveNoteToTrash(id)
+  if (selection.length !== selectedIds.value.length || !store.moveNotesToTrash(selection)) {
+    store.showToast('未移入回收站，请核对内容和本机空间','warning')
+    return
   }
   store.showToast(`已将 ${selectedIds.value.length} 项移入回收站`, 'info')
   toggleBatch()
@@ -246,6 +268,10 @@ async function batchMoveToTrash() {
       </div>
     </header>
     <MaterialImport ref="importer" style="display:none" @saved="choose('all')"/>
+    <div v-if="activeSlice==='projects' && archivedCount && !query && !batch" class="project-state">
+      <button :aria-pressed="!showArchived" @click="showArchived=false">进行中</button>
+      <button :aria-pressed="showArchived" @click="showArchived=true">已归档 · {{ archivedCount }}</button>
+    </div>
     <div v-if="filter || batch" class="context">
       <button v-if="filter" class="zh-btn-soft" @click="choose('all')">{{ filter }} <ZhIcon name="close" :size="14"/></button>
       <template v-if="batch">
@@ -256,7 +282,7 @@ async function batchMoveToTrash() {
     </div>
     <section v-if="!displayed.length" class="blank zh-quiet-empty">
       <ZhIcon :name="query?'search':activeSlice==='projects'?'folder':'book'" :size="34"/>
-      <p>{{ query?'没有找到匹配的内容':filter?filter+'为空':activeSlice==='projects'?'还没有项目':activeSlice==='results'?'在项目里标为成果的资料会显示在这里':'还没有资料' }}</p>
+      <p>{{ query?'没有找到匹配的内容':filter?filter+'为空':activeSlice==='projects'?archivedCount?'没有进行中的项目':'还没有项目':activeSlice==='results'?'在项目里标为成果的资料会显示在这里':'还没有资料' }}</p>
       <button v-if="query" class="zh-btn-soft" @click="keyword=''">清空搜索</button>
       <button v-else-if="activeSlice==='projects'" class="zh-btn-soft" @click="menu('project')">新建项目</button>
       <button v-else-if="activeSlice==='all'" class="zh-btn-soft" @click="menu('add')">添加资料</button>
@@ -302,11 +328,14 @@ async function batchMoveToTrash() {
           <button class="zh-icon-btn" aria-label="关闭" @click="modal?.close()"><ZhIcon name="close"/></button>
         </header>
         <form v-if="panel==='project'" class="project-create" @submit.prevent="createProject">
-          <input class="zh-input" ref="nameInput" v-model="projectName" placeholder="项目名称" maxlength="120"/>
+          <input class="zh-input" ref="nameInput" v-model="projectName" @input="rememberName" placeholder="项目名称" maxlength="120"/>
+          <small v-if="drafts.failed(newProjectTarget)" role="alert">暂存失败，请先复制名称</small>
+          <small v-else-if="drafts.find(newProjectTarget)">草稿已存本机</small>
           <p v-if="projectError" role="alert">无法保存，请检查本机可用空间。</p>
           <button class="zh-btn-primary" :disabled="!projectName.trim()">创建项目</button>
         </form>
         <template v-else-if="panel==='drafts'">
+          <ProjectDraftRows @create="menu('project')" @close="modal?.close()"/>
           <button v-for="draft in store.noteDrafts.value" :key="draft.editingId ?? 'new'" class="draft-row"
             @click="modal?.close();store.openNoteDetail(draft.editingId,false)">
             <ZhIcon name="pen"/>
@@ -327,7 +356,7 @@ async function batchMoveToTrash() {
           <div v-if="!mobile" class="options" aria-label="布局">
             <button v-for="(label,key) in layouts" :key="key" :aria-pressed="viewMode===key" @click="viewMode=key;modal?.close()">{{ label }}</button>
           </div>
-          <button v-if="store.noteDrafts.value.length" @click="panel='drafts'"><ZhIcon name="pen"/>本机草稿 · {{ store.noteDrafts.value.length }}</button>
+          <button v-if="draftCount" @click="panel='drafts'"><ZhIcon name="pen"/>本机草稿 · {{ draftCount }}</button>
           <button @click="choose('inbox')"><ZhIcon name="inbox"/>收集箱</button>
           <button @click="choose('pinned')"><ZhIcon name="pin"/>已置顶</button>
           <button v-if="hasBlankNotes" @click="choose('blank')"><ZhIcon name="file-text"/>空白笔记</button>
@@ -342,6 +371,9 @@ async function batchMoveToTrash() {
 <style scoped>
 .draft-row span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; }
 .draft-row small { color:var(--zh-muted); }
+.project-state { display:flex; gap:18px; margin:0 0 10px; }
+.project-state button { min-height:40px; border:none; border-bottom:2px solid transparent; padding:0 2px; color:var(--zh-muted); background:none; font-size:14px; }
+.project-state [aria-pressed=true] { color:var(--zh-accent-deep); border-color:var(--zh-accent); font-weight:600; }
 .library { margin:auto;max-width:1120px;padding-bottom:40px; }
 .library-head,.actions,.context,.lookup,.aside,.sheet header,.sheet>button { display:flex;align-items:center;gap:12px }
 .library-head { position:sticky;top:var(--zh-topbar-height);z-index:5;background:var(--zh-bg);margin-bottom:0;padding-bottom:20px }

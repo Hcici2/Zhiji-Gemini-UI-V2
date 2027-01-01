@@ -1,8 +1,22 @@
-import type { FocusSessionLog, KnowledgeNote, ProjectData, ProjectRecordKind, TodoHabitItem } from '../types'
+import type { FocusSessionLog, KnowledgeNote, ProjectCloseout, ProjectData, ProjectRecordKind, TodoHabitItem } from '../types'
+import { duration } from './planTime'
 
 export type ProjectNote = KnowledgeNote & { project: ProjectData }
 export function isProject(note: KnowledgeNote): note is ProjectNote {
   return !!note.project
+}
+
+export function isArchived(note?: KnowledgeNote) {
+  const history = note?.project?.closures
+  return !!history?.length && !history[history.length-1].reopenedAt
+}
+
+export function validClosures(value:unknown) {
+  return value === undefined || (Array.isArray(value) && value.every((row,i) =>
+    row && Number.isFinite(row.at) && typeof row.summary === 'string' &&
+    (row.totals === undefined || ['materials','results','plans','seconds'].every(key=>
+      Number.isFinite(row.totals?.[key]) && row.totals[key] >= 0)) &&
+    (Number.isFinite(row.reopenedAt) || (row.reopenedAt === undefined && i === value.length-1))))
 }
 
 export function localStamp(value: string) {
@@ -25,6 +39,13 @@ export function linkRecord(data: ProjectData, id: string, kind: ProjectRecordKin
 
 export function projectCounts(materials: number, tasks: number) {
   return [materials && materials + ' 份资料', tasks && tasks + ' 项计划'].filter(Boolean).join(' · ')
+}
+
+export function closeoutLabel(totals:ProjectCloseout['totals']) {
+  if (!totals) return ''
+  const {materials,plans,results,seconds} = totals
+  return [projectCounts(materials,plans), results && results+' 项成果', seconds && '投入 '+duration(seconds)]
+    .filter(Boolean).join(' · ')
 }
 
 export function linkPlan(data: ProjectData, id: string): ProjectData {

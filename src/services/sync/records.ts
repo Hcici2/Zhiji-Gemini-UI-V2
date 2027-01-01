@@ -3,6 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { createDemoSeedData } from '../mock/demoSeedService'
 import { createKnowledgeSeedData } from '../mock/knowledgeSeedService'
 import { safeClone } from '../storageService'
+import { validClosures } from '../../utils/project'
 import type { useZhijiStore } from '../../store/useZhijiStore'
 import type { SyncEntityType } from '../storage/types'
 
@@ -72,7 +73,8 @@ export function validRow(kind:Kind, id:string, row:Record<string, unknown> | nul
     case 'note': return str('title') && str('body') && str('archiveDate') && str('category') && str('createdAt') && str('updatedAt')
       && arrays('tags','attachmentIds','linkedNoteIds','versions')
       && ['tags','attachmentIds','linkedNoteIds'].every(key=>(row[key] as unknown[]).every(v=>typeof v==='string'))
-      && (!row.project || (Array.isArray((row.project as Row).noteIds) && Array.isArray((row.project as Row).todoIds)))
+      && (!row.project || (Array.isArray((row.project as Row).noteIds) && Array.isArray((row.project as Row).todoIds)
+        && validClosures((row.project as Row).closures)))
     case 'review': return str('title') && str('date') && arrays('sections','tags','actions')
       && (row.sections as Row[]).every(section=>section && Array.isArray(section.paragraphs))
     case 'todo_habit': return str('title') && str('startDate') && !!row.completedDates && typeof row.completedDates === 'object'

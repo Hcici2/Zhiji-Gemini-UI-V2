@@ -7,10 +7,16 @@
 
 ---
 
+## 项目中断、归档与恢复 · 2027-01-01
+
+- [项目使用说明](docs/PRODUCT_MANUAL.md#项目从开始到结项)覆盖本机草稿、已收到的同字段修改、结项统计、重开及误删找回。
+- 用 Chrome 和独立 Medium_Phone 调试包核对一边编辑另一边修改或删除、重启后继续、回收站恢复原件、重开保留结项回顾。脚本 `node scripts/verify-sync.cjs --project-cycle` 以两个浏览器复测，详见[双端记录](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。
+- 下一步优先验证带附件资料删除与跨端恢复时，原件、项目引用及阅读进度是否一致。离线并发合并、成果版本快照、发行版升级与实体设备长时间运行仍待完成。
+
 ## 计划与用时回收、长篇复盘草稿 · 2027-01-01
 
 - 在「我的 → 回收站」恢复计划时保留原打卡，单次用时可独立恢复。长篇复盘按原文保存本机草稿，可对照原文另存。详见[使用说明](docs/PRODUCT_MANUAL.md#草稿误删与重叠用时)。
-- [本机联调](README.md#本机联调与回归)新增 `node scripts/verify-sync.cjs --plan-recovery`。双端场景和剩余工作写入[共享清单](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。仍需处理项目表单草稿、附件恢复以及实体设备长时间运行。
+- [本机联调](README.md#本机联调与回归)新增 `node scripts/verify-sync.cjs --plan-recovery`。双端场景和剩余工作写入[共享清单](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。
 
 ## 笔记草稿、误删恢复和用时核对 · 2027-01-01
 

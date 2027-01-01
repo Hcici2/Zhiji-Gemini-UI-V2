@@ -8,6 +8,7 @@ import type {
   LanSyncState,
   NoteEditorDraft,
   ProjectData,
+  ProjectCloseout,
   ProjectRecordKind,
   ReviewEntry,
   ReviewTemplate,
@@ -19,7 +20,8 @@ import type {
 } from '../types'
 import { createKnowledgeSeedData } from '../services/mock/knowledgeSeedService'
 import { fileKey, removeFiles, storeFile, makeCover, classify, type ReadingPosition } from '../services/localFiles'
-import { linkPlan, linkRecord, recordOf } from '../utils/project'
+import { isArchived, linkPlan, linkRecord, recordOf } from '../utils/project'
+import { createProjectDrafts } from './projectDrafts'
 import { activeStorageAdapter, readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
 import { countRealCharacters, estimateReadMinutes, formatDateTimeShort, getLocalTodayStr } from '../utils/date'
 
@@ -52,6 +54,8 @@ const savedWs = readStorageJson<{ workspace: WorkspaceId }>(WORKSPACE_META_KEY).
 const currentWorkspace = ref<WorkspaceId>(
   savedWs === 'account-linmu' || savedWs === 'account-research' ? savedWs : 'local'
 )
+
+const projectDrafts = createProjectDrafts(currentWorkspace)
 
 function loadSpaceData(ws: WorkspaceId, todayStr: string): PersistedKnowledgeSpace {
   const key = `${KNOWLEDGE_STORAGE_PREFIX}${ws}`
@@ -449,6 +453,21 @@ function createProject(name: string, parentId?: string) {
     archiveDate: getLocalTodayStr(), project: { noteIds: [], todoIds: [], parentId } })
 }
 
+// 归档只影响项目的展示位置，关联的计划、原件和子项目各自独立。
+function closeProjectCycle(owner:KnowledgeNote, summary:string, totals?:ProjectCloseout['totals']) {
+  if (!owner.project || !knowledgeNotes.value.includes(owner) || isArchived(owner)) return false
+  const closures = [...(owner.project.closures ?? []), { at:Date.now(), summary:summary.trim(), totals }]
+  return !!commitNote({ ...owner, project:{...owner.project, closures} })
+}
+
+function reopenProject(owner:KnowledgeNote) {
+  if (!owner.project || !knowledgeNotes.value.includes(owner) || !isArchived(owner)) return false
+  const closures = [...owner.project.closures!]
+  const index = closures.length-1
+  closures[index] = {...closures[index], reopenedAt:Date.now()}
+  return !!commitNote({ ...owner, project:{...owner.project, closures} })
+}
+
 function setProjectResult(projectId: string, id: string, selected: boolean) {
   const parent = knowledgeNotes.value.find(n => n.id === projectId)
   const note = knowledgeNotes.value.find(n => n.id === id && !n.project)
@@ -668,7 +687,7 @@ function pushTrashEntry(entry: Omit<TrashEntry, 'id' | 'deletedAt' | 'deletedDat
   })
 }
 
-function moveNoteToTrash(id: string): KnowledgeNote | null {
+function recycleNote(id: string): KnowledgeNote | null {
   const idx = knowledgeNotes.value.findIndex(n => n.id === id)
   if (idx < 0) return null
   const [removed] = knowledgeNotes.value.splice(idx, 1)
@@ -676,9 +695,9 @@ function moveNoteToTrash(id: string): KnowledgeNote | null {
     kind: 'note',
     originalId: removed.id,
     title: getNoteDisplayTitle(removed),
-    summary: removed.excerpt,
+    summary: removed.project ? removed.project.noteIds.length + ' 份资料 · ' + removed.project.todoIds.length + ' 项计划' : removed.excerpt,
     sourceLabel: `我的知识库 · ${removed.category}`,
-    relationHint: `含 ${removed.tags.length} 个标签 · ${removed.attachmentIds.length} 个附件引用 · ${removed.linkedNoteIds.length} 条关联`,
+    relationHint: removed.project ? '保留原件、计划和子项目，恢复后重新关联' : `含 ${removed.tags.length} 个标签 · ${removed.attachmentIds.length} 个附件引用 · ${removed.linkedNoteIds.length} 条关联`,
     retentionRule: 'note-policy',
     payload: safeClone(removed)
   })
@@ -686,6 +705,24 @@ function moveNoteToTrash(id: string): KnowledgeNote | null {
     selectedNoteId.value = knowledgeNotes.value[0]?.id ?? ''
   }
   return removed
+}
+
+function moveNotesToTrash(notes:KnowledgeNote[]) {
+  if (!notes.length || notes.some(n => !knowledgeNotes.value.includes(n) || n.conflict)) return false
+  const before = knowledgeNotes.value.slice()
+  const selected = selectedNoteId.value
+  const count = trashItems.value.length
+  for (const n of notes) recycleNote(n.id)
+  if (persistKnowledgeSpace()) return true
+  knowledgeNotes.value = before
+  selectedNoteId.value = selected
+  trashItems.value.splice(0,trashItems.value.length-count)
+  return false
+}
+
+function moveNoteToTrash(id:string) {
+  const note = knowledgeNotes.value.find(n=>n.id===id)
+  return note && moveNotesToTrash([note]) ? note : null
 }
 
 function moveAttachmentToTrash(id: string): AttachmentFile | null {
@@ -1027,6 +1064,7 @@ function resetKnowledgeSpace(todayStr: string) {
   lanSync.value = seed.lanSync
   selectedNoteId.value = seed.knowledgeNotes[0]?.id ?? ''
   clearNoteDraft()
+  projectDrafts.reset()
 }
 
 function clearKnowledgeSpace() {
@@ -1040,6 +1078,7 @@ function clearKnowledgeSpace() {
   savedFilters.value = []
   selectedNoteId.value = ''
   clearNoteDraft()
+  projectDrafts.reset()
 }
 
 export function useKnowledgeWorkspace() {
@@ -1082,6 +1121,7 @@ export function useKnowledgeWorkspace() {
     commitNote,
     captureNote,
     createProject,
+    projectDrafts, closeProjectCycle, reopenProject, moveNotesToTrash,
     saveProjectFolder,
     removeProjectFolder,
     moveProjectMaterial,

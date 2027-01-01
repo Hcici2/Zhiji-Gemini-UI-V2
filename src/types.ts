@@ -241,9 +241,17 @@ export interface ProjectFolderInfo {
   name: string
 }
 
+export interface ProjectCloseout {
+  at: number
+  summary: string
+  reopenedAt?: number
+  totals?: { materials:number; results:number; plans:number; seconds:number }
+}
+
 export interface ProjectData {
   noteIds: string[]
   todoIds: string[]
+  closures?: ProjectCloseout[]
   parentId?: string
   // 同一份原件在不同项目中可以承担不同角色。旧项目只有两个 ID 列表。
   folders?: ProjectFolderInfo[]

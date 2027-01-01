@@ -79,7 +79,7 @@ adb -s emulator-5554 reverse tcp:8787 tcp:8787
 
 网页和模拟器均在「我的 → 账号与同步」使用 `http://127.0.0.1:8787`。真实手机不使用此地址，需单独配置可访问服务。测试时在能加载 Playwright 和 Chrome 的环境运行 `node scripts/verify-ui.cjs`、`node scripts/verify-sync.cjs` 和 `node scripts/verify-sync.cjs --continuity`。最后一项验证计时转交、分片上传下载和阅读位置。后两项需依次运行，使用独立浏览器、内存数据库和 18887 测试端口。
 
-按需另跑 `node scripts/verify-sync.cjs --recovery` 测试草稿、回收站和重叠用时，以及 `node scripts/verify-sync.cjs --storage` 测试清理中断下载和重新下载。`node scripts/verify-sync.cjs --plan-recovery` 验证计划、打卡、用时和复盘恢复及长文草稿保护。这些脚本使用同一个测试端口，需逐个运行。见[恢复操作](docs/PRODUCT_MANUAL.md#草稿误删与重叠用时)。
+按需另跑 `node scripts/verify-sync.cjs --recovery` 测试草稿、回收站和重叠用时，以及 `node scripts/verify-sync.cjs --storage` 测试清理中断下载和重新下载。`node scripts/verify-sync.cjs --plan-recovery` 验证计划、打卡、用时和复盘恢复及长文草稿保护。`node scripts/verify-sync.cjs --project-cycle` 验证项目表单草稿、双端修改、归档、重开及误删恢复。这些脚本使用同一个测试端口，需逐个运行。见[恢复操作](docs/PRODUCT_MANUAL.md#草稿误删与重叠用时)。
 
 ## 后续工作
 

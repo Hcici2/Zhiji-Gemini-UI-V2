@@ -1,7 +1,7 @@
 import type { FocusSessionLog, KnowledgeNote, TodoHabitItem } from '../types'
 import { formatDateTimeShort } from './date'
 import { duration } from './planTime'
-import { projectFeed, type ProjectNote } from './project'
+import { closeoutLabel, projectFeed, type ProjectNote } from './project'
 
 export interface BriefItem {
   id: string
@@ -15,6 +15,11 @@ export function briefItems(owner:ProjectNote, notes:KnowledgeNote[], tasks:TodoH
   if (owner.conflict) return []
   const items:BriefItem[] = []
   const data = owner.project
+  for (const entry of [...(data.closures ?? [])].reverse()) {
+    if (!entry.summary && !closeoutLabel(entry.totals)) continue
+    items.push({id:'closure-'+entry.at,title:'结项回顾 · '+formatDateTimeShort(entry.at),source:'项目归档',
+      details:[closeoutLabel(entry.totals),entry.summary].filter(Boolean).join('\n')})
+  }
   const folders = new Map(data.folders?.map(f => [f.id, f.name]))
   const feed = projectFeed([owner], notes, tasks, logs)
   if (data.next) items.push({ id:'next-' + data.next.taskId, title:data.next.text, source:'下一步', details:'' })
