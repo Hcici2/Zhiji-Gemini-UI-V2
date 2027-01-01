@@ -7,9 +7,14 @@
 
 ---
 
+## 计划与用时回收、长篇复盘草稿 · 2027-01-01
+
+- 在「我的 → 回收站」恢复计划时保留原打卡，单次用时可独立恢复。长篇复盘按原文保存本机草稿，可对照原文另存。详见[使用说明](docs/PRODUCT_MANUAL.md#草稿误删与重叠用时)。
+- [本机联调](README.md#本机联调与回归)新增 `node scripts/verify-sync.cjs --plan-recovery`。双端场景和剩余工作写入[共享清单](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。仍需处理项目表单草稿、附件恢复以及实体设备长时间运行。
+
 ## 笔记草稿、误删恢复和用时核对 · 2027-01-01
 
-- 本轮[双端测试和保留事项](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)以 Chrome 和 Medium_Phone 测试包为准。长文复盘、项目表单的并发编辑，以及持续多天的实体设备测试仍待完成。
+- 本轮[双端测试和保留事项](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)以 Chrome 和 Medium_Phone 测试包为准。项目表单的并发编辑，以及持续多天的实体设备测试仍待完成。
 - 在[本机联调环境](README.md#本机联调与回归)依次运行 `node scripts/verify-sync.cjs --recovery` 和 `node scripts/verify-sync.cjs --storage`。新脚本使用临时账号、测试文件和内存数据库。
 
 ## 跨设备继续计时与阅读 · 2026-12-31

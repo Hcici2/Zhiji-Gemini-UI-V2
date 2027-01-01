@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { fingerprint } from '../services/sync/records'
 import ZhIcon from './ZhIcon.vue'
 import ZhSelect from './ZhSelect.vue'
 import ZhDatePicker from './ZhDatePicker.vue'
@@ -44,10 +45,17 @@ const newActionText = ref('')
 const tagsInput = ref('')
 const preservedLinkedIds = ref<string[]>([])
 
-const isHydrating = ref(false)
+// 编辑期间固定原文 ID 和版本，另一设备更新后只允许另存。
+const editId = store.editingReviewId.value
+const original = computed(() => store.reviews.value.find(r => r.id === editId))
+const digest = computed(() => original.value ? fingerprint({ ...original.value }) : '')
+const draft = store.editorDrafts.value.find(d => d.editingId === editId)
+const baseDigest = draft ? draft.baseDigest : digest.value
+const copyOnly = computed(() => !!editId && (!original.value || baseDigest !== digest.value))
+const linkedNoteIds = safeClone((draft ? draft.linkedNoteIds : original.value?.linkedNoteIds) ?? [])
 const showCloseConfirm = ref(false)
 const draftSaveNotice = ref('')
-const recoverableDraft = ref<ReviewEditorDraft | null>(null)
+const draftFailed = ref(false)
 const preTemplateSnapshot = ref<{
   title: string
   period: ReviewPeriod
@@ -56,6 +64,7 @@ const preTemplateSnapshot = ref<{
   tagsInput: string
 } | null>(null)
 const showSaveTplBox = ref(false)
+const templatesOpen = ref(false)
 const newTplName = ref('')
 const pendingImportTemplates = ref<Omit<ReviewTemplate, 'id' | 'createdAt' | 'isBuiltin'>[]>([])
 
@@ -72,7 +81,8 @@ const liveWordCount = computed(() => {
 
 function buildCurrentDraft(): ReviewEditorDraft {
   return {
-    editingId: store.editingReviewId.value,
+    editingId: editId, baseDigest, linkedNoteIds,
+    pendingAction: newActionText.value,
     title: title.value,
     date: date.value,
     period: period.value,
@@ -89,115 +99,87 @@ function buildCurrentDraft(): ReviewEditorDraft {
   }
 }
 
-function applyDraft(draft: ReviewEditorDraft) {
-  isHydrating.value = true
-  title.value = draft.title
-  date.value = draft.date
-  period.value = draft.period
-  topic.value = draft.topic
-  mood.value = draft.mood
-  energy.value = draft.energy
-  pinned.value = draft.pinned
-  insight.value = draft.insight
-  sections.value = safeClone(draft.sections)
-  actions.value = safeClone(draft.actions)
-  tagsInput.value = draft.tagsInput
-  preservedLinkedIds.value = safeClone(draft.linkedIds)
-  recoverableDraft.value = null
-  store.editorDirty.value = true
-  window.setTimeout(() => {
-    isHydrating.value = false
-  }, 0)
-  store.showToast('已恢复未保存草稿', 'info')
-}
-
 function hydrateForm() {
-  isHydrating.value = true
-  showCloseConfirm.value = false
-  draftSaveNotice.value = ''
-  store.editorDirty.value = false
-
-  const editId = store.editingReviewId.value
-  const existingDraft = store.savedDraftMeta.value
-  recoverableDraft.value =
-    existingDraft && existingDraft.editingId === editId ? safeClone(existingDraft) : null
-
-  if (editId) {
-    const existing = store.reviews.value.find(r => r.id === editId)
-    if (existing) {
-      title.value = existing.title
-      date.value = existing.date
-      period.value = existing.period
-      topic.value = existing.topic
-      mood.value = existing.mood ?? 4
-      energy.value = existing.energy ?? 4
-      pinned.value = Boolean(existing.pinned)
-      insight.value = existing.insight
-      // UI-01 修复：完整保留结构化 subitems 与 linkedIds，不再压扁丢失
-      sections.value = existing.sections.map(sec => ({
-        id: sec.id,
-        heading: sec.heading,
-        content: sec.paragraphs.join('\n\n'),
-        subitems: safeClone(sec.subitems ?? [])
-      }))
-      // UI-01 修复：使用 safeClone，杜绝 structuredClone(Proxy) 崩溃
-      actions.value = safeClone(existing.actions)
-      tagsInput.value = existing.tags.join('，')
-      preservedLinkedIds.value = safeClone(existing.linkedIds ?? [])
-      window.setTimeout(() => {
-        isHydrating.value = false
-      }, 0)
-      return
-    }
+  const existing = original.value
+  store.editorDirty.value = !!draft
+  if (draft) {
+    title.value = draft.title
+    date.value = draft.date
+    period.value = draft.period
+    topic.value = draft.topic
+    mood.value = draft.mood
+    energy.value = draft.energy
+    pinned.value = draft.pinned
+    insight.value = draft.insight
+    sections.value = safeClone(draft.sections)
+    actions.value = safeClone(draft.actions)
+    newActionText.value = draft.pendingAction ?? ''
+    tagsInput.value = draft.tagsInput
+    preservedLinkedIds.value = safeClone(draft.linkedIds)
+    draftSaveNotice.value = '已恢复本机草稿'
+    return
   }
-
-  title.value = ''
+  if (existing) {
+    title.value = existing.title
+    date.value = existing.date
+    period.value = existing.period
+    topic.value = existing.topic
+    mood.value = existing.mood ?? 4
+    energy.value = existing.energy ?? 4
+    pinned.value = Boolean(existing.pinned)
+    insight.value = existing.insight
+    sections.value = existing.sections.map(sec => ({
+      id: sec.id, heading: sec.heading, content: sec.paragraphs.join('\n\n'),
+      subitems: safeClone(sec.subitems ?? [])
+    }))
+    actions.value = safeClone(existing.actions)
+    tagsInput.value = existing.tags.join('，')
+    preservedLinkedIds.value = safeClone(existing.linkedIds ?? [])
+    return
+  }
   date.value = store.editorPresetDate.value || store.todayStr.value
-  period.value = '日复盘'
   topic.value = store.editorPresetTopic.value || '项目复盘'
-  mood.value = 4
-  energy.value = 4
-  pinned.value = false
-  insight.value = ''
   sections.value = reviewTemplates[0].sections.map((s, idx) => ({
-    id: `sec-${idx + 1}`,
-    heading: s.heading,
-    content: '',
-    subitems: []
+    id: `sec-${idx + 1}`, heading: s.heading, content: '', subitems: []
   }))
-  actions.value = []
-  tagsInput.value = ''
-  preservedLinkedIds.value = []
-  window.setTimeout(() => {
-    isHydrating.value = false
-  }, 0)
 }
 
-watch(
-  () => store.editorModalOpen.value,
-  open => {
-    if (open) hydrateForm()
-  },
-  { immediate: true }
-)
+hydrateForm()
+let draftSaveTimer: number | undefined
+function flushDraft() {
+  window.clearTimeout(draftSaveTimer)
+  draftSaveTimer = undefined
+  if (!store.editorDirty.value) return true
+  const ok = store.saveEditorDraft(buildCurrentDraft())
+  draftFailed.value = !ok
+  draftSaveNotice.value = ok ? '草稿已存本机' : '草稿暂存失败，请先复制文字或清理空间'
+  return ok
+}
 
-// 自动追踪脏状态并防抖暂存草稿（避免每次按键同步写盘阻塞输入）
-let draftSaveTimer: number | null = null
-watch(
-  [title, date, period, topic, mood, energy, pinned, insight, sections, actions, tagsInput],
-  () => {
-    if (!store.editorModalOpen.value || isHydrating.value) return
-    store.editorDirty.value = true
-    if (draftSaveTimer !== null) window.clearTimeout(draftSaveTimer)
-    draftSaveTimer = window.setTimeout(() => {
-      draftSaveTimer = null
-      if (!store.editorModalOpen.value) return
-      const ok = store.saveEditorDraft(buildCurrentDraft())
-      draftSaveNotice.value = ok ? '草稿已自动暂存' : '草稿本地暂存失败（改动仍保留在当前编辑窗口）'
-    }, 350)
-  },
-  { deep: true }
-)
+watch([title, date, period, topic, mood, energy, pinned, insight, sections, actions, tagsInput, newActionText], () => {
+  store.editorDirty.value = true
+  draftSaveNotice.value = '正在暂存…'
+  window.clearTimeout(draftSaveTimer)
+  draftSaveTimer = window.setTimeout(flushDraft, 350)
+}, { deep: true, flush: 'sync' })
+
+function flushPending() {
+  if (draftSaveTimer !== undefined || draftFailed.value) flushDraft()
+}
+function onVisibility() {
+  if (document.hidden) flushPending()
+}
+onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('pagehide', flushPending)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibility)
+  window.removeEventListener('pagehide', flushPending)
+  flushPending()
+  store.editorDirty.value = false
+  store.editorModalOpen.value = false
+})
 
 function exitEditor() {
   showCloseConfirm.value = false
@@ -217,13 +199,17 @@ function requestClose() {
 }
 
 function closeKeepDraft() {
-  store.saveEditorDraft(buildCurrentDraft())
+  if (!flushDraft()) {
+    showCloseConfirm.value = false
+    store.showToast('暂存失败，已留在编辑页', 'warning')
+    return
+  }
   store.showToast('已保留草稿，下次打开可继续编辑', 'info')
   exitEditor()
 }
 
 function closeDiscardChanges() {
-  store.clearEditorDraft()
+  store.clearEditorDraft(editId)
   exitEditor()
 }
 
@@ -398,6 +384,7 @@ function removeSubitem(section: EditableSection, subId: string) {
 }
 
 function handleSubmit() {
+  if (newActionText.value.trim()) addAction()
   const cleanTitle = title.value.trim() || `${date.value} ${period.value}`
   const parsedSections = sections.value
     .filter(s => s.heading.trim() || s.content.trim() || s.subitems.length > 0)
@@ -435,13 +422,11 @@ function handleSubmit() {
     .map(t => t.trim())
     .filter(Boolean)
 
-  const editId = store.editingReviewId.value
-  const existing = editId ? store.reviews.value.find(r => r.id === editId) : null
+  const existing = copyOnly.value ? undefined : original.value
   const nowIso = new Date().toISOString()
-
+  const id = existing?.id ?? 'rev-' + Date.now()
   const entry: ReviewEntry = {
-    id: existing?.id ?? 'rev-' + Date.now(),
-    slug: existing?.slug ?? `${date.value}-${period.value === '周复盘' ? 'weekly' : 'review'}`,
+    id, slug: existing?.slug ?? date.value + '-' + id,
     title: cleanTitle,
     period: period.value,
     topic: topic.value,
@@ -454,7 +439,9 @@ function handleSubmit() {
     sections: parsedSections.length
       ? parsedSections
       : [{ id: 'sec-1', heading: '复盘记录', paragraphs: [] }],
-    actions: safeClone(actions.value),
+    actions: copyOnly.value
+      ? actions.value.map((act, i) => ({ ...act, id: id + '-action-' + i }))
+      : safeClone(actions.value),
     tags: parsedTags.length ? [...new Set(parsedTags)] : [period.value, topic.value],
     mood: mood.value,
     energy: energy.value,
@@ -462,10 +449,15 @@ function handleSubmit() {
     pinned: pinned.value,
     readMinutes,
     wordCount,
-    linkedIds: safeClone(preservedLinkedIds.value)
+    linkedIds: safeClone(preservedLinkedIds.value),
+    linkedNoteIds
   }
 
-  store.saveReview(entry)
+  if (!store.saveReview(entry)) {
+    flushDraft()
+    store.showToast('复盘未保存，请检查存储空间后重试', 'warning')
+    return
+  }
   store.openReviewDetail(entry.id)
 }
 
@@ -488,29 +480,39 @@ function handleKeydown(e: KeyboardEvent) {
     <div class="zh-card editor-modal" role="region" aria-label="复盘编辑器">
       <header class="modal-head">
         <div>
-          <h2>{{ store.editingReviewId.value ? '编辑复盘文章' : '写一篇新复盘' }}</h2>
+          <h2>{{ editId ? '编辑复盘' : '新建复盘' }}</h2>
           <p class="tnum">
-            当前真实字数 {{ liveWordCount }} 字
+            {{ liveWordCount }} 字
             <span v-if="draftSaveNotice"> · {{ draftSaveNotice }}</span>
           </p>
         </div>
+        <button type="button" class="zh-btn-soft template-toggle" aria-controls="review-templates"
+          :aria-expanded="templatesOpen" @click="templatesOpen = !templatesOpen">
+          {{ templatesOpen ? '收起模板' : '复盘模板' }}
+        </button>
         <button type="button" class="zh-btn-soft editor-back-btn" @click="requestClose">
           <ZhIcon name="arrow-left" :size="15" />
           <span>返回</span>
         </button>
       </header>
 
-        <!-- 草稿恢复提示条 -->
-        <div v-if="recoverableDraft" class="draft-banner">
-          <div class="draft-banner-left">
-            <ZhIcon name="alert" :size="15" />
-            <span>检测到上次未保存的编辑草稿（{{ recoverableDraft.title || '未命名草稿' }}），是否恢复？</span>
-          </div>
-          <div class="draft-banner-btns">
-            <button type="button" class="draft-btn primary" @click="applyDraft(recoverableDraft)">恢复草稿</button>
-            <button type="button" class="draft-btn" @click="recoverableDraft = null; store.clearEditorDraft()">忽略</button>
-          </div>
-        </div>
+        <section v-if="copyOnly" class="changed-review" role="status">
+          <strong>{{ !original ? '原文已删除' : baseDigest ? '原文已更新' : '旧草稿无法核对原文版本' }}</strong>
+          <p>当前显示的是本机草稿。保存会生成一篇独立复盘。</p>
+          <details v-if="original">
+            <summary>对照当前原文</summary>
+            <article>
+              <strong>{{ original.title }}</strong>
+              <p v-if="original.insight">{{ original.insight }}</p>
+              <section v-for="sec in original.sections" :key="sec.id">
+                <b>{{ sec.heading }}</b>
+                <p v-for="(para,i) in sec.paragraphs" :key="i">{{ para }}</p>
+                <p v-for="sub in sec.subitems" :key="sub.id">{{ sub.title }} {{ sub.body }}</p>
+              </section>
+              <p v-for="action in original.actions" :key="action.id">{{ action.done ? '已完成' : '待办' }} · {{ action.text }}</p>
+            </article>
+          </details>
+        </section>
 
         <!-- 未保存更改拦截确认条（桌面端顶部内联，移动端自动升格为底部操作弹层，随时可见可点） -->
         <div
@@ -521,7 +523,7 @@ function handleKeydown(e: KeyboardEvent) {
           <div class="unsaved-guard" role="alertdialog" aria-label="未保存修改确认">
             <div class="mobile-only-guard-grabber" />
             <div class="guard-text">
-              <strong>有尚未发布的修改</strong>
+              <strong>保留本机草稿？</strong>
               <span>你可以继续编辑、保留草稿稍后继续，或直接放弃本次未保存更改。</span>
             </div>
             <div class="guard-actions">
@@ -534,9 +536,8 @@ function handleKeydown(e: KeyboardEvent) {
 
         <div class="modal-body">
           <!-- 快捷模板栏 -->
-          <div class="template-bar">
+          <div v-show="templatesOpen" id="review-templates" class="template-bar">
             <div class="tpl-head-row">
-              <span class="field-label">复盘模板</span>
               <div class="tpl-head-actions">
                 <button
                   v-if="preTemplateSnapshot"
@@ -683,7 +684,7 @@ function handleKeydown(e: KeyboardEvent) {
               ＋ 插入计划用时与成果 · {{ duration(timeSummary.total) }}
             </button>
             <div class="sections-head">
-              <span class="field-label">正文章节（自动生成阅读页目录 TOC）</span>
+              <span class="field-label">正文章节</span>
               <button type="button" class="add-sec-btn" @click="addSection">+ 添加章节</button>
             </div>
             <div v-for="(sec, idx) in sections" :key="sec.id" class="section-box">
@@ -716,7 +717,7 @@ function handleKeydown(e: KeyboardEvent) {
           <div class="field-block">
             <span class="field-label icon-label">
               <ZhIcon name="target" :size="14" />
-              <span>下一步行动项（自动同步至首页与待办中心）</span>
+              <span>下一步行动</span>
             </span>
             <div class="action-adder">
               <input
@@ -748,7 +749,7 @@ function handleKeydown(e: KeyboardEvent) {
           <button type="button" class="zh-btn-soft" @click="requestClose">取消</button>
           <button type="button" class="zh-btn-primary" @click="handleSubmit">
             <ZhIcon name="check" :size="15" />
-            <span>{{ store.editingReviewId.value ? '保存修改' : '保存复盘' }}</span>
+            <span>{{ copyOnly ? '另存副本' : editId ? '保存修改' : '保存复盘' }}</span>
           </button>
         </footer>
       </div>
@@ -769,6 +770,7 @@ function handleKeydown(e: KeyboardEvent) {
   overflow: visible;
 }
 
+.template-toggle { margin-left:auto; flex-shrink:0; min-height:40px; font-size:14px; }
 .editor-back-btn {
   height: 34px;
   padding: 0 12px;
@@ -796,6 +798,13 @@ function handleKeydown(e: KeyboardEvent) {
   color: var(--zh-muted);
 }
 
+.changed-review {
+  padding:14px 20px; background:var(--zh-accent-soft); color:var(--zh-ink);
+  font-size:14px; line-height:1.7; overflow-wrap:anywhere;
+}
+.changed-review summary { color:var(--zh-accent-deep); cursor:pointer; padding:8px 0; }
+.changed-review article { max-height:32dvh; overflow:auto; padding:12px; background:var(--zh-panel); border-radius:12px; }
+.changed-review article p { white-space:pre-wrap; margin-bottom:8px; }
 .draft-banner {
   padding: 10px 24px;
   background: var(--zh-info-soft);
@@ -1275,6 +1284,7 @@ function handleKeydown(e: KeyboardEvent) {
 .tpl-head-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 

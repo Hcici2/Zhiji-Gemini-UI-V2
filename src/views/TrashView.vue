@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ZhIcon from '../components/ZhIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
@@ -8,29 +8,37 @@ import { syncState, queueTrashPurge, sharedTrashIds } from '../services/sync/aut
 
 const store = useZhijiStore()
 
-const activeTab = ref<'all' | 'notes' | 'attachments' | 'tasks'>('all')
+const groups = [
+  { id:'notes', label:'笔记与复盘', kinds:['note','review'] },
+  { id:'plans', label:'计划与任务', kinds:['task','todo_habit'] },
+  { id:'time', label:'用时', kinds:['focus_session'] },
+  { id:'attachments', label:'附件', kinds:['attachment'] }
+]
+const activeTab = ref('all')
 const selectedIds = ref<string[]>([])
 const confirmPurgeIds = ref<string[] | null>(null)
-
-const noteTrashCount = computed(
-  () => store.trashItems.value.filter(i => i.kind === 'note' || i.kind === 'review').length
-)
-const attTrashCount = computed(() => store.trashItems.value.filter(i => i.kind === 'attachment').length)
-const taskTrashCount = computed(() => store.trashItems.value.filter(i => i.kind === 'task').length)
-
-const filteredTrash = computed(() =>
-  store.trashItems.value.filter(i => {
-    if (activeTab.value === 'notes') return i.kind === 'note' || i.kind === 'review'
-    if (activeTab.value === 'attachments') return i.kind === 'attachment'
-    if (activeTab.value === 'tasks') return i.kind === 'task'
-    return true
-  })
-)
+const tabs = computed(() => groups.map(group => ({
+  ...group, items:store.trashItems.value.filter(i => group.kinds.includes(i.kind))
+})).filter(group => group.items.length))
+const filteredTrash = computed(() => tabs.value.find(t => t.id === activeTab.value)?.items ?? store.trashItems.value)
+watch(tabs, available => {
+  if (!available.some(t => t.id === activeTab.value) || available.length < 2) activeTab.value = 'all'
+  const visible = new Set(filteredTrash.value.map(t => t.id))
+  selectedIds.value = selectedIds.value.filter(id => visible.has(id))
+  if (confirmPurgeIds.value?.some(id => !visible.has(id))) confirmPurgeIds.value = null
+})
+function switchTab(id:string) {
+  activeTab.value = id
+  selectedIds.value = []
+  confirmPurgeIds.value = null
+}
 
 function kindBadge(kind: TrashEntry['kind']) {
   if (kind === 'note') return '知识笔记'
   if (kind === 'review') return '个人复盘'
   if (kind === 'attachment') return '独立附件'
+  if (kind === 'todo_habit') return '计划'
+  if (kind === 'focus_session') return '用时记录'
   return '待办任务'
 }
 
@@ -47,11 +55,7 @@ function selectAllVisible() {
 }
 
 function restoreSelected() {
-  const ids = [...selectedIds.value]
-  for (const id of ids) {
-    store.restoreTrashEntry(id)
-  }
-  selectedIds.value = []
+  selectedIds.value = selectedIds.value.filter(id => !store.restoreTrashEntry(id))
 }
 
 function requestPurge(ids: string[]) {
@@ -80,40 +84,37 @@ async function executePurge() {
       <div>
         <h1 class="page-title">回收站</h1>
       </div>
-      <div class="policy-note">
+      <div v-if="store.trashItems.value.length" class="policy-note">
         <ZhIcon name="info" :size="14" />
         <span>
-          {{ syncState.active.value ? '已同步的记录可以在其他设备恢复。仅留本机的内容不会上传。' : '回收站保留至手动清理。' }}
+          {{ syncState.active.value ? '标有「已同步」的记录可跨设备恢复' : '记录保留至手动清理' }}
         </span>
       </div>
     </header>
 
     <!-- 分类标签与批量控制 -->
-    <section class="trash-toolbar">
-      <div class="tab-row">
-        <button type="button" class="zh-filter-chip" :class="{ active: activeTab === 'all' }" @click="activeTab = 'all'; selectedIds = []">
+    <section v-if="store.trashItems.value.length > 1" class="trash-toolbar">
+      <div v-if="tabs.length > 1" class="tab-row">
+        <button type="button" class="zh-filter-chip" :class="{ active: activeTab === 'all' }" @click="switchTab('all')">
           全部 <span class="chip-count">{{ store.trashItems.value.length }}</span>
         </button>
-        <button type="button" class="zh-filter-chip" :class="{ active: activeTab === 'notes' }" @click="activeTab = 'notes'; selectedIds = []">
-          笔记与复盘 <span class="chip-count">{{ noteTrashCount }}</span>
-        </button>
-        <button type="button" class="zh-filter-chip" :class="{ active: activeTab === 'attachments' }" @click="activeTab = 'attachments'; selectedIds = []">
-          附件回收站 <span class="chip-count">{{ attTrashCount }}</span>
-        </button>
-        <button type="button" class="zh-filter-chip" :class="{ active: activeTab === 'tasks' }" @click="activeTab = 'tasks'; selectedIds = []">
-          任务回收站 <span class="chip-count">{{ taskTrashCount }}</span>
+        <button v-for="tab in tabs" :key="tab.id" type="button" class="zh-filter-chip"
+          :class="{active:activeTab === tab.id}" @click="switchTab(tab.id)">
+          {{ tab.label }} <span class="chip-count">{{ tab.items.length }}</span>
         </button>
       </div>
 
-      <div v-if="filteredTrash.length" class="bulk-actions">
+      <div class="bulk-actions">
         <button type="button" class="zh-btn-soft sm-btn" @click="selectAllVisible">全选当前</button>
         <button v-if="selectedIds.length" type="button" class="zh-btn-soft sm-btn" @click="selectedIds = []">取消选择</button>
-        <button type="button" class="zh-btn-primary sm-btn" :disabled="!selectedIds.length" @click="restoreSelected">
-          恢复所选 ({{ selectedIds.length }})
-        </button>
-        <button type="button" class="zh-btn-danger sm-btn" :disabled="!selectedIds.length" @click="requestPurge(selectedIds)">
-          永久删除所选
-        </button>
+        <template v-if="selectedIds.length">
+          <button type="button" class="zh-btn-primary sm-btn" @click="restoreSelected">
+            恢复所选 ({{ selectedIds.length }})
+          </button>
+          <button type="button" class="zh-btn-danger sm-btn" @click="requestPurge(selectedIds)">
+            永久删除所选
+          </button>
+        </template>
       </div>
     </section>
 
@@ -133,13 +134,13 @@ async function executePurge() {
       v-if="filteredTrash.length === 0"
       icon="trash"
       title="当前回收站为空"
-      description="删除的知识笔记、复盘、附件和待办会先安全暂存在这里，支持随时恢复原关联与标签。"
+      description="删除的资料、复盘、计划和用时会保留在这里。"
     />
 
     <section v-else class="trash-list">
       <article v-for="item in filteredTrash" :key="item.id" class="zh-card trash-row">
         <input
-          type="checkbox"
+          v-if="store.trashItems.value.length > 1" type="checkbox" :aria-label="'选择' + item.title"
           :checked="selectedIds.includes(item.id)"
           @change="toggleSelect(item.id)"
         />
@@ -192,15 +193,21 @@ async function executePurge() {
 .trash-row { padding: 16px 18px; display: flex; align-items: flex-start; gap: 14px; }
 .trash-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .trash-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.trash-title-row h3 { font-size: 15px; font-weight: 700; color: var(--zh-ink); }
+.trash-title-row h3 { overflow-wrap: anywhere; font-size: 15px; font-weight: 700; color: var(--zh-ink); }
 .policy-tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--zh-field); border: 1px solid var(--zh-border); color: var(--zh-muted); }
-.trash-summary { font-size: 13px; color: var(--zh-ink-secondary); }
+.trash-summary { font-size: 13px; color: var(--zh-ink-secondary); overflow-wrap:anywhere; }
 .trash-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--zh-muted); }
 .trash-btns { display: flex; gap: 6px; flex-shrink: 0; }
 .sm-btn { height: 32px; padding: 0 11px; font-size: 12px; }
 
-@media (max-width: 720px) {
-  .trash-row { flex-direction: column; }
+@media (max-width: 768px) {
+  .page-header > div:first-child { display:none; }
+  .policy-note { background:none; padding:0; border:0; font-size:13px; }
+  .trash-row { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; padding:14px; }
+  .trash-row input { margin-top:4px; width:18px; height:18px; }
+  .trash-main:first-child,.trash-btns { grid-column:1/-1; }
+  .trash-meta { gap:4px 10px; }
+  .sm-btn { min-height:40px; }
   .trash-btns { width: 100%; justify-content: flex-end; }
 }
 </style>

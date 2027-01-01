@@ -13,6 +13,8 @@ const vite = await createServer({
 })
 globalThis.window = {
   localStorage: {
+    get length() { return data.size },
+    key: index => [...data.keys()][index] ?? null,
     getItem: key => data.get(key) ?? null,
     removeItem: key => data.delete(key),
     setItem: (key, value) => data.set(key, value)
@@ -26,8 +28,21 @@ globalThis.document = {
 }
 
 try {
+  const legacyKey = 'zhiji-editor-draft-v2'
+  const legacy = {
+    editingId:'old-entry', title:'旧版暂存文章', date:'2026-12-31', period:'日复盘', topic:'项目复盘',
+    mood:4, energy:4, pinned:false, insight:'', sections:[], actions:[], tagsInput:'', linkedIds:[], savedAt:1
+  }
+  data.set(legacyKey,JSON.stringify(legacy))
+  data.set(legacyKey+':review:another',JSON.stringify({...legacy,editingId:'another',savedAt:2}))
   const { useZhijiStore } = await vite.ssrLoadModule('/src/store/useZhijiStore.ts')
   const store = useZhijiStore()
+  assert.deepEqual(store.editorDrafts.value.map(d=>d.editingId),['another','old-entry'])
+  assert.ok(store.saveEditorDraft({...legacy, title:'继续旧文'}))
+  assert.ok(!data.has(legacyKey) && data.has(legacyKey+':review:old-entry'))
+  store.clearEditorDraft('old-entry')
+  assert.ok(data.has(legacyKey+':review:another'))
+  store.clearEditorDraft()
   for (const rows of [store.reviews, store.focusSessions, store.todoHabits, store.knowledgeNotes, store.attachments, store.bookmarks]) {
     assert.equal(rows.value.length, 0, '新用户不应自动载入演示记录')
   }
@@ -438,7 +453,12 @@ try {
   data.delete(positionKey('local','a'))
   console.log('TODAY PREVIEW / READING POSITION TESTS PASSED')
 
-  const { reviewDay, footprintText, reflectionSections } = await vite.ssrLoadModule('/src/utils/reviewDay.ts')
+  const { reviewDay, reviewClock, footprintText, reflectionSections } = await vite.ssrLoadModule('/src/utils/reviewDay.ts')
+  const localTime = new Date(2027,0,1,0,5)
+  assert.equal(reviewClock(localTime.toISOString()),'00:05')
+  assert.equal(reviewClock('2027-01-01 11:05'),'11:05')
+  assert.equal(reviewClock('2027-01-01'),'')
+  assert.equal(reviewClock('invalid'),'')
   const startOfDay = new Date(today + 'T00:00:00').getTime()
   const sample = { ...blank, tags:[], createdAt:yesterday, archiveDate:yesterday }
   const diaryNote = { ...sample, id:'diary', title:'采光', archiveDate:today }
@@ -484,6 +504,55 @@ try {
   diaryNote.title = '后来的标题'
   assert.deepEqual(store.reviews.value[0].sections.at(-1).paragraphs,[quote])
   console.log('DAILY REFLECTION / FOOTPRINTS / RETRY TESTS PASSED')
+  {
+    const review = store.reviews.value[0]
+    const draft = { ...legacy, editingId:review.id, title:'本机未完成的长文', savedAt:Date.now() }
+    const other = { ...draft, editingId:null, title:'另一篇' }
+    store.editingReviewId.value = review.id
+    assert.ok(store.saveEditorDraft(draft) && store.saveEditorDraft(other))
+    window.localStorage.setItem = full
+    assert.equal(store.saveReview({ ...review, title:'更新' }),false)
+    assert.equal(store.reviews.value[0].title,review.title)
+    assert.equal(store.editorDrafts.value.length,2)
+    assert.equal(store.saveReview({ ...review, id:'not-written' }),false)
+    assert.equal(store.reviews.value.length,reviewCount+1)
+    window.localStorage.setItem = write
+    assert.ok(store.saveReview(review))
+    assert.deepEqual(store.editorDrafts.value,[other])
+    assert.ok(data.has('zhiji-editor-draft-v2:new'))
+    assert.ok(!data.has('zhiji-editor-draft-v2:review:'+review.id))
+    store.clearEditorDraft(null)
+    store.editingReviewId.value = null
+    const plan = store.addTodoHabit({title:'采访整理',kind:'todo',repeatMode:'once',startDate:today})
+    store.toggleTodoHabitCheckIn(plan.id,today)
+    const exists = () => store.todoHabits.value.some(p=>p.id===plan.id && p.completedDates[today])
+    const deleted = () => store.trashItems.value.find(t=>t.originalId===plan.id)
+    const initial = store.activeTimer.value
+    store.activeTimer.value = {...initial,paused:true,todoId:plan.id}
+    assert.equal(store.deleteTodoHabit(plan.id),false)
+    store.activeTimer.value = initial
+    for (const failed of ['zhiji-knowledge-v2:local','zhiji-workspace-v2']) {
+      window.localStorage.setItem = (k,v) => k===failed ? full() : write(k,v)
+      assert.equal(store.deleteTodoHabit(plan.id),false)
+      assert.ok(exists() && !deleted())
+    }
+    window.localStorage.setItem = write
+    assert.ok(store.deleteTodoHabit(plan.id))
+    const trashId = deleted().id
+    for (const failed of ['zhiji-knowledge-v2:local','zhiji-workspace-v2']) {
+      window.localStorage.setItem = (k,v) => k===failed ? full() : write(k,v)
+      assert.equal(store.restoreTrashEntry(trashId),false)
+      assert.ok(!exists() && deleted())
+      assert.ok(!JSON.parse(data.get('zhiji-workspace-v2')).todoHabits.some(p=>p.id===plan.id))
+      assert.ok(JSON.parse(data.get('zhiji-knowledge-v2:local')).trashItems.some(t=>t.id===trashId))
+    }
+    window.localStorage.setItem = write
+    assert.ok(store.restoreTrashEntry(trashId))
+    assert.ok(exists() && !deleted())
+    assert.ok(!store.restoreTrashEntry(trashId))
+    assert.ok(store.deleteTodoHabit(plan.id))
+    console.log('REVIEW DRAFT / PLAN RECYCLE / DISK FULL / RESTORE RETRY PASSED')
+  }
   {
     const { monthLimits, monthlyGrowth } = await vite.ssrLoadModule('/src/utils/growth.ts')
     const today = '2024-03-10'

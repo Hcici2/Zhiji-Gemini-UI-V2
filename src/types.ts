@@ -188,6 +188,8 @@ export interface ActiveTimerState extends SessionNotes {
 
 export interface ReviewEditorDraft {
   editingId: string | null
+  baseDigest?: string
+  pendingAction?: string
   title: string
   date: string
   period: ReviewPeriod
@@ -355,7 +357,7 @@ export interface AttachmentFile {
   checksum: string
 }
 
-export type TrashObjectKind = 'note' | 'attachment' | 'review' | 'task'
+export type TrashObjectKind = 'note' | 'attachment' | 'review' | 'task' | 'todo_habit' | 'focus_session'
 
 export interface TrashEntry {
   id: string
@@ -368,7 +370,7 @@ export interface TrashEntry {
   deletedAt: string // ISO or YYYY-MM-DD HH:mm
   deletedDate: string // YYYY-MM-DD
   retentionRule: 'note-policy' | 'manual-only'
-  payload: KnowledgeNote | AttachmentFile | ReviewEntry | ActionItem
+  payload: KnowledgeNote | AttachmentFile | ReviewEntry | ActionItem | TodoHabitItem | FocusSessionLog
 }
 
 export interface AuthorizedDevice {

@@ -6,7 +6,7 @@ import { askConfirm } from '../composables/useConfirmDialog'
 import { readStorageJson, removeStorageKey, writeStorageJson } from '../services/storageService'
 import { parseLocalDate } from '../utils/date'
 import { duration } from '../utils/planTime'
-import { footprintText, reviewDay, type Footprint, type FootprintGroup } from '../utils/reviewDay'
+import { footprintText, reviewClock, reviewDay, type Footprint, type FootprintGroup } from '../utils/reviewDay'
 
 const ReviewArchive = defineAsyncComponent(() => import('./ReviewArchive.vue'))
 const store = useZhijiStore()
@@ -129,12 +129,21 @@ function save() {
 
     <div class="day-columns">
       <div class="journal">
+        <details v-if="store.editorDrafts.value.length" class="long-drafts">
+          <summary>本机长文草稿 · {{ store.editorDrafts.value.length }}</summary>
+          <button v-for="draft in store.editorDrafts.value" :key="draft.editingId ?? 'new'" type="button"
+            @click="draft.editingId ? store.openEditReviewModal(draft.editingId) : store.openNewReviewModal()">
+            <span>{{ draft.title || draft.sections.find(s => s.content)?.content.slice(0,36) || '未命名复盘' }}</span>
+            <small>{{ draft.date }}</small>
+            <ZhIcon name="chevron-right" :size="16"/>
+          </button>
+        </details>
         <form class="zh-card paper" @submit.prevent="save"
           @keydown.ctrl.enter.prevent="!$event.isComposing && save()" @keydown.meta.enter.prevent="!$event.isComposing && save()">
           <div class="line">
             <h2><ZhIcon name="pen" :size="18"/>{{ day === today ? '写下今天' : '继续写 ' + day }}</h2>
             <button v-if="!hasDraft" type="button" class="plain long" @click="store.openNewReviewModal({ date:day })">
-              写长文<ZhIcon name="chevron-right" :size="15"/>
+              {{ store.editorDrafts.value.some(d => !d.editingId) ? '继续长文' : '写长文' }}<ZhIcon name="chevron-right" :size="15"/>
             </button>
             <button v-else type="button" class="plain discard" aria-label="放弃草稿" title="放弃草稿" @click="discard">
               <ZhIcon name="trash" :size="16"/>
@@ -168,7 +177,7 @@ function save() {
           <h2>{{ day === today ? '今天写过的' : '当天写过的' }}</h2>
           <button v-for="entry in entries" :key="entry.id" class="entry" @click="store.openReviewDetail(entry.id)">
             <ZhIcon :name="entry.pinned ? 'pin' : 'file-text'" :size="17"/>
-            <span>{{ entry.title }}</span><small>{{ entry.createdAt?.slice(11,16) || entry.period }}</small>
+            <span>{{ entry.title }}</span><small>{{ reviewClock(entry.createdAt) || entry.period }}</small>
             <ZhIcon name="chevron-right" :size="15"/>
           </button>
         </section>
@@ -218,6 +227,11 @@ time { font-size:15px; color:var(--zh-ink-secondary); }
 .single .day-columns { grid-template-columns:minmax(0,1fr); }
 .paper,.traces { padding:12px var(--gutter) 16px; min-width:0; }
 .journal { min-width:0; }
+.long-drafts { margin-bottom:12px; padding:0 var(--gutter); background:var(--zh-accent-soft); border-radius:16px; font-size:14px; }
+.long-drafts summary { line-height:44px; color:var(--zh-accent-deep); cursor:pointer; }
+.long-drafts button { display:flex; align-items:center; gap:8px; width:100%; min-height:44px; border:0; border-top:1px solid var(--zh-divider); background:none; color:var(--zh-ink); text-align:left; }
+.long-drafts span { flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.long-drafts small { color:var(--zh-ink-secondary); }
 .paper { background:linear-gradient(160deg,var(--zh-accent-soft),transparent 122px),var(--zh-panel); }
 .paper:focus-within { border-color:var(--zh-accent); }
 .line { min-height:44px; }

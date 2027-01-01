@@ -146,16 +146,20 @@ async function copyShareLink() {
 }
 
 async function confirmDelete() {
-  if (!review.value) return
+  const original = review.value
+  if (!original) return
   const ok = await askConfirm({
-    title: '删除复盘文章',
-    message: `确定要删除复盘《${review.value.title}》吗？删除后将从当前复盘库移除。`,
-    confirmText: '确认删除',
+    title: '复盘移入回收站？',
+    message: `《${original.title}》可在「我的 → 回收站」中恢复。本机草稿会保留。`,
+    confirmText: '移入回收站',
     tone: 'danger'
   })
-  if (ok) {
-    store.deleteReview(review.value.id)
+  if (!ok) return
+  if (review.value !== original) {
+    store.showToast('复盘已变化，请重新核对', 'warning')
+    return
   }
+  store.deleteReview(original.id)
 }
 
 const mobileMoreOpen = ref(false)

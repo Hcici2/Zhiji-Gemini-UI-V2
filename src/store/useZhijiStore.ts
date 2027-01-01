@@ -16,11 +16,12 @@ import type {
   TimerMode,
   TodoHabitItem,
   TodoHabitStatus,
+  TrashEntry,
   UserPreferences,
   WorkspaceId
 } from '../types'
 import { createDemoSeedData, reviewTemplates } from '../services/mock/demoSeedService'
-import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
+import { activeStorageAdapter, readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
 import {
   calculateStreaks,
   countRealCharacters,
@@ -263,7 +264,7 @@ const editorPresetDate = ref<string>(todayStr.value)
 const editorPresetTopic = ref<ReviewTopic | null>(null)
 const editorDirty = ref(false)
 const commandSearchOpen = ref(false)
-const savedDraftMeta = ref<ReviewEditorDraft | null>(readStorageJson<ReviewEditorDraft>(DRAFT_KEY).data)
+const editorDrafts = ref<ReviewEditorDraft[]>(loadReviewDrafts())
 
 // Toast 提示
 const toastMessage = ref('')
@@ -699,7 +700,7 @@ const sortedReviews = computed(() =>
 )
 
 const selectedReview = computed(
-  () => reviews.value.find(r => r.id === selectedReviewId.value) ?? sortedReviews.value[0] ?? null
+  () => reviews.value.find(r => r.id === selectedReviewId.value) ?? null
 )
 
 const allActions = computed(() => {
@@ -938,7 +939,10 @@ function goBack() {
 
 function openReviewDetail(id: string) {
   pageScrollMap.set(activePage.value, window.scrollY)
-  if (activePage.value !== 'detail') {
+  if (activePage.value === 'review-editor') {
+    // 保存后详情替换编辑页，返回时不再进入已提交的表单。
+    if (navHistory.value[navHistory.value.length - 1] === 'detail') navHistory.value.pop()
+  } else if (activePage.value !== 'detail') {
     navHistory.value.push(activePage.value)
     previousPage.value = activePage.value
     pushBrowserBackState('detail')
@@ -950,6 +954,10 @@ function openReviewDetail(id: string) {
 }
 
 function openNewReviewModal(opts?: { date?: string; topic?: ReviewTopic }) {
+  if (activePage.value === 'review-editor') {
+    showToast('请先保存或关闭当前复盘', 'info')
+    return
+  }
   editingReviewId.value = null
   editorPresetDate.value = opts?.date ?? todayStr.value
   editorPresetTopic.value = opts?.topic ?? null
@@ -971,19 +979,48 @@ watch(editorModalOpen, open => {
   }
 })
 
+function editorDraftKey(id: string | null) {
+  return DRAFT_KEY + (id === null ? ':new' : ':review:' + id)
+}
+
+function loadReviewDrafts() {
+  const drafts = new Map<string | null, ReviewEditorDraft>()
+  const keys = [DRAFT_KEY, editorDraftKey(null), ...activeStorageAdapter.keys(DRAFT_KEY + ':review:')]
+  for (const key of keys) {
+    const draft = readStorageJson<ReviewEditorDraft>(key).data
+    if (!draft || !(draft.editingId === null || typeof draft.editingId === 'string') ||
+        typeof draft.title !== 'string' || !Array.isArray(draft.sections) ||
+        !Array.isArray(draft.actions) || !Array.isArray(draft.linkedIds)) continue
+    drafts.set(draft.editingId, draft)
+  }
+  return [...drafts.values()].sort((a, b) => b.savedAt - a.savedAt)
+}
+
+function clearLegacyEditorDraft(id?: string | null) {
+  if (id === undefined || readStorageJson<ReviewEditorDraft>(DRAFT_KEY).data?.editingId === id) {
+    removeStorageKey(DRAFT_KEY)
+  }
+}
+
 function saveEditorDraft(draft: ReviewEditorDraft): boolean {
-  savedDraftMeta.value = safeClone(draft)
-  const res = writeStorageJson(DRAFT_KEY, draft)
+  const id = draft.editingId
+  const res = writeStorageJson(editorDraftKey(id), draft)
+  // 写满时依然保留本次运行的内容，旧版草稿待新键写入成功再移除。
+  editorDrafts.value = [safeClone(draft), ...editorDrafts.value.filter(d => d.editingId !== id)]
   if (!res.ok) {
     storageError.value = res.errorMessage ?? '草稿暂存失败'
     return false
   }
+  clearLegacyEditorDraft(id)
   return true
 }
 
-function clearEditorDraft() {
-  savedDraftMeta.value = null
-  removeStorageKey(DRAFT_KEY)
+function clearEditorDraft(id?: string | null) {
+  for (const draft of editorDrafts.value) {
+    if (id === undefined || draft.editingId === id) removeStorageKey(editorDraftKey(draft.editingId))
+  }
+  clearLegacyEditorDraft(id)
+  editorDrafts.value = editorDrafts.value.filter(d => id !== undefined && d.editingId !== id)
 }
 
 function saveDayNote(value:string, extras?:DayReflection) {
@@ -1012,20 +1049,24 @@ function saveDayNote(value:string, extras?:DayReflection) {
 }
 
 function saveReview(entry: ReviewEntry) {
+  const mode = dataSourceMode.value
+  const idx = reviews.value.findIndex(r => r.id === entry.id)
+  const old = reviews.value[idx]
   dataSourceMode.value = 'user'
-  const cleanEntry = safeClone(entry)
-  const idx = reviews.value.findIndex(r => r.id === cleanEntry.id)
-  if (idx >= 0) {
-    reviews.value[idx] = cleanEntry
-    showToast('复盘已更新并保存到本地', 'success')
-  } else {
-    reviews.value.unshift(cleanEntry)
-    showToast('新复盘已保存并同步到日历与统计', 'success')
+  if (old) reviews.value[idx] = safeClone(entry)
+  else reviews.value.unshift(safeClone(entry))
+  if (!persistWorkspace()) {
+    if (old) reviews.value[idx] = old
+    else reviews.value.shift()
+    dataSourceMode.value = mode
+    return false
   }
-  selectedReviewId.value = cleanEntry.id
+  showToast(old ? '复盘已更新' : '复盘已保存', 'success')
+  selectedReviewId.value = entry.id
   editorDirty.value = false
-  clearEditorDraft()
+  clearEditorDraft(editingReviewId.value)
   editorModalOpen.value = false
+  return true
 }
 
 function openNoteDetail(noteId: string | null, pushTrail = true) {
@@ -1099,25 +1140,42 @@ function convertReviewToNote(entry: ReviewEntry): boolean {
   return true
 }
 
-function deleteReview(id: string) {
-  const idx = reviews.value.findIndex(r => r.id === id)
-  if (idx < 0) return
-  dataSourceMode.value = 'user'
-  const [removed] = reviews.value.splice(idx, 1)
+// 先落盘可恢复副本，再移除原件。任一存储区写入失败都保留原件。
+function recycleRecord<T extends ReviewEntry | TodoHabitItem | FocusSessionLog>(
+  rows: T[], row: T, meta: Pick<TrashEntry, 'kind' | 'title' | 'summary' | 'sourceLabel' | 'relationHint'>
+) {
+  const index = rows.indexOf(row)
+  if (index < 0) return false
   knowledgeWs.pushTrashEntry({
-    kind: 'review',
-    originalId: removed.id,
-    title: removed.title,
-    summary: removed.excerpt,
-    sourceLabel: `个人复盘 · ${removed.period}`,
-    relationHint: `含 ${removed.actions.length} 条行动项 · ${removed.tags.length} 个标签`,
-    retentionRule: 'note-policy',
-    payload: safeClone(removed)
+    ...meta, originalId: row.id, payload: safeClone(row),
+    retentionRule: meta.kind === 'review' ? 'note-policy' : 'manual-only'
   })
-  showToast('已移入回收站，可随时恢复', 'info')
-  if (activePage.value === 'detail') {
-    activePage.value = 'reviews'
+  const copied = knowledgeWs.persistKnowledgeSpace()
+  if (copied) rows.splice(index, 1)
+  const mode = dataSourceMode.value
+  dataSourceMode.value = 'user'
+  if (!copied || !persistWorkspace()) {
+    dataSourceMode.value = mode
+    knowledgeWs.trashItems.value.shift()
+    if (copied) {
+      rows.splice(index, 0, row)
+      knowledgeWs.persistKnowledgeSpace()
+    }
+    showToast('未移入回收站，原记录已保留，请检查存储空间', 'warning')
+    return false
   }
+  showToast('已移入回收站，可在「我的」中恢复', 'info')
+  return true
+}
+
+function deleteReview(id: string) {
+  const row = reviews.value.find(r => r.id === id)
+  if (!row || !recycleRecord(reviews.value, row, {
+    kind: 'review', title: row.title, summary: row.excerpt,
+    sourceLabel: `个人复盘 · ${row.period}`,
+    relationHint: `含 ${row.actions.length} 条行动项 · ${row.tags.length} 个标签`
+  })) return
+  if (activePage.value === 'detail') activePage.value = 'reviews'
 }
 
 function togglePinReview(id: string) {
@@ -1263,31 +1321,42 @@ function removeStandaloneTask(id: string, sourceReviewId?: string | null) {
 function restoreTrashEntry(trashId: string) {
   const original=knowledgeWs.trashItems.value.find(t=>t.id===trashId)
   if (!original) return
-  const records={review:reviews.value,task:standaloneTasks.value,note:knowledgeWs.knowledgeNotes.value,attachment:knowledgeWs.attachments.value}
-  if (records[original.kind].some(r=>r.id===original.originalId)) {
-    showToast('原记录已存在，未重复恢复或覆盖','warning')
-    return
+  const records = {
+    review: reviews.value, task: standaloneTasks.value, todo_habit: todoHabits.value,
+    focus_session: focusSessions.value, note: knowledgeWs.knowledgeNotes.value, attachment: knowledgeWs.attachments.value
   }
-  const before = safeClone({notes:knowledgeWs.knowledgeNotes.value,attachments:knowledgeWs.attachments.value})
+  const rows = records[original.kind]
+  if (!rows || original.payload?.id !== original.originalId) {
+    showToast('记录不完整，已保留在回收站', 'warning')
+    return false
+  }
+  if (rows.some(r => r.id === original.originalId)) {
+    showToast('原记录已存在，未重复恢复或覆盖', 'warning')
+    return false
+  }
+  const before = original.kind === 'note' || original.kind === 'attachment'
+    ? safeClone({ notes: records.note, attachments: records.attachment }) : null
   const item = knowledgeWs.takeTrashItemForRestore(trashId)
-  if (!item) return
-  if (item.kind === 'review') {
-    reviews.value.unshift(safeClone(item.payload as ReviewEntry))
-  } else if (item.kind === 'task') {
-    standaloneTasks.value.unshift(safeClone(item.payload as ActionItem))
-  }
-  if (!persistWorkspace() || !knowledgeWs.persistKnowledgeSpace()) {
-    if (item.kind==='review') reviews.value.shift()
-    if (item.kind==='task') standaloneTasks.value.shift()
-    knowledgeWs.knowledgeNotes.value=before.notes
-    knowledgeWs.attachments.value=before.attachments
+  if (!item) return false
+  if (item.kind === 'review') records.review.unshift(safeClone(item.payload as ReviewEntry))
+  if (item.kind === 'task') records.task.unshift(safeClone(item.payload as ActionItem))
+  if (item.kind === 'todo_habit') records.todo_habit.unshift(safeClone(item.payload as TodoHabitItem))
+  if (item.kind === 'focus_session') records.focus_session.unshift(safeClone(item.payload as FocusSessionLog))
+  const written = before !== null || persistWorkspace()
+  if (!written || !knowledgeWs.persistKnowledgeSpace()) {
+    if (before) {
+      knowledgeWs.knowledgeNotes.value = before.notes
+      knowledgeWs.attachments.value = before.attachments
+    } else {
+      rows.shift()
+      if (written) persistWorkspace()
+    }
     knowledgeWs.trashItems.value.unshift(item)
-    persistWorkspace()
-    knowledgeWs.persistKnowledgeSpace()
-    showToast('恢复未完成，请检查本机存储空间后重试','warning')
-    return
+    showToast('恢复未完成，请检查本机存储空间后重试', 'warning')
+    return false
   }
   showToast(`已恢复「${item.title}」`, 'success')
+  return true
 }
 
 // ==================== 全新待办与打卡事项（日历每日待办/打卡） ====================
@@ -1446,11 +1515,31 @@ function toggleTodoHabitEnded(id: string) {
 }
 
 function deleteTodoHabit(id: string) {
-  const idx = todoHabits.value.findIndex(item => item.id === id)
-  if (idx < 0) return
-  dataSourceMode.value = 'user'
-  const [removed] = todoHabits.value.splice(idx, 1)
-  showToast(`已删除「${removed.title}」`, 'info')
+  const plan = todoHabits.value.find(item => item.id === id)
+  if (!plan) return false
+  const transfer = timerTransfer.value
+  if ((isTimerActive.value && activeTimer.value.todoId === id) ||
+      (transfer?.phase === 'send' && transfer.timer.todoId === id)) {
+    showToast('请先结束计时或完成交接，再删除计划', 'warning')
+    return false
+  }
+  const count = Object.keys(plan.completedDates).length
+  return recycleRecord(todoHabits.value, plan, {
+    kind: 'todo_habit', title: plan.title, sourceLabel: plan.kind === 'todo' ? '单日待办' : '重复打卡',
+    summary: plan.kind === 'todo' ? plan.startDate + (count ? ' · 已完成' : ' · 未完成')
+      : plan.startDate + ' 起 · 已打卡 ' + count + ' 天',
+    relationHint: '打卡随计划恢复，历史用时保留'
+  })
+}
+
+function deleteFocusSession(id: string) {
+  const log = focusSessions.value.find(s => s.id === id)
+  if (!log || log.conflictPending) return false
+  return recycleRecord(focusSessions.value, log, {
+    kind: 'focus_session', title: log.taskText, sourceLabel: '计划用时',
+    summary: formatDateTimeShort(log.startedAt) + ' · ' + formatDurationExact(log.effectiveSeconds),
+    relationHint: '恢复后重新计入统计，不改变打卡状态'
+  })
 }
 
 function reviewToMarkdown(entry: ReviewEntry): string {
@@ -1600,7 +1689,7 @@ export function useZhijiStore() {
     editorPresetDate,
     editorPresetTopic,
     editorDirty,
-    savedDraftMeta,
+    editorDrafts,
     commandSearchOpen,
     toastMessage,
     toastTone,
@@ -1683,6 +1772,7 @@ export function useZhijiStore() {
     toggleTodoHabitCheckIn,
     toggleTodoHabitEnded,
     deleteTodoHabit,
+    deleteFocusSession,
     startTimer,
     pauseTimer,
     continueTimerOvertime,

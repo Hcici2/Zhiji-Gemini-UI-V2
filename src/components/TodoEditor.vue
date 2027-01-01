@@ -91,11 +91,14 @@ function save() {
 
 async function remove() {
   if (!source || !await askConfirm({
-    title: '删除事项', message: '「' + source.title + '」及全部打卡记录将永久删除，确定继续吗？',
-    tone: 'danger', confirmText: '删除'
+    title: '移入回收站？', message: '「' + source.title + '」和打卡可一起恢复。已保存的用时会继续计入统计。',
+    tone: 'danger', confirmText: '移入回收站'
   })) return
-  store.deleteTodoHabit(source.id)
-  emit('close')
+  if (!store.todoHabits.value.includes(source)) {
+    store.showToast('计划已变化，请重新打开核对', 'warning')
+    return
+  }
+  if (store.deleteTodoHabit(source.id)) emit('close')
 }
 function toggleEnded() {
   if (!source) return

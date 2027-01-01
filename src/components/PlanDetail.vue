@@ -54,9 +54,13 @@ function save() {
 }
 async function remove() {
   const log = editing.value
-  if (!log || !await askConfirm({title:'删除用时记录',message:'确定删除这次 ' + duration(log.effectiveSeconds) + ' 的记录？打卡状态会保留。',tone:'danger',confirmText:'删除'})) return
-  store.focusSessions.value = store.focusSessions.value.filter(s => s.id !== log.id)
-  editing.value = undefined
+  if (!log || !await askConfirm({title:'用时移入回收站？',message:'统计会扣除这次 ' + duration(log.effectiveSeconds) + ' 的用时，打卡状态保留。恢复后重新计入。',tone:'danger',confirmText:'移入回收站'})) return
+  if (!store.focusSessions.value.includes(log)) {
+    store.showToast('这条用时已变化，请重新打开核对', 'warning')
+    editing.value = undefined
+    return
+  }
+  if (store.deleteFocusSession(log.id)) editing.value = undefined
 }
 </script>
 <template>
@@ -65,7 +69,7 @@ async function remove() {
       <span class="glyph" :style="{background: item.color + '22'}"><TodoGlyph :icon="item.icon"/></span>
       <h2>{{ item.title }}</h2>
       <small>{{ item.kind === 'todo' ? '单日待办' : item.isLongTerm ? '长期目标' : item.startDate + ' 至 ' + item.endDate }}{{ item.reminderTime ? ' · ' + item.reminderTime + '提醒' : '' }}</small>
-      <p v-if="item.note">{{ item.note }}</p>
+      <p v-if="item.note?.trim() && item.note.trim() !== item.title.trim()">{{ item.note }}</p>
       <button v-if="source && !projects.some(p => p.id === source?.id)" class="project-link" @click="store.openKnowledge(source.id)">来源 · {{ store.getNoteDisplayTitle(source) }} ›</button>
       <small v-else-if="item.sourceNote && !source">当前空间未找到来源笔记</small>
       <button v-for="project in projects" :key="project.id" class="project-link" @click="store.openKnowledge(project.id)">项目 · {{ store.getNoteDisplayTitle(project) }} ›</button>

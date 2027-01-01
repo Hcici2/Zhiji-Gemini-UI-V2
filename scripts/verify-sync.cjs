@@ -275,7 +275,9 @@ async function main(){
     await a.p.goto(origin)
     b=ui(await browser.newPage({viewport:{width:390,height:860}}),true)
     await b.p.goto(origin)
-    if (process.argv.includes('--storage')) {
+    if (process.argv.includes('--plan-recovery')) {
+      await require('./verify-plan-recovery.cjs')(a,b,{capture})
+    } else if (process.argv.includes('--storage')) {
       await require('./verify-storage.cjs')(a,b,{capture})
     } else if (process.argv.includes('--recovery')) {
       await require('./verify-recovery.cjs')(a,b,{capture})

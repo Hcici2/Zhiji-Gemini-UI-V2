@@ -21,7 +21,7 @@ export function mergeTrash(store:Store, kind:Kind, id:string, previous:TrashLink
     const i=items.findIndex(t=>t.id===previous.trashId && t.kind===kind && t.originalId===id)
     if (i>=0) items.splice(i,1)
   }
-  if (!entry || !['note','review','task','attachment'].includes(kind) || entry.kind!==kind ||
+  if (!entry || !['note','review','task','attachment','todo_habit','focus_session'].includes(kind) || entry.kind!==kind ||
       entry.originalId!==id || typeof entry.id!=='string' || !entry.id.startsWith('tr-') ||
       typeof entry.title!=='string' || typeof entry.deletedAt!=='string') return {}
   const payload=entry.payload as unknown as Row

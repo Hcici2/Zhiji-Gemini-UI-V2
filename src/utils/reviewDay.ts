@@ -1,7 +1,13 @@
 import type { AttachmentFile, FocusSessionLog, KnowledgeNote, TodoHabitItem } from '../types'
-import { formatLocalDate } from './date'
+import { formatDateTimeShort, formatLocalDate } from './date'
 import { byDay, duration } from './planTime'
 import { hasNoteContent } from './today'
+
+// 长文保存 ISO 时间，短复盘和旧记录使用本地日期时间。仅转换展示，不改变归档日。
+export function reviewClock(createdAt?: string) {
+  if (typeof createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(createdAt)) return ''
+  return formatDateTimeShort(createdAt.replace(' ', 'T')).slice(11, 16)
+}
 
 export type Footprint = {
   key: string
