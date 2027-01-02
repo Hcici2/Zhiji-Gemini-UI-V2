@@ -40,6 +40,7 @@ export type ZhIconName =
   | 'trash'
   | 'menu'
   | 'play'
+  | 'mic'
   | 'pause'
   | 'stop'
   | 'rotate'
@@ -249,6 +250,10 @@ defineProps<{
     </template>
     <template v-else-if="name === 'menu'">
       <path d="M4 7h16M4 12h16M4 17h16" />
+    </template>
+    <template v-else-if="name === 'mic'">
+      <rect x="9" y="2" width="6" height="13" rx="3"/>
+      <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/>
     </template>
     <template v-else-if="name === 'play'">
       <polygon points="7 4 21 12 7 20 7 4" />

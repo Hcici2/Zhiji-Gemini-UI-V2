@@ -34,6 +34,10 @@ export function webLink(value?:string) {
   } catch { return '' }
 }
 
+export function firstLink(text:string) {
+  return webLink(text.match(/https?:\/\/[^\s<>"，。！？、；]+/i)?.[0]?.replace(/[.,;!？）】》”]+$/u,''))
+}
+
 export async function digestFile(file: Blob) {
   const hash = sha256.create()
   const step = 2 * 1024 ** 2

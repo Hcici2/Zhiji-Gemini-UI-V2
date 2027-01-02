@@ -271,13 +271,17 @@ async function main(){
   await app.listen({host:'127.0.0.1',port:18887})
   let browser,a,b
   try {
-    browser = await chromium.launch({channel:'chrome'})
+    const recording=process.argv.includes('--voice-clip')
+    browser = await chromium.launch({channel:'chrome',args:recording?['--use-fake-device-for-media-stream']:[]})
     a=ui(await browser.newPage({viewport:{width:1320,height:860}}))
     await a.p.goto(origin)
     b=ui(await browser.newPage({viewport:{width:390,height:860}}),true)
     await b.p.goto(origin)
     if (restartTest) {
       await restartTest(a,b,{capture})
+    } else if (recording) {
+      await a.p.context().grantPermissions(['microphone'],{origin})
+      await require('./verify-voice-clip.cjs')(a,b,{capture})
     } else if (process.argv.includes('--capture')) {
       await require('./verify-capture.cjs')(a,b,{capture})
     } else if (process.argv.includes('--field-merge')) {

@@ -56,12 +56,13 @@ let unlock:MutationObserver|undefined
 let reading=false
 let again=false
 let disposed=false
+const deferShare=()=>locked() || !!document.querySelector('.capture-tool[open]')
 async function receive() {
   if (disposed || incoming.value) return
   if (reading) { again=true;return }
-  if (locked()) {
+  if (deferShare()) {
     unlock ??= new MutationObserver(()=>{
-      if (!locked()) { unlock?.disconnect();void receive() }
+      if (!deferShare()) { unlock?.disconnect();void receive() }
     })
     unlock.observe(document.body,{subtree:true,childList:true})
     return
@@ -70,7 +71,7 @@ async function receive() {
   try {
     const item=await shareInbox.peek()
     if (disposed || !item.id) return
-    if (locked()) { again=true;return }
+    if (deferShare()) { again=true;return }
     // 分享结束后不要让底层的输入框自动唤回键盘、遮住底栏。
     if (document.activeElement instanceof HTMLElement &&
         document.activeElement.matches('textarea,input,[contenteditable=true]')) document.activeElement.blur()

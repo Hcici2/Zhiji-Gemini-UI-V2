@@ -19,7 +19,7 @@ import type {
   WorkspaceId
 } from '../types'
 import { createKnowledgeSeedData } from '../services/mock/knowledgeSeedService'
-import { fileKey, removeFiles, storeFile, makeCover, classify, readOriginal, digestFile, webLink, type ReadingPosition } from '../services/localFiles'
+import { fileKey, removeFiles, storeFile, makeCover, classify, readOriginal, digestFile, webLink, firstLink, type ReadingPosition } from '../services/localFiles'
 import { createCaptureDraft } from './captureDraft'
 import { isArchived, linkPlan, linkRecord, recordOf } from '../utils/project'
 import { createProjectDrafts } from './projectDrafts'
@@ -457,23 +457,24 @@ function commitNote(input: NoteInput, parentId?: string, kind: ProjectRecordKind
 }
 
 const captureDraft=createCaptureDraft(currentWorkspace)
-function captureNote(body: string, attachmentIds: string[] = [], parentId?: string, kind?: ProjectRecordKind, title?:string) {
+function captureNote(body: string, attachmentIds: string[] = [], parentId?: string, kind?: ProjectRecordKind, title?:string, sourceUrl?:string) {
   const text = body.trim()
   const files = attachments.value.filter(file => attachmentIds.includes(file.id))
   if ((!files.length && !text) || files.length !== new Set(attachmentIds).size) return null
-  const link = webLink(text.match(/https?:\/\/[^\s<>"，。！？、；]+/i)?.[0]?.replace(/[.,;!？）】》”]+$/u,''))
+  const link = firstLink(text)
   const previous=selectedNoteId.value
   const result=commitNote({
     title: title?.trim() || text.split('\n')[0].slice(0, 48) || files[0]?.fileName || '',
     body: text, category: '收集箱', tags: ['速记'], archiveDate: getLocalTodayStr(),
-    sourceUrl: link || undefined, attachmentIds
+    sourceUrl: webLink(sourceUrl) || link || undefined, attachmentIds
   }, parentId, kind)
   selectedNoteId.value=previous
   return result
 }
 
 // 一条速记可以附多份原件。先写副本，再一次性写入笔记和附件索引。
-async function captureFiles(text:string,selected:string[],files:File[],title?:string) {
+async function captureFiles(text:string,selected:string[],files:File[],title?:string,
+  parentId?:string, kind?:ProjectRecordKind, sourceUrl?:string) {
   const ws=currentWorkspace.value
   const list=attachments.value
   const ids=new Set(selected)
@@ -505,7 +506,7 @@ async function captureFiles(text:string,selected:string[],files:File[],title?:st
     }
     check()
     list.unshift(...added)
-    const note=captureNote(text,[...ids],undefined,undefined,title)
+    const note=captureNote(text,[...ids],parentId,kind,title,sourceUrl)
     if (!note) throw new Error('未能保存，请检查可用空间与所选附件。')
     return note
   } catch (error) {

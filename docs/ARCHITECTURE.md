@@ -12,6 +12,10 @@
 
 [普通速记草稿](../src/store/captureDraft.ts)以 `zhiji-capture-v1:<workspace>` 保存文字和已有附件 ID。新选的 File 仅在内存中保留。[收集入口](../src/components/CaptureHub.vue)分发普通速记、桌面拖放和系统分享。拖放导入复用 MaterialImport，速记的多份新附件按内容复用原件，写入新文件后再提交一条笔记，提交失败时清理本次新增的副本。收集箱归属沿用 category，以「收集箱」与「已整理」区分。整理与关联项目一起持久化，写入失败回滚。
 
+[录音](../src/components/VoiceRecorder.vue)在用户主动开始后申请麦克风，使用 MediaRecorder 和当前环境支持的音频格式。暂停时禁用音轨，结束、组件销毁和后台切换时释放采集资源。音频、配图和其他附件共用 captureFiles 的查重与回滚逻辑，项目记录类型与来源随同一条笔记提交。新工具打开期间，系统分享留在待确认队列。
+
+[网页处理](../src/services/webClip.ts)在设备上执行。请求遵循浏览器跨域限制，省略凭据和来源页，不经账号服务器转发。仅将 HTML 放入未挂载的 template，从中提取文字和图片地址。MHTML 解析覆盖常见单文件网页的正文与内嵌图片，未实现通用邮件和多层归档解析。远程同源图片须额外点击，阅读时使用本机副本。保存前的预览只在当前组件内保留。
+
 [Android 分享接收](../android/app/src/main/java/app/zhiji/mobile/ShareInboxPlugin.java)从 BridgeActivity 的冷启动及新 Intent 接收 SEND 与 SEND_MULTIPLE，使用内存队列等待逐条确认。只接受具备读取授权的 content URI，文件名与大小用于预览。点击保存后客户端通过 Capacitor 读取并核对大小，原始 URI 不写入知识库。未确认的分享不会自动上传。桌面壳关闭 Tauri 的原生拖放拦截，使 WebView 可接收浏览器文件事件。原生 Windows 窗口仍需构建验证。
 
 项目表单由 [projectDrafts](../src/store/projectDrafts.ts) 单独暂存。存储键以 `zhiji-project-draft-v1:` 和资料空间开头，项目、表单、资料和资料夹 ID 共同区分草稿。速记只保存已有附件的 ID。草稿不参与同步和备份。编辑时比较当前字段与本机起始值，收到同字段更新须人工选择，删除原件时保留草稿。尚未收到的离线冲突按原有同步规则处理。

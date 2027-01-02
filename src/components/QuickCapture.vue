@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import { triggerHaptic } from '../services/native/mobileBridge'
 import type { ProjectRecordKind } from '../types'
 
 import { readSharedFiles, type SharedItem } from '../services/native/shareInbox'
-import { fileSize } from '../services/localFiles'
+import { fileSize, firstLink, webLink } from '../services/localFiles'
+import type { CaptureAddition } from '../services/webClip'
+
+const VoiceRecorder=defineAsyncComponent(()=>import('./VoiceRecorder.vue'))
+const WebClip=defineAsyncComponent(()=>import('./WebClip.vue'))
 
 const props = defineProps<{ projectId?: string; compact?: boolean; incoming?: SharedItem }>()
 const emit = defineEmits<{ saved: []; working:[value:boolean] }>()
@@ -33,9 +37,32 @@ function removeFile(index:number) {
 }
 const failed = ref(false)
 const expanded = ref(false)
+const tool=ref<'voice'|'clip'>()
+const dialog=ref<HTMLDialogElement>()
+const editor=ref<{close:()=>void}>()
+const link=computed(()=>firstLink(text.value))
+const urlOnly=computed(()=>!!link.value && webLink(text.value)===link.value)
+async function openTool(mode:'voice'|'clip') {
+  if (busy.value || tool.value) return
+  failed.value=false
+  tool.value=mode
+  await nextTick()
+  dialog.value?.showModal()
+}
+function requestClose() {
+  if (busy.value) return
+  if (editor.value) editor.value.close()
+  else closeTool()
+}
+function closeTool() {
+  dialog.value?.close()
+  tool.value=undefined
+  failed.value=false
+}
 const kinds: ProjectRecordKind[] = ['进展', '想法', '问题', '决定', '复盘']
 const kind = ref<ProjectRecordKind>('进展')
 const count = computed(() => selected.value.length + staged.value.length)
+const summary=computed(()=>[tool.value==='clip' && urlOnly.value?'':text.value.trim(),count.value?count.value+' 个附件':''].filter(Boolean).join(' · '))
 const drafts = store.projectDrafts
 const target = props.projectId ? {projectId:props.projectId, form:'capture' as const} : null
 const draft = target && drafts.find(target)
@@ -56,22 +83,27 @@ watch([text,selected,kind], () => {
   drafts.save({...target, projectTitle:store.currentProject.value?.title ?? '', base:'',
     text:text.value, attachmentIds:selected.value, kind:kind.value})
 }, {flush:'sync',deep:true})
-watch(store.currentWorkspace,()=>{ expanded.value=failed.value=false })
-async function submit() {
-  if (!canSave.value) return
+watch(store.currentWorkspace,()=>{ expanded.value=false;closeTool() })
+async function submit(addition?:CaptureAddition) {
+  if (busy.value || missingFiles.value.length || (!addition && !canSave.value)) return
   const ws=store.currentWorkspace.value
   busy.value=true
   emit('working',true)
   failed.value=false
   try {
-    const files=ordinary ? common.files.value : sharedFiles.value.length ? await readSharedFiles(sharedFiles.value) : []
+    const stagedFiles=ordinary ? common.files.value : sharedFiles.value.length ? await readSharedFiles(sharedFiles.value) : []
+    const files=[...stagedFiles,...(addition?.files ?? [])]
     if (ws!==store.currentWorkspace.value) return
-    const note=files.length ? await store.captureFiles(text.value,selected.value,files,title.value) :
-      store.captureNote(text.value, selected.value, props.projectId, kind.value,title.value)
+    const subject=addition?.title || title.value
+    const intro=addition?.body && urlOnly.value ? '' : text.value.trim()
+    const body=addition?.body ? [intro,addition.body].filter(Boolean).join('\n\n---\n\n') : text.value
+    const note=files.length ? await store.captureFiles(body,selected.value,files,subject,props.projectId,kind.value,addition?.source) :
+      store.captureNote(body,selected.value,props.projectId,kind.value,subject,addition?.source)
     if (!note) { failed.value=true; return }
     if (ordinary) common.reset()
     else if (target) drafts.clear(target)
     expanded.value=false
+    closeTool()
     void triggerHaptic('success')
     store.showToast(props.projectId ? '已存入收集箱并关联项目' : '已存入知识库收集箱', 'success')
     emit('saved')
@@ -81,7 +113,7 @@ async function submit() {
 </script>
 
 <template>
-  <form class="capture" :class="{compact}" @submit.prevent="submit">
+  <form class="capture" :class="{compact,'tool-open':tool}" @submit.prevent="submit()">
     <div v-if="projectId" class="kinds" role="group" aria-label="记录类型">
       <button type="button" v-for="k in kinds" :key="k" :aria-pressed="k === kind" @click="kind = k">{{ k }}</button>
     </div>
@@ -113,6 +145,10 @@ async function submit() {
       部分附件已移除，请先恢复附件或
       <button type="button" class="zh-btn-soft" @click="selected=selected.filter(id=>!missingFiles.includes(id))">取消缺失的引用</button>
     </p>
+    <div v-if="incoming ? link : !compact || expanded || link" class="more-tools">
+      <button v-if="!incoming && (!compact || expanded)" type="button" :disabled="busy || !!missingFiles.length" @click="openTool('voice')"><ZhIcon name="mic" :size="17"/>录音</button>
+      <button type="button" :disabled="busy || !!missingFiles.length" @click="openTool('clip')"><ZhIcon name="globe" :size="17"/>网页离线收藏</button>
+    </div>
     <div v-if="expanded" class="files">
       <button v-if="ordinary" class="zh-btn-soft" type="button" :disabled="busy" @click="picker?.click()"><ZhIcon name="upload" :size="16"/>从设备选择</button>
       <label v-for="file in store.attachments.value" :key="file.id">
@@ -129,12 +165,40 @@ async function submit() {
       <p v-else>{{ store.currentWorkspaceInfo.value.label }}</p>
       <button class="zh-btn-primary" :disabled="!canSave">{{ busy?'保存中…':failed?'重试':projectId?'存入':'存入收集箱' }}</button>
     </div>
-    <p v-if="failed" role="alert">未保存，请检查文件权限和可用空间后重试。</p>
+    <p v-if="failed && !tool" role="alert">未保存，请检查文件权限和可用空间后重试。</p>
   </form>
+  <Teleport to="body">
+    <dialog v-if="tool" ref="dialog" class="capture-tool" :aria-label="tool==='voice'?'快速录音':'网页离线收藏'"
+      @keydown.esc.stop @cancel.prevent="requestClose">
+      <header>
+        <h2 tabindex="-1" autofocus>{{ tool==='voice'?'快速录音':'网页离线收藏' }}</h2>
+        <button class="zh-icon-btn" aria-label="关闭收集工具" :disabled="busy" @click="requestClose"><ZhIcon name="close"/></button>
+      </header>
+      <div v-if="summary" class="summary">{{ summary }}</div>
+      <VoiceRecorder v-if="tool==='voice'" ref="editor" :destination="projectId?'存入项目':'存入收集箱'" :busy="busy" @close="closeTool" @save="submit"/>
+      <WebClip v-else ref="editor" :url="link" :subject="title" :destination="projectId?'存入项目':'存入收集箱'" :busy="busy" @close="closeTool" @save="submit"/>
+      <p v-if="failed || missingFiles.length" role="alert">保存失败，内容仍在。请检查附件及可用空间后重试。</p>
+    </dialog>
+  </Teleport>
 </template>
 
 <style scoped>
 .capture .subject.zh-input { min-height:46px;height:46px;font-weight:550 }
+:global(dialog:has(.capture.tool-open)) { visibility:hidden }
+:global(dialog:has(.capture.tool-open)::backdrop) { background:transparent }
+.more-tools { grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap }
+.more-tools button { min-height:44px;border:none;background:none;padding:0 5px;color:var(--zh-accent-deep);display:inline-flex;align-items:center;gap:6px;font-size:14px }
+.more-tools button:hover { background:var(--zh-accent-soft);border-radius:12px }
+.capture-tool { width:min(480px,94vw);max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:0;padding:16px 20px 22px;margin:auto;
+  border-radius:24px;color:var(--zh-ink);background:var(--zh-panel);box-shadow:var(--zh-overlay-shadow) }
+.capture-tool::backdrop { background:rgba(17,35,26,.32) }
+.capture-tool header { display:flex;align-items:center;justify-content:space-between;margin-bottom:12px }
+.capture-tool h2 { font-size:18px;font-weight:650;outline:0 }
+.capture-tool .summary { margin-bottom:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--zh-muted);font-size:14px }
+.capture-tool [role=alert] { margin-top:12px }
+@media(max-width:768px) {
+  .capture-tool { margin:auto 0 0;width:100%;max-width:none;border-radius:24px 24px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px)) }
+}
 .staged,.capture>p { grid-column:1/-1;min-width:0 }
 .staged { max-height:26dvh;overflow:auto }
 .staged>div { display:flex;align-items:center;gap:8px;color:var(--zh-ink-secondary) }
