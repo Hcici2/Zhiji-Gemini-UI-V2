@@ -10,6 +10,10 @@
 
 笔记草稿保存在本机，按资料空间和笔记 ID 区分，保留编辑起点的字段摘要。长篇复盘沿用本机共用存储，编辑草稿按复盘 ID 分开，另有一份新建草稿。旧单键内容在新键成功写入后迁移。恢复时如原文缺失、版本改变或旧草稿缺少起点摘要，只允许另存副本。
 
+[普通速记草稿](../src/store/captureDraft.ts)以 `zhiji-capture-v1:<workspace>` 保存文字和已有附件 ID。新选的 File 仅在内存中保留。[收集入口](../src/components/CaptureHub.vue)分发普通速记、桌面拖放和系统分享。拖放导入复用 MaterialImport，速记的多份新附件按内容复用原件，写入新文件后再提交一条笔记，提交失败时清理本次新增的副本。收集箱归属沿用 category，以「收集箱」与「已整理」区分。整理与关联项目一起持久化，写入失败回滚。
+
+[Android 分享接收](../android/app/src/main/java/app/zhiji/mobile/ShareInboxPlugin.java)从 BridgeActivity 的冷启动及新 Intent 接收 SEND 与 SEND_MULTIPLE，使用内存队列等待逐条确认。只接受具备读取授权的 content URI，文件名与大小用于预览。点击保存后客户端通过 Capacitor 读取并核对大小，原始 URI 不写入知识库。未确认的分享不会自动上传。桌面壳关闭 Tauri 的原生拖放拦截，使 WebView 可接收浏览器文件事件。原生 Windows 窗口仍需构建验证。
+
 项目表单由 [projectDrafts](../src/store/projectDrafts.ts) 单独暂存。存储键以 `zhiji-project-draft-v1:` 和资料空间开头，项目、表单、资料和资料夹 ID 共同区分草稿。速记只保存已有附件的 ID。草稿不参与同步和备份。编辑时比较当前字段与本机起始值，收到同字段更新须人工选择，删除原件时保留草稿。尚未收到的离线冲突按原有同步规则处理。
 
 项目归档历史保存在 `ProjectData.closures`，随项目笔记同步和备份。仅最后一条可缺少重开时间。旧项目缺少历史时视为进行中。每条记录可带归档时的本层资料、关联计划、成果数和已保存用时，旧记录没有统计时不按今天的数据推算。重开只填写最后一次重开时间。归档不会修改计划、子项目或原件。

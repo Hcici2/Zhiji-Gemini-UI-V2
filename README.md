@@ -23,6 +23,7 @@
 
 - **今天与计划**　速记、当日安排、月历、周历和全年视图、待办与重复打卡、正倒计时、用时记录与补录。
 - **知识库**　资料、项目和成果，支持文本、图片、PDF 和兼容音视频的阅读笔记。项目可以整理资料、写下一步、关联计划和回看用时。
+- **快速收集**　支持 Android 分享文字、链接和文件。电脑可拖入文件或用 `Alt + J` 打开速记，收集箱可批量整理并关联项目。见[使用步骤](docs/PRODUCT_MANUAL.md#快速收集与整理)。
 - **复盘与成长**　选择足迹生成当日回顾，按月查看投入和进展，按年查找复盘记录。
 - **互通与恢复**　个人记录按账号显式开启双向同步，资料与项目可合并互不冲突的修改，需要确认时可对照版本。支持按需传输原件、交换阅读进度，以及暂停后跨设备接收计时。加密备份先预览再合并，另行保留附件原件。见[使用手册](docs/PRODUCT_MANUAL.md)和[实测与待办](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。
 
@@ -80,6 +81,8 @@ adb -s emulator-5554 reverse tcp:8787 tcp:8787
 网页和模拟器均在「我的 → 账号与同步」使用 `http://127.0.0.1:8787`。真实手机不使用此地址，需单独配置可访问服务。测试时在能加载 Playwright 和 Chrome 的环境运行 `node scripts/verify-ui.cjs`、`node scripts/verify-sync.cjs` 和 `node scripts/verify-sync.cjs --continuity`。最后一项验证计时转交、分片上传下载和阅读位置。后两项需依次运行，使用独立浏览器、内存数据库和 18887 测试端口。
 
 按需另跑 `node scripts/verify-sync.cjs --recovery` 测试草稿、回收站和重叠用时，以及 `node scripts/verify-sync.cjs --storage` 测试清理中断下载和重新下载。`node scripts/verify-sync.cjs --plan-recovery` 验证计划、打卡、用时和复盘恢复及长文草稿保护。`node scripts/verify-sync.cjs --project-cycle` 验证项目表单草稿、双端修改、归档、重开及误删恢复。这些脚本使用同一个测试端口，需逐个运行。见[恢复操作](docs/PRODUCT_MANUAL.md#草稿误删与重叠用时)。
+
+用 `node scripts/verify-sync.cjs --capture` 检查双端速记草稿、文件拖放、重复内容复用、收集箱整理、关联项目及移回收集箱。该命令使用两个独立的 Chrome 会话。Android 系统分享需另外在模拟器或手机中从其他应用发起，见[双端记录](docs/ZHIJI_PRODUCT_BRIEF.md#按实际操作验证)。
 
 要检查附件与项目的相互恢复，安装 FFmpeg 并确保命令行能找到 `ffmpeg`，单独运行 `node scripts/verify-sync.cjs --materials`。脚本生成一份三页 PDF、WAV、WebM、PNG 和中文文本。它用两个独立浏览器环境验证断点续传、播放、阅读笔记和成果标记、误删恢复，再用全新的浏览器环境核对手动补回。详见[如何换设备](docs/PRODUCT_MANUAL.md#换设备继续用)。
 

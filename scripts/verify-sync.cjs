@@ -278,6 +278,8 @@ async function main(){
     await b.p.goto(origin)
     if (restartTest) {
       await restartTest(a,b,{capture})
+    } else if (process.argv.includes('--capture')) {
+      await require('./verify-capture.cjs')(a,b,{capture})
     } else if (process.argv.includes('--field-merge')) {
       await require('./verify-field-merge.cjs')(a,b,{capture})
     } else if (process.argv.includes('--materials')) {

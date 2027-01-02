@@ -16,12 +16,8 @@ import { planPreview, recentNotes } from '../utils/today'
 const store = useZhijiStore()
 const expandedPlans = ref(false)
 const reviewDraft = ref('')
-const captureText = ref('')
-const captureFiles = ref<string[]>([])
 watch(store.currentWorkspace, () => {
   reviewDraft.value = ''
-  captureText.value = ''
-  captureFiles.value = []
 })
 const { todayStr: today, activeTimer: timer, isTimerActive: active } = store
 const date = computed(() => parseLocalDate(today.value))
@@ -173,7 +169,7 @@ const columns = computed(() => {
             </button>
           </section>
           <section v-else-if="block === 'capture'" class="zh-card quick" aria-label="随时速记">
-            <QuickCapture compact v-model:text="captureText" v-model:selected="captureFiles"/>
+            <QuickCapture compact/>
           </section>
           <DailyReview v-else-if="block === 'review'" v-model:draft="reviewDraft"/>
           <TodayRecent v-else :notes="recent" :steps="recentSteps"/>

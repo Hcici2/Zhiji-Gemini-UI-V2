@@ -10,6 +10,7 @@ const emit = defineEmits<{
 }>()
 
 const shortcuts = [
+  { keys: 'Alt + J', desc: '随时速记，接着首页的草稿写' },
   { keys: 'Ctrl + K', desc: '打开五域全局搜索（知识库 / 复盘 / 待办 / 网站 / 附件）' },
   { keys: 'Ctrl + B', desc: '收起或展开桌面端左侧导航栏' },
   { keys: 'Alt + N', desc: '快速打开新建复盘编辑器' },

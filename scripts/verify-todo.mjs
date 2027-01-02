@@ -240,6 +240,18 @@ try {
   assert.ok(store.changeProjectMember(project.id,'noteIds',added.id,true))
   assert.deepEqual(find(project.id).project.noteIds,[added.id])
   assert.deepEqual(find(project.id).project.todoIds,[plan2.id])
+  const recorded=find(project.id).project.records[added.id]
+  const organize=()=>store.organizeInbox([find(added.id)],false,find(project.id))
+  window.localStorage.setItem=full
+  assert.equal(organize(),false)
+  assert.equal(find(added.id).category,'收集箱')
+  window.localStorage.setItem=write
+  assert.ok(organize())
+  assert.equal(find(added.id).category,'已整理')
+  assert.deepEqual(find(project.id).project.records[added.id],recorded)
+  assert.ok(store.organizeInbox([find(added.id)],true))
+  assert.equal(find(added.id).category,'收集箱')
+  assert.deepEqual(find(project.id).project.noteIds,[added.id])
   assert.equal(store.changeProjectMember(project.id,'noteIds',project.id,true),false)
   assert.ok(store.saveDayNote('这是一条测试复盘'))
   assert.equal(store.reviews.value[0].date,today)

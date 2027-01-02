@@ -18,14 +18,18 @@ const store = useZhijiStore()
 
 
 const tabs = { all:'资料', projects:'项目', results:'成果' }
-const extra = { inbox:'收集箱', pinned:'已置顶', conflicts:'同步冲突', blank:'空白笔记' }
+const extra = { inbox:'收集箱', organized:'已整理', pinned:'已置顶', conflicts:'同步冲突', blank:'空白笔记' }
 type Slice = keyof typeof tabs | keyof typeof extra
 const activeSlice = ref<Slice>('all')
 const filter = computed(() => activeSlice.value in extra ? extra[activeSlice.value as keyof typeof extra] : '')
 const modal = ref<HTMLDialogElement>()
 const importer = ref<InstanceType<typeof MaterialImport>>()
-const panel = ref<'add'|'more'|'project'|'drafts'>('add')
-const panelTitle = computed(()=>({add:'新增',more:'更多',project:'新建项目',drafts:'本机草稿'})[panel.value])
+const panel = ref<'add'|'more'|'project'|'drafts'|'organize'>('add')
+const panelTitle = computed(()=>({add:'新增',more:'更多',project:'新建项目',drafts:'本机草稿',organize:'归入项目'})[panel.value])
+const collecting=computed(()=>activeSlice.value==='inbox' || activeSlice.value==='organized')
+const pendingCount=computed(()=>store.knowledgeNotes.value.filter(n=>!n.project && n.category==='收集箱' && hasNoteContent(n)).length)
+const projectQuery=ref('')
+const organizeError=ref('')
 const projectName = ref('')
 const projectError = ref(false)
 const drafts = store.projectDrafts
@@ -53,6 +57,8 @@ watch(sortKey,key=>{
 },{immediate:true})
 watch(sortBy,value=>{ writeStorageJson(sortKey.value,value) })
 const projects = computed(() => store.knowledgeNotes.value.filter(isProject))
+const available=computed(()=>projects.value.filter(p=>!isArchived(p) && !p.conflict))
+const destinations=computed(()=>available.value.filter(p=>p.title.toLowerCase().includes(projectQuery.value.trim().toLowerCase())))
 const archivedCount = computed(()=>projects.value.filter(isArchived).length)
 const showArchived = ref(false)
 watch(archivedCount, count=>{ if (!count) showArchived.value=false })
@@ -134,6 +140,7 @@ const filtered = computed(() => {
     switch (activeSlice.value) {
       case 'all': if ((n.project && !q) || !hasNoteContent(n)) return false; break
       case 'inbox': if (n.category !== '收集箱' || n.project || !hasNoteContent(n)) return false; break
+      case 'organized': if (n.category !== '已整理' || n.project || !hasNoteContent(n)) return false; break
       case 'blank': if (hasNoteContent(n)) return false; break
       case 'projects':
         if (!n.project) return false
@@ -189,6 +196,7 @@ watch(store.libraryRequest, tab=>{
 watch(store.currentWorkspace,()=>choose('all'))
 async function menu(which: typeof panel.value) {
   panel.value=which
+  projectQuery.value=organizeError.value=''
   projectName.value=drafts.find(newProjectTarget)?.text ?? ''
   projectError.value=false
   await nextTick()
@@ -223,6 +231,20 @@ function toggleSelect(id: string) {
   } else {
     selectedIds.value.push(id)
   }
+}
+
+function organize(project?:KnowledgeNote) {
+  const restore=activeSlice.value==='organized'
+  const selection=filtered.value.filter(n=>selectedIds.value.includes(n.id))
+  if (!collecting.value || selection.length!==selectedIds.value.length ||
+    !store.organizeInbox(selection,restore,project)) {
+    const message='资料或项目有变动，或本机空间不足。请核对后重试。'
+    if (modal.value?.open) organizeError.value=message
+    else store.showToast(message,'warning')
+    return
+  }
+  store.showToast(selection.length+' 份资料'+(restore?'已移回收集箱':project?'已关联「'+project.title+'」':'已整理，仍可在资料中查看'),'success')
+  toggleBatch()
 }
 
 async function batchMoveToTrash() {
@@ -273,7 +295,21 @@ async function batchMoveToTrash() {
       <button :aria-pressed="!showArchived" @click="showArchived=false">进行中</button>
       <button :aria-pressed="showArchived" @click="showArchived=true">已归档 · {{ archivedCount }}</button>
     </div>
-    <div v-if="filter || batch" class="context">
+    <div v-if="collecting" class="inbox-bar">
+      <template v-if="!batch">
+        <button :aria-pressed="activeSlice==='inbox'" @click="choose('inbox')">收集箱{{ pendingCount?' · '+pendingCount:'' }}</button>
+        <button :aria-pressed="activeSlice==='organized'" @click="choose('organized')">已整理</button>
+        <button v-if="displayed.length" class="select-inbox" @click="toggleBatch"><ZhIcon name="check-square" :size="16"/>多选</button>
+        <button aria-label="退出收集箱" @click="choose('all')"><ZhIcon name="close" :size="18"/></button>
+      </template>
+      <template v-else>
+        <button aria-label="退出多选" @click="toggleBatch"><ZhIcon name="close" :size="16"/>{{ selectedIds.length?'已选 '+selectedIds.length:'取消' }}</button>
+        <button aria-label="移入回收站" :disabled="!selectedIds.length" @click="batchMoveToTrash"><ZhIcon name="trash" :size="17"/></button>
+        <button v-if="activeSlice==='inbox' && available.length" class="zh-btn-soft" :disabled="!selectedIds.length" @click="menu('organize')">归入项目</button>
+        <button class="zh-btn-primary" :disabled="!selectedIds.length" @click="organize()">{{activeSlice==='organized'?'移回收集箱':'标为已整理'}}</button>
+      </template>
+    </div>
+    <div v-else-if="filter || batch" class="context">
       <button v-if="filter" class="zh-btn-soft" @click="choose('all')">{{ filter }} <ZhIcon name="close" :size="14"/></button>
       <template v-if="batch">
         <span>已选 {{ selectedIds.length }}</span>
@@ -344,7 +380,17 @@ async function batchMoveToTrash() {
             <small v-if="draft.editingId && !store.knowledgeNotes.value.some(n=>n.id===draft.editingId)">原文已移除</small>
           </button>
         </template>
+        <template v-else-if="panel==='organize'">
+          <p class="organize-guide">将 {{ selectedIds.length }} 份资料标为已整理，并在项目中引用原件。</p>
+          <input v-if="available.length>5" v-model="projectQuery" type="search" class="zh-input" aria-label="查找进行中的项目" placeholder="查找进行中的项目"/>
+          <button v-for="p in destinations" :key="p.id" class="destination" @click="organize(p)">
+            <ZhIcon name="folder"/><span>{{ p.project.parentId && index.notes.get(p.project.parentId)?.title ? index.notes.get(p.project.parentId)?.title+' / ' : '' }}{{ p.title }}</span>
+          </button>
+          <p v-if="!destinations.length" class="organize-guide">没有匹配的进行中项目</p>
+          <p v-if="organizeError" role="alert">{{ organizeError }}</p>
+        </template>
         <template v-else-if="panel==='add'">
+          <button @click="modal?.close();store.quickSheetOpen.value=true"><ZhIcon name="pen"/>随时速记</button>
           <button @click="newNote"><ZhIcon name="pen"/>新建笔记</button>
           <button @click="modal?.close();importer?.show()"><ZhIcon name="link"/>存链接</button>
           <button @click="modal?.close();importer?.choose()"><ZhIcon name="upload"/>导入文件</button>
@@ -358,7 +404,7 @@ async function batchMoveToTrash() {
             <button v-for="(label,key) in layouts" :key="key" :aria-pressed="viewMode===key" @click="viewMode=key;modal?.close()">{{ label }}</button>
           </div>
           <button v-if="draftCount" @click="panel='drafts'"><ZhIcon name="pen"/>本机草稿 · {{ draftCount }}</button>
-          <button @click="choose('inbox')"><ZhIcon name="inbox"/>收集箱</button>
+          <button @click="choose('inbox')"><ZhIcon name="inbox"/>收集箱{{ pendingCount?' · '+pendingCount:'' }}</button>
           <button @click="choose('pinned')"><ZhIcon name="pin"/>已置顶</button>
           <button v-if="hasBlankNotes" @click="choose('blank')"><ZhIcon name="file-text"/>空白笔记</button>
           <button v-if="store.knowledgeNotes.value.some(n=>n.conflict)" @click="choose('conflicts')"><ZhIcon name="alert"/>同步冲突</button>
@@ -388,6 +434,20 @@ async function batchMoveToTrash() {
 .lookup:focus-within,.entry:focus-visible { outline:2px solid var(--zh-accent) }
 .context { font-size:14px;flex-wrap:wrap;margin:12px 0 }
 .context button:last-child { margin-left:auto }
+.inbox-bar { display:flex;align-items:center;gap:6px;margin:0 0 12px;font-size:14px;flex-wrap:wrap }
+.inbox-bar button { display:inline-flex;gap:5px;align-items:center;justify-content:center;min-height:44px;padding:0 11px;font-size:14px }
+.inbox-bar button:not([class*="zh-btn"]) { border:0;background:none;color:var(--zh-muted) }
+.inbox-bar button:not([class*="zh-btn"])[aria-pressed=true] { color:var(--zh-accent-deep);font-weight:650;box-shadow:inset 0 -2px var(--zh-accent);border-radius:0 }
+.inbox-bar button[aria-label]:not(:first-child) { width:44px }
+@media(max-width:370px) {
+  .inbox-bar { gap:3px }
+  .inbox-bar button { padding:0 7px;font-size:13px }
+}
+.inbox-bar button:first-child:not([aria-pressed]),.inbox-bar button:nth-child(2)[aria-pressed] { margin-right:auto }
+.inbox-bar button:first-child { padding-left:0 }
+.inbox-bar button:disabled { opacity:.54 }
+.sheet .destination span { text-align:left;overflow-wrap:anywhere }
+.organize-guide { margin:6px 0 14px;font-size:14px;color:var(--zh-muted);line-height:1.6 }
 .layout.split { display:grid;grid-template-columns:minmax(265px,1fr) minmax(0,1.6fr);gap:18px;align-items:start }
 .sample { position:sticky;top:calc(var(--zh-topbar-height) + 76px);padding:24px;overflow:auto;max-height:calc(100dvh - var(--zh-topbar-height) - 96px);overflow-wrap:anywhere }
 .sample button { margin:12px 0 }

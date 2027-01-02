@@ -5,10 +5,8 @@ import ZhIcon from './ZhIcon.vue'
 import { useZhijiStore } from '../store/useZhijiStore'
 import type { NavPage } from '../types'
 
-import QuickCapture from './QuickCapture.vue'
 const store = useZhijiStore()
 const libraryHome = computed(() => store.activePage.value === 'knowledge' && !store.currentProject.value)
-const capture = ref<HTMLDialogElement>()
 const createMenuOpen = ref(false)
 const createWrap = ref<HTMLElement | null>(null)
 
@@ -156,9 +154,9 @@ function handleMobileBack() {
           </button>
 
         <div v-if="createMenuOpen" class="zh-card create-menu" role="menu">
-          <button type="button" class="menu-item" role="menuitem" @click="createMenuOpen = false; capture?.showModal()">
+          <button type="button" class="menu-item" role="menuitem" @click="createMenuOpen = false; store.quickSheetOpen.value=true">
             <span class="menu-icon green"><ZhIcon name="inbox" :size="15" /></span>
-            <div class="menu-copy"><strong>随时速记</strong><span>文字、链接与已有附件存入收集箱</span></div>
+            <div class="menu-copy"><strong>随时速记</strong><span>文字、链接和文件 · Alt + J</span></div>
           </button>
           <button type="button" class="menu-item" role="menuitem" @click="quickNewReview">
             <span class="menu-icon green"><ZhIcon name="pen" :size="15" /></span>
@@ -198,19 +196,9 @@ function handleMobileBack() {
       </div>
     </div>
   </header>
-  <dialog ref="capture" class="capture-dialog zh-card" aria-label="随时速记" @keydown.esc.stop>
-    <div class="capture-head"><strong>随时速记</strong>
-      <button class="zh-icon-btn" aria-label="收起速记" @click="capture?.close()"><ZhIcon name="close"/></button>
-    </div>
-    <QuickCapture @saved="capture?.close()"/>
-  </dialog>
 </template>
 
 <style scoped>
-.capture-dialog { margin:auto; width:min(440px,94vw); color:var(--zh-ink); padding:20px; }
-.capture-dialog:not([open]) { display:none; }
-.capture-dialog::backdrop { background:rgba(15,30,19,.32); }
-.capture-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
 .zh-topbar {
   position: sticky;
   top: 0;

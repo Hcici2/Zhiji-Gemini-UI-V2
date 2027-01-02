@@ -19,7 +19,8 @@ import type {
   WorkspaceId
 } from '../types'
 import { createKnowledgeSeedData } from '../services/mock/knowledgeSeedService'
-import { fileKey, removeFiles, storeFile, makeCover, classify, type ReadingPosition } from '../services/localFiles'
+import { fileKey, removeFiles, storeFile, makeCover, classify, readOriginal, digestFile, webLink, type ReadingPosition } from '../services/localFiles'
+import { createCaptureDraft } from './captureDraft'
 import { isArchived, linkPlan, linkRecord, recordOf } from '../utils/project'
 import { createProjectDrafts } from './projectDrafts'
 import { activeStorageAdapter, readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../services/storageService'
@@ -455,16 +456,89 @@ function commitNote(input: NoteInput, parentId?: string, kind: ProjectRecordKind
   return null
 }
 
-function captureNote(body: string, attachmentIds: string[] = [], parentId?: string, kind?: ProjectRecordKind) {
+const captureDraft=createCaptureDraft(currentWorkspace)
+function captureNote(body: string, attachmentIds: string[] = [], parentId?: string, kind?: ProjectRecordKind, title?:string) {
   const text = body.trim()
   const files = attachments.value.filter(file => attachmentIds.includes(file.id))
   if ((!files.length && !text) || files.length !== new Set(attachmentIds).size) return null
-  const link = text.match(/https?:\/\/[^\s<>"，。]+/i)?.[0]
-  return commitNote({
-    title: text.split('\n')[0].slice(0, 48) || files[0]?.fileName || '',
+  const link = webLink(text.match(/https?:\/\/[^\s<>"，。！？、；]+/i)?.[0]?.replace(/[.,;!？）】》”]+$/u,''))
+  const previous=selectedNoteId.value
+  const result=commitNote({
+    title: title?.trim() || text.split('\n')[0].slice(0, 48) || files[0]?.fileName || '',
     body: text, category: '收集箱', tags: ['速记'], archiveDate: getLocalTodayStr(),
-    sourceUrl: link, attachmentIds
+    sourceUrl: link || undefined, attachmentIds
   }, parentId, kind)
+  selectedNoteId.value=previous
+  return result
+}
+
+// 一条速记可以附多份原件。先写副本，再一次性写入笔记和附件索引。
+async function captureFiles(text:string,selected:string[],files:File[],title?:string) {
+  const ws=currentWorkspace.value
+  const list=attachments.value
+  const ids=new Set(selected)
+  const added:AttachmentFile[]=[]
+  const keys:string[]=[]
+  function check() {
+    if (ws!==currentWorkspace.value || list!==attachments.value) throw new Error('资料空间已变化，请重新选择。')
+  }
+  try {
+    for (const file of files) {
+      const checksum=await digestFile(file)
+      check()
+      const copy=added.find(item=>item.checksum===checksum)
+      if (copy) continue
+      const old=list.find(item=>item.localCopy && item.checksum===checksum)
+      if (old) {
+        if (!await readOriginal(ws,old)) await importMaterial(file,checksum,{},ws,old.id)
+        ids.add(old.id)
+        continue
+      }
+      const id='att-'+crypto.randomUUID()
+      const key=fileKey(ws,id)
+      const cover=await makeCover(file,classify(file.name,file.type))
+      check()
+      await storeFile(key,file,cover)
+      keys.push(key)
+      added.push(materialRecord(id,file,checksum,!!cover))
+      ids.add(id)
+    }
+    check()
+    list.unshift(...added)
+    const note=captureNote(text,[...ids],undefined,undefined,title)
+    if (!note) throw new Error('未能保存，请检查可用空间与所选附件。')
+    return note
+  } catch (error) {
+    for (const item of added) {
+      const i=list.findIndex(f=>f.id===item.id)
+      if (i>=0) list.splice(i,1)
+    }
+    if (keys.length) await removeFiles(keys)
+    throw error
+  }
+}
+
+// 整理只改变收集箱归属。项目继续引用同一份资料，保留已有记录类型、成果及所在资料夹。
+function organizeInbox(selection:KnowledgeNote[],restore=false,project?:KnowledgeNote) {
+  const notes=knowledgeNotes.value
+  const picked=new Set(selection)
+  if (!picked.size || selection.some(n=>!notes.includes(n) || n.project || n.conflict ||
+      n.category!==(restore?'已整理':'收集箱'))) return false
+  if (project && (!notes.includes(project) || !project.project || project.conflict || isArchived(project) || restore)) return false
+  const category=restore?'收集箱':'已整理'
+  const updatedAt=formatDateTimeShort(Date.now())
+  const categories=knowledgeCategories.value
+  if (!categories.includes(category)) knowledgeCategories.value=[...categories,category]
+  let data=project?.project
+  if (data) for (const n of picked) {
+    if (!data.noteIds.includes(n.id)) data=linkRecord(data,n.id,'资料')
+  }
+  knowledgeNotes.value=notes.map(n=>picked.has(n) ? {...n,category,updatedAt} :
+    n===project && data!==project.project ? {...n,project:data,updatedAt} : n)
+  if (persistKnowledgeSpace()) return true
+  knowledgeNotes.value=notes
+  knowledgeCategories.value=categories
+  return false
 }
 
 function createProject(name: string, parentId?: string) {
@@ -819,6 +893,16 @@ function reuseMaterial(id:string, target:ImportTarget) {
   return attachMaterial(att,target)
 }
 
+function materialRecord(id:string,file:File,checksum:string,hasCover:boolean):AttachmentFile {
+  const kind=classify(file.name,file.type)
+  return {
+    id, fileName:file.name, mimeType:file.type || 'application/octet-stream',
+    fileType:kind, sizeBytes:file.size, uploadedAt:formatDateTimeShort(Date.now()),
+    uploadDate:getLocalTodayStr(), linkedNoteIds:[], syncStatus:'ready',
+    previewSupported:kind !== 'other', checksum, localCopy:true, hasCover
+  }
+}
+
 async function importMaterial(file:File, checksum:string, target:ImportTarget, ws:WorkspaceId, repairId?:string) {
   const old = repairId ? attachments.value.find(a=>a.id === repairId) : undefined
   if (currentWorkspace.value !== ws || (repairId && (!old || !old.localCopy || old.checksum !== checksum))) {
@@ -838,12 +922,7 @@ async function importMaterial(file:File, checksum:string, target:ImportTarget, w
       old.hasCover = !!cover
       return {fileId:id,noteId:''}
     }
-    const item: AttachmentFile = {
-      id, fileName:file.name, mimeType:file.type || 'application/octet-stream',
-      fileType:kind, sizeBytes:file.size, uploadedAt:formatDateTimeShort(Date.now()),
-      uploadDate:getLocalTodayStr(), linkedNoteIds:[], syncStatus:'ready',
-      previewSupported:kind !== 'other', checksum, localCopy:true, hasCover:!!cover
-    }
+    const item=materialRecord(id,file,checksum,!!cover)
     attachments.value.unshift(item)
     const saved = attachMaterial(item,target)
     if (!saved) throw new Error('资料未保存，请检查本机存储空间或笔记冲突后重试。')
@@ -1090,6 +1169,7 @@ function deleteCustomTemplate(id: string) {
 }
 
 function resetKnowledgeSpace(todayStr: string) {
+  captureDraft.reset()
   const keys = localKeys(trashItems.value,attachments.value)
   const seed = createKnowledgeSeedData(todayStr, currentWorkspace.value)
   knowledgeCategories.value = seed.categories
@@ -1109,6 +1189,7 @@ function resetKnowledgeSpace(todayStr: string) {
 }
 
 function clearKnowledgeSpace() {
+  captureDraft.reset()
   const keys = localKeys(trashItems.value,attachments.value)
   knowledgeNotes.value = []
   bookmarks.value = []
@@ -1124,6 +1205,7 @@ function clearKnowledgeSpace() {
 
 export function useKnowledgeWorkspace() {
   return {
+    captureDraft, captureFiles, organizeInbox,
     persistKnowledgeSpace,
     mergeBackupNotes,
     currentWorkspace,

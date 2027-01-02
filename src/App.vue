@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CaptureHub from './components/CaptureHub.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppTopbar from './components/AppTopbar.vue'
@@ -92,6 +93,7 @@ watch(
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   if (e.isComposing || e.defaultPrevented) return
+  if (document.querySelector('.lock-overlay')) return
   // 让当前浮层先处理按键，避免在原生选择框或计时面板上再打开全局浮层。
   if (document.querySelector('dialog[open]:not(.cmd-overlay)')) return
   if (store.commandSearchOpen.value && !(e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) return
@@ -111,6 +113,12 @@ function handleGlobalKeydown(e: KeyboardEvent) {
     !(e.target as HTMLElement)?.closest?.('input,textarea,[contenteditable=true]')) {
     e.preventDefault()
     store.toggleSidebarCollapsed()
+    return
+  }
+
+  if (e.altKey && e.key.toLowerCase()==='j') {
+    e.preventDefault()
+    store.quickSheetOpen.value=true
     return
   }
 
@@ -214,7 +222,9 @@ function updateMobileKeyboardState() {
   const vv = window.visualViewport
   const shrunk = vv ? vv.height < window.innerHeight * 0.78 : false
   const editing = document.activeElement?.matches('textarea, input:not([type=checkbox],[type=radio],[type=range],[type=file],[readonly]), [contenteditable=true]')
-  document.documentElement.classList.toggle('mobile-kb-open', shrunk || !!editing)
+  // 在电脑上把窗口缩窄，输入框仍有焦点也不会弹出软键盘。
+  const touchInput=window.matchMedia('(pointer: coarse)').matches
+  document.documentElement.classList.toggle('mobile-kb-open', shrunk || (touchInput && !!editing))
 }
 
 function handleMobileFocusIn(e: FocusEvent) {
@@ -263,8 +273,7 @@ onMounted(() => {
   window.visualViewport?.addEventListener('resize', updateMobileKeyboardState)
   stopAutoSync = startAutoSyncEngine(store)
   void listenDesktopQuickCapture(() => {
-    store.navigateTo('knowledge')
-    store.showToast('已通过全局快捷键呼出知己', 'info')
+    if (!document.querySelector('.lock-overlay,dialog[open]')) store.quickSheetOpen.value=true
   }).then(unlisten => {
     unlistenQuickCapture = unlisten
   })
@@ -315,6 +324,7 @@ onBeforeUnmount(() => {
     <ShortcutsHelpModal :open="shortcutsOpen" @close="shortcutsOpen = false" />
     <ZhConfirmDialog />
     <MobileBottomNav />
+    <CaptureHub/>
     <PlanTimer />
 
     <!-- 全局轻提示 Toast -->
