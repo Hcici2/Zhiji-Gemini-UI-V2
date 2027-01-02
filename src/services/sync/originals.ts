@@ -1,6 +1,6 @@
 import type { AttachmentFile } from '../../types'
 import { authedFetch, getSavedCloudSession } from '../api/zhijiApiClient'
-import { digestFile, getFile, removeFiles, storeFile } from '../localFiles'
+import { digestFile, getFile, inventoryFiles, removeFiles, storeFile } from '../localFiles'
 import { syncState } from './autoSyncEngine'
 
 const endpoint = '/api/v1/originals'
@@ -10,6 +10,7 @@ export const originalLimit = 256 * 1024 * 1024
 export function originalTransfer(file:AttachmentFile, valid:()=>boolean, progress:(percent:number)=>void) {
   const account = syncState.cloud.value
   const sha = file.checksum.slice(7)
+  const prefix = 'transfer:'+account?.serverUrl+':'+account?.user.id+':'+sha+':'
   function check() {
     const session = getSavedCloudSession()
     if (!valid() || !syncState.active.value || !account || !session || session.deviceId!==account.deviceId ||
@@ -32,13 +33,27 @@ export function originalTransfer(file:AttachmentFile, valid:()=>boolean, progres
     const info = await res.json()
     if (!Number.isSafeInteger(info.size) || info.size<0 || (info.ready && file.sizeBytes!==info.size))
       throw new Error('服务器文件大小不符，请核对原件')
+    if (!info.ready && (info.size % block || info.size>=file.sizeBytes)) info.size=0
     return info
+  }
+
+  // 只核对当前账号和原件的分片长度。即使缓存完整，也要经过最终校验和落盘。
+  async function cachedBytes() {
+    check()
+    const sizes = new Map((await inventoryFiles(prefix)).map(part=>[part.key,part.size]))
+    check()
+    let offset = 0
+    while (offset<file.sizeBytes) {
+      const size = Math.min(block,file.sizeBytes-offset)
+      if (sizes.get(prefix+offset)!==size) break
+      offset+=size
+    }
+    return offset
   }
 
   async function upload(blob:Blob) {
     if (blob.size!==file.sizeBytes || await digestFile(blob)!==file.checksum) throw new Error('本机副本与记录不一致，未上传')
     let info = await status()
-    if (!info.ready && (info.size % block || info.size>=file.sizeBytes)) info.size=0
     while (!info.ready) {
       const from = info.size
       const bytes = new Uint8Array(await blob.slice(from,from+block).arrayBuffer())
@@ -58,7 +73,7 @@ export function originalTransfer(file:AttachmentFile, valid:()=>boolean, progres
     const keys:string[] = []
     for (let offset=0;offset<file.sizeBytes;offset+=block) {
       check()
-      const key='transfer:'+account!.serverUrl+':'+account!.user.id+':'+sha+':'+offset
+      const key=prefix+offset
       const expected=Math.min(block,file.sizeBytes-offset)
       let part=await getFile(key)
       if (!part || part.size!==expected) {
@@ -78,5 +93,5 @@ export function originalTransfer(file:AttachmentFile, valid:()=>boolean, progres
     check()
     return { file:result, clean:()=>removeFiles(keys) }
   }
-  return {status,upload,download,check}
+  return {status,cachedBytes,upload,download,check}
 }

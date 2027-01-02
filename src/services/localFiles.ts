@@ -71,10 +71,10 @@ export function fileKey(ws:WorkspaceId, id:string) {
   return ws + ':' + id
 }
 // 只读取 Blob 的大小和键，不把媒体文件拷贝到内存。
-export async function inventoryFiles() {
+export async function inventoryFiles(prefix?:string) {
   const rows:{key:string;size:number}[]=[]
   await copies('readonly',store=>{
-    const cursor=store.openCursor()
+    const cursor=store.openCursor(prefix ? IDBKeyRange.bound(prefix,prefix+'\uffff') : undefined)
     cursor.onsuccess=()=>{
       const item=cursor.result
       if (!item) return

@@ -267,6 +267,7 @@ async function main(){
   const fs=require('node:fs')
   const blobDir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'zhiji-e2e-'))
   const { app } = await buildServer({blobDir,logger:false,sqlitePath:':memory:',config:{JWT_SECRET:randomUUID()}})
+  const restartTest = process.argv.includes('--large-restart') && require('./verify-large-restart.cjs')(app,blobDir)
   await app.listen({host:'127.0.0.1',port:18887})
   let browser,a,b
   try {
@@ -275,7 +276,11 @@ async function main(){
     await a.p.goto(origin)
     b=ui(await browser.newPage({viewport:{width:390,height:860}}),true)
     await b.p.goto(origin)
-    if (process.argv.includes('--materials')) {
+    if (restartTest) {
+      await restartTest(a,b,{capture})
+    } else if (process.argv.includes('--field-merge')) {
+      await require('./verify-field-merge.cjs')(a,b,{capture})
+    } else if (process.argv.includes('--materials')) {
       const freshClient=async()=>{
         const c=ui(await browser.newPage({viewport:{width:390,height:860}}),true)
         await c.p.goto(origin)

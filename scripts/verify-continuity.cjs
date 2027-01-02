@@ -92,8 +92,8 @@ module.exports = async function verifyContinuity(a,b,{saved,capture}) {
       if (await c.find('.library .sample button').isVisible()) await c.by('.library .sample button','打开资料')
       await c.find('.reader').waitFor()
     }
-    const upload=async()=>{
-      await a.by('.reader .cloud-file','上传原件')
+    const upload=async(label='上传原件')=>{
+      await a.by('.reader .cloud-file',label)
       await a.click('.zh-confirm-btn.zh-btn-primary')
       await a.text('.reader small','已上传').waitFor()
     }
@@ -118,7 +118,7 @@ module.exports = async function verifyContinuity(a,b,{saved,capture}) {
     await a.by('.reader .cloud-file','上传原件')
     await a.click('.zh-confirm-btn.zh-btn-primary')
     await a.find('.reader [role=alert]').waitFor()
-    await upload()
+    await upload('继续上传')
     await a.p.unroute(uploads)
     assert.deepEqual(up,[0,block,block])
     await b.p.waitForFunction(()=>JSON.parse(localStorage.getItem('zhiji-knowledge-v2:local')).positions.some(r=>r.value===15))
@@ -129,7 +129,7 @@ module.exports = async function verifyContinuity(a,b,{saved,capture}) {
     })
     await download()
     await b.find('.reader [role=alert]').waitFor()
-    await download()
+    await b.by('.reader .cloud-file','继续下载')
     await at(b,15)
     await b.p.unroute(downloads)
     assert.deepEqual(down,[0,block,block])

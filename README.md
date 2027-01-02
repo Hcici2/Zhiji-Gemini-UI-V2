@@ -24,7 +24,7 @@
 - **今天与计划**　速记、当日安排、月历、周历和全年视图、待办与重复打卡、正倒计时、用时记录与补录。
 - **知识库**　资料、项目和成果，支持文本、图片、PDF 和兼容音视频的阅读笔记。项目可以整理资料、写下一步、关联计划和回看用时。
 - **复盘与成长**　选择足迹生成当日回顾，按月查看投入和进展，按年查找复盘记录。
-- **互通与恢复**　个人记录按账号显式开启双向同步，冲突可选版本。支持按需传输原件、交换阅读进度，以及暂停后跨设备接收计时。加密备份先预览再合并，另行保留附件原件。见[使用手册](docs/PRODUCT_MANUAL.md)和[实测与待办](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。
+- **互通与恢复**　个人记录按账号显式开启双向同步，资料与项目可合并互不冲突的修改，需要确认时可对照版本。支持按需传输原件、交换阅读进度，以及暂停后跨设备接收计时。加密备份先预览再合并，另行保留附件原件。见[使用手册](docs/PRODUCT_MANUAL.md)和[实测与待办](docs/ZHIJI_PRODUCT_BRIEF.md#双端互通与待办清单)。
 
 ## 工程现状
 
@@ -82,6 +82,8 @@ adb -s emulator-5554 reverse tcp:8787 tcp:8787
 按需另跑 `node scripts/verify-sync.cjs --recovery` 测试草稿、回收站和重叠用时，以及 `node scripts/verify-sync.cjs --storage` 测试清理中断下载和重新下载。`node scripts/verify-sync.cjs --plan-recovery` 验证计划、打卡、用时和复盘恢复及长文草稿保护。`node scripts/verify-sync.cjs --project-cycle` 验证项目表单草稿、双端修改、归档、重开及误删恢复。这些脚本使用同一个测试端口，需逐个运行。见[恢复操作](docs/PRODUCT_MANUAL.md#草稿误删与重叠用时)。
 
 要检查附件与项目的相互恢复，安装 FFmpeg 并确保命令行能找到 `ffmpeg`，单独运行 `node scripts/verify-sync.cjs --materials`。脚本生成一份三页 PDF、WAV、WebM、PNG 和中文文本。它用两个独立浏览器环境验证断点续传、播放、阅读笔记和成果标记、误删恢复，再用全新的浏览器环境核对手动补回。详见[如何换设备](docs/PRODUCT_MANUAL.md#换设备继续用)。
+
+双端分开编辑后再联网，用 `node scripts/verify-sync.cjs --field-merge` 验证项目记录、下一步冲突与附件引用。用 `node scripts/verify-sync.cjs --large-restart` 验证上传、下载在第三个分片中断后刷新和续传，核对落盘内容与清理。默认样本为 32 MiB 加 137 字节，用于覆盖不完整尾块。PowerShell 可在单次测试前设置 `$env:ZHIJI_TRANSFER_BYTES=268435456` 验证 256 MiB 上限。两个命令均使用本机临时服务和独立 Chrome 会话。模拟器强制停止验证另见[实测记录](docs/ZHIJI_PRODUCT_BRIEF.md#按实际操作验证)。
 
 ## 后续工作
 

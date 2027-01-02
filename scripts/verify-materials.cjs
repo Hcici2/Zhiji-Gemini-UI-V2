@@ -118,11 +118,10 @@ module.exports=async function verifyMaterials(a,b,{capture,saved,freshClient}) {
       await enter()
       for (const name of [audio,video,photo,txt,pdf]) {
         await open(name)
-        const download=()=>click('.reader .cloud-file','下载原件到本机')
-        await download()
+        await click('.reader .cloud-file','下载原件到本机')
         if(name===audio) {
           await find('.reader [role=alert]')
-          await download()
+          await click('.reader .cloud-file','继续下载')
         }
         await find('.reader small','已上传')
         if(name===audio || name===video) {

@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "test:core": "node scripts/verify-core.mjs && node scripts/verify-todo.mjs",
+    "test:core": "node scripts/verify-core.mjs && node scripts/verify-todo.mjs && node scripts/verify-field-merge.mjs",
     "mobile:sync": "npm run build && npx cap sync android"
   },
   "dependencies": {

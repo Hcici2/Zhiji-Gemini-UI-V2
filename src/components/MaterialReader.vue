@@ -46,17 +46,33 @@ function transfer() {
   return originalTransfer(file,()=>active && workspace===store.currentWorkspace.value &&
     store.attachments.value.some(row=>row.id===file.id && row.checksum===file.checksum),v=>percent.value=v)
 }
-watch(canTransfer,async ok=>{
-  cloudReady.value=false
-  if (!ok) return
-  try { cloudReady.value=(await transfer().status()).ready } catch { /* 本地阅读无需联网 */ }
+const resumeBytes = ref(0)
+const resumePercent = computed(()=>Math.floor(100*resumeBytes.value/props.file.sizeBytes))
+watch([canTransfer,loading,busy,blob,()=>syncState.cloud.value?.user.id,()=>syncState.cloud.value?.serverUrl],async ([ok,opening,running],_,onCleanup)=>{
+  if (running) return
+  resumeBytes.value=0
+  if (!ok || opening) { cloudReady.value=false; return }
+  let cancelled=false
+  onCleanup(()=>{ cancelled=true })
+  try {
+    const job=transfer()
+    if (blob.value) {
+      const info=await job.status()
+      if (cancelled) return
+      cloudReady.value=info.ready
+      if (!info.ready) resumeBytes.value=info.size
+    } else {
+      const bytes=await job.cachedBytes()
+      if (!cancelled) resumeBytes.value=bytes
+    }
+  } catch { /* 本地阅读无需联网 */ }
 },{immediate:true})
 async function exchange() {
   if (busy.value || !canTransfer.value) return
   const job=transfer()
   if (blob.value && !await askConfirm({title:'上传原件',message:'将「'+props.file.fileName+'」上传至 '+syncState.cloud.value?.user.email+'，同账号的设备可按需下载。',confirmText:'上传'})) return
   busy.value=true
-  percent.value=0
+  percent.value=resumePercent.value
   error.value=''
   try {
     job.check()
@@ -181,7 +197,7 @@ function jump(value?:number) {
   <section class="reader">
     <div class="line">
       <span><time v-if="date">{{ date }} · </time>{{ kindLabels[kind] }} · {{ fileSize(file.sizeBytes) }}</span>
-      <button v-if="blob && canTransfer && !cloudReady" class="original cloud-file" :disabled="busy" @click="exchange">{{ busy ? '上传中 '+percent+'%' : '上传原件' }}</button>
+      <button v-if="blob && canTransfer && !cloudReady" class="original cloud-file" :disabled="busy" @click="exchange">{{ busy ? '上传中 '+percent+'%' : resumeBytes ? '继续上传 · '+resumePercent+'%' : '上传原件' }}</button>
       <small v-else-if="blob && canTransfer && cloudReady">已上传</small>
       <button v-if="blob" class="original" :disabled="busy" @click="download"><ZhIcon name="download" :size="15"/>导出原件</button>
     </div>
@@ -189,8 +205,9 @@ function jump(value?:number) {
     <template v-else-if="!blob">
       <img v-if="file.previewDataUrl?.startsWith('data:image/')" :src="file.previewDataUrl" :alt="file.fileName"/>
       <pre v-if="file.previewText">{{ file.previewText }}</pre>
-      <p>{{ file.localCopy ? '本机还没有这份原件。' : '旧版记录未保存完整原件。如需打开，请重新导入原文件。' }}</p>
-      <button v-if="canTransfer" class="zh-btn-primary cloud-file" :disabled="busy" @click="exchange">{{ busy ? '正在下载 '+percent+'%' : '下载原件到本机' }}</button>
+      <p v-if="resumeBytes && !busy">{{ resumeBytes===file.sizeBytes ? '已收齐分片，校验后即可打开。' : '已下载 '+fileSize(resumeBytes)+'，可以从这里继续。' }}</p>
+      <p v-else-if="!busy">{{ file.localCopy ? '本机还没有这份原件。' : '旧版记录未保存完整原件。如需打开，请重新导入原文件。' }}</p>
+      <button v-if="canTransfer" class="zh-btn-primary cloud-file" :disabled="busy" @click="exchange">{{ busy ? '正在下载 '+percent+'%' : resumeBytes===file.sizeBytes ? '校验并保存到本机' : resumeBytes ? '继续下载 · '+resumePercent+'%' : '下载原件到本机' }}</button>
       <p v-else-if="syncState.active.value && file.sizeBytes>originalLimit">超过 256 MB，请手动传输后选择原件。</p>
       <label v-if="file.localCopy" class="zh-btn-soft">选择原件<input type="file" hidden :disabled="busy" @change="replace"/></label>
     </template>

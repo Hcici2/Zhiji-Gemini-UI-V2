@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { deletionSnapshot, mergeTrash, type TrashLink } from './trash'
+import { fieldBase, reconcile, type FieldBase } from './fieldMerge'
 import { readStorageJson, removeStorageKey, safeClone, writeStorageJson } from '../storageService'
 import {
   connectCloudSyncWs, getSavedCloudSession, pullCloudSyncChanges, pushCloudSyncOps, type CloudAuthSession
@@ -15,7 +16,7 @@ import {
 // 旧队列与游标没有账号标识，不能交给可能不同的账号，首次连接按实体重新核对。
 const INDEX = 'zhiji-personal-sync-v2'
 const SPACE = 'local'
-type Entry = TrashLink & { version:number; digest:string; conflict?:Row|null; removed?:boolean }
+type Entry = TrashLink & { version:number; digest:string; fields?:FieldBase; conflict?:Row|null; removed?:boolean }
 type Index = { owner:string; enabled:boolean; seq:number; time:string; entries:Record<string,Entry> }
 const ownerOf = (s:CloudAuthSession) => JSON.stringify([s.serverUrl,s.user.id])
 const fresh = (owner:string):Index => ({ owner, enabled:true, seq:0, time:'', entries:{} })
@@ -66,8 +67,12 @@ function pending(store:Store, state:Index, session:CloudAuthSession) {
     if (base?.conflict !== undefined) continue
     const payload = local.get(key) ?? null
     if (!payload && !base?.removed && !base?.purge) continue
-    if (!base?.purge && fingerprint(payload) === (base?.digest ?? '')) continue
     const [entityType,entityId] = split(key)
+    if (!base?.purge && fingerprint(payload) === (base?.digest ?? '')) {
+      // 老索引仅在本机内容与已确认版本完全一致时补齐字段摘要。
+      if (base && !base.fields && payload) base.fields=fieldBase(entityType,payload)
+      continue
+    }
     if (entityType==='reading_progress' && !supportsContinuity.value) continue
     const op=payload ? 'upsert' : base?.purge ? 'purge' : 'soft_delete'
     ops.push({ entityType,entityId,deviceId:session.deviceId,spaceId:SPACE,
@@ -102,11 +107,16 @@ function merge(store:Store,state:Index,incoming:SyncPullChange[]) {
       ? store.trashItems.value.find(t=>t.id===base.trashId && t.kind===kind && t.originalId===id)?.payload as unknown as Row|undefined
       : undefined
     const link=mergeTrash(store,kind,id,base,ch.op==='soft_delete'?ch.payload?.recycled:undefined,rows[kind].find(r=>r.id===id) ?? null)
-    const entry:Entry = { version:ch.version, digest, ...link }
+    // 基线始终对应服务端确认的版本。合并出的本机内容仍需按这个版本提交。
+    const entry:Entry = { version:ch.version, digest, fields:fieldBase(kind,remote), ...link }
     if (current !== digest) {
       if (base?.conflict !== undefined || current !== (base?.digest ?? '')) {
-        // 本机改动或删除尚未确认时，不能用远端内容直接覆盖。
-        entry.conflict = remote
+        const combined=base?.conflict===undefined && validRow(kind,id,here)
+          ? reconcile(kind,base?.fields,here,remote) : undefined
+        if (combined && validRow(kind,id,combined)) {
+          replaceRecord(rows[kind],kind,id,combined)
+          updated++
+        } else entry.conflict = remote
       } else {
         replaceRecord(rows[kind],kind,id,remote,recycled)
         updated++
@@ -296,7 +306,9 @@ export function startAutoSyncEngine(store: Store) {
           if (prior?.trashId && op.op==='upsert') {
             mergeTrash(store,op.entityType as Kind,op.entityId,prior,undefined,null)
           }
-          state.entries[key] = { version:accepted.newVersion, digest:op.op==='upsert' ? fingerprint(op.payload as Row|null) : '',
+          const confirmed=op.op==='upsert' ? op.payload as Row : null
+          state.entries[key] = { version:accepted.newVersion, digest:fingerprint(confirmed),
+            fields:fieldBase(op.entityType as Kind,confirmed),
             trashId:op.op==='soft_delete' ? trashId : undefined }
           uploaded++
         }

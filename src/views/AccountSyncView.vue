@@ -6,6 +6,7 @@ import { askConfirm } from '../composables/useConfirmDialog'
 import { WORKSPACE_OPTIONS } from '../store/useKnowledgeWorkspace'
 import { resolveSyncConflict, setSyncEnabled, syncNow, syncState } from '../services/sync/autoSyncEngine'
 import { collections, type Kind, type Row } from '../services/sync/records'
+import type { KnowledgeNote } from '../types'
 import {
   checkServerHealth, detectDefaultDeviceName, fetchCloudDevices, getSavedServerUrl, loginCloudAccount,
   logoutCloudAccount, registerCloudAccount, revokeCloudDevice, type CloudDeviceItem
@@ -142,6 +143,43 @@ function describe(row?:Row|null) {
   if (!row) return '已删除'
   return String(row.title || row.body || row.text || row.taskText || row.name || row.fileName || '无标题').slice(0,90)
 }
+function differences(key:string,row?:Row|null,other?:Row|null) {
+  if (!key.startsWith('note:') || !row || !other) return []
+  const note=row as unknown as KnowledgeNote
+  const alt=other as unknown as KnowledgeNote
+  const lines:string[]=[]
+  if (note.title!==alt.title) lines.push('标题 · '+(note.title || '未填写'))
+  if (note.project?.next?.text!==alt.project?.next?.text)
+    lines.push('下一步 · '+(note.project?.next?.text || '未设置'))
+  if (note.body!==alt.body) {
+    let i=0
+    while (i<note.body.length && note.body[i]===alt.body[i]) i++
+    const from=Math.max(i-30,0)
+    lines.push('正文 · '+(from?'…':'')+(note.body.slice(from,i+120)||'空')+(note.body.length>i+120?'…':''))
+  }
+  if (note.project?.closures?.length || alt.project?.closures?.length) {
+    const last=note.project?.closures?.slice(-1)[0]
+    if (JSON.stringify(note.project?.closures)!==JSON.stringify(alt.project?.closures))
+      lines.push(last && !last.reopenedAt ? '已归档 · '+(last.summary || '无回顾') : '进行中')
+  }
+  if (JSON.stringify(note.attachmentIds)!==JSON.stringify(alt.attachmentIds)) {
+    const names=note.attachmentIds.filter(id=>!alt.attachmentIds.includes(id))
+      .map(id=>store.attachments.value.find(f=>f.id===id)?.fileName || '未知文件')
+    lines.push('附件 · '+note.attachmentIds.length+' 份'+(names.length?'，仅此版有 '+names.join('、'):''))
+  }
+  if (note.project && alt.project) {
+    const otherIds=new Set(alt.project.noteIds)
+    const extra=note.project.noteIds.filter(id=>!otherIds.has(id))
+    if (extra.length || otherIds.size!==note.project.noteIds.length) {
+      const names=extra.slice(0,3).map(id=>{
+        const item=store.knowledgeNotes.value.find(n=>n.id===id)
+        return item ? store.getNoteDisplayTitle(item).slice(0,60) : '资料暂不可用'
+      })
+      lines.push('资料 · '+note.project.noteIds.length+' 份'+(names.length?'，仅此版有 '+names.join('、')+(extra.length>3?'…':''):''))
+    }
+  }
+  return lines
+}
 async function choose(key:string, useRemote:boolean, remote:Row|null) {
   const before = JSON.stringify([localVersion(key),remote])
   const ok = await askConfirm({ title:useRemote ? '采用另一端的版本？' : '保留本机的版本？',
@@ -213,10 +251,11 @@ onMounted(refreshCloudDevices)
     <section v-if="active && conflicts.length" class="zh-card block-card">
       <h2>待确认的版本 · {{ conflicts.length }}</h2>
       <article v-for="item in conflicts" :key="item.key" class="conflict">
-        <strong>{{ item.label }}</strong>
+        <strong>{{ item.remote?.project || localVersion(item.key)?.project ? '项目' : item.label }}</strong>
         <div class="fields">
           <div v-for="(row,i) in [localVersion(item.key),item.remote]" :key="i">
             <p>{{ i ? '另一端' : '本机' }} · {{ describe(row) }}</p>
+            <p v-for="line in differences(item.key,row,i ? localVersion(item.key) : item.remote)" :key="line" class="difference">{{ line }}</p>
             <details v-if="row"><summary>查看完整记录</summary><pre>{{ JSON.stringify(row,null,2) }}</pre></details>
             <button class="zh-btn-soft" :disabled="busy" @click="choose(item.key,!!i,item.remote)">{{ i ? '采用另一端' : '保留本机' }}</button>
           </div>
@@ -270,6 +309,9 @@ input { width:100%;min-width:0 }
 .server { margin:8px 0 }
 [role=alert] { color:var(--zh-danger) }
 .conflict { border-top:1px solid var(--zh-border);padding-top:14px }
+.conflict .fields>div { min-width:0;overflow-wrap:anywhere;background:var(--zh-field);border-radius:16px;padding:14px }
+.conflict .fields { margin-top:10px }
+.conflict .difference { color:var(--zh-ink);white-space:pre-wrap;font-size:15px;user-select:text }
 .conflict button { margin-top:10px }
 pre { font-size:13px;white-space:pre-wrap;max-height:260px;overflow:auto }
 @media (max-width:768px) {
